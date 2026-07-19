@@ -1,6 +1,15 @@
 import { itemEffects } from "./itemEffects";
 import type { ContentCatalog } from "./content";
-import type { Direction, EntityInstance, GameMessage, GameSnapshot, MapDefinition, Position, TileDefinition } from "./types";
+import type {
+  Direction,
+  EntityInstance,
+  GameMessage,
+  GameSnapshot,
+  MapDefinition,
+  Position,
+  ScenarioDefinition,
+  TileDefinition,
+} from "./types";
 
 const deltas: Record<Direction, Position> = {
   north: { x: 0, y: -1 },
@@ -11,6 +20,7 @@ const deltas: Record<Direction, Position> = {
 
 export class GameEngine {
   private entities: EntityInstance[] = [];
+  private readonly scenario: ScenarioDefinition;
   private map: MapDefinition;
   private messages: GameMessage[] = [];
   private nextMessageId = 1;
@@ -23,6 +33,7 @@ export class GameEngine {
   ) {
     const scenario = catalog.scenarios.get(scenarioId);
     if (!scenario) throw new Error(`Unknown scenario ${scenarioId}`);
+    this.scenario = scenario;
     const map = catalog.maps.get(scenario.mapId);
     if (!map) throw new Error(`Unknown map ${scenario.mapId}`);
     this.map = map;
@@ -46,10 +57,9 @@ export class GameEngine {
   }
 
   snapshot(): GameSnapshot {
-    const scenario = [...this.catalog.scenarios.values()].find((candidate) => candidate.mapId === this.map.id);
     return {
-      scenarioName: scenario?.name ?? this.map.name,
-      objective: scenario?.objective ?? "",
+      scenarioName: this.scenario.name,
+      objective: this.scenario.objective,
       map: this.map,
       tiles: [...this.catalog.tiles.values()],
       entities: this.entities.map((entity) => ({ ...entity, position: { ...entity.position }, stats: entity.stats && { ...entity.stats } })),
@@ -62,8 +72,10 @@ export class GameEngine {
   }
 
   private spawnFromMap(): void {
-    const playerDefinition = this.catalog.entities.get("player");
-    if (!playerDefinition?.stats) throw new Error("Content must define a player with stats.");
+    const playerDefinition = this.catalog.entities.get(this.scenario.playerDefinitionId);
+    if (!playerDefinition?.stats || playerDefinition.kind !== "player") {
+      throw new Error(`Scenario ${this.scenario.id} must reference a player with stats.`);
+    }
     this.entities = [this.instantiate(playerDefinition.id, this.map.playerStart)];
     for (const placement of this.map.placements) {
       this.entities.push(this.instantiate(placement.definitionId, { x: placement.x, y: placement.y }));
@@ -180,7 +192,7 @@ export class GameEngine {
   }
 
   private checkExit(): void {
-    if (this.tileCharAt(this.player().position) === ">") {
+    if (this.tileAt(this.player().position).id === this.scenario.winCondition.tileId) {
       this.status = "won";
       this.logMessage({
         text: "You reached the exit.",
@@ -193,15 +205,18 @@ export class GameEngine {
 
   private tileAt(position: Position): TileDefinition {
     const char = this.tileCharAt(position);
-    const tileId = char === "#" ? "wall" : char === ">" ? "exit" : "floor";
-    const tile = this.catalog.tiles.get(tileId);
-    if (!tile) throw new Error(`Missing tile ${tileId}`);
+    const tile = this.catalog.tilesBySymbol.get(char);
+    if (!tile) throw new Error(`Missing tile definition for symbol ${JSON.stringify(char)}.`);
     return tile;
   }
 
   private tileCharAt(position: Position): string {
-    if (position.x < 0 || position.y < 0 || position.x >= this.map.width || position.y >= this.map.height) return "#";
-    return this.map.tiles[position.y][position.x];
+    if (position.x < 0 || position.y < 0 || position.x >= this.map.width || position.y >= this.map.height) {
+      const blockingTile = this.catalog.pack.tiles.find((tile) => tile.blocks);
+      if (!blockingTile) throw new Error("Content pack must define a blocking boundary tile.");
+      return blockingTile.symbol;
+    }
+    return Array.from(this.map.tiles[position.y])[position.x];
   }
 
   private player(): EntityInstance {

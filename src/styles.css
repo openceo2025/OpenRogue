@@ -191,6 +191,31 @@ ol {
   font-size: 14px;
 }
 
+.startup-error {
+  grid-column: 1 / -1;
+  width: min(920px, 100%);
+  border: 1px solid #ff7b72;
+  border-radius: 8px;
+  background: #2d1517;
+  padding: 24px;
+}
+
+.startup-error p {
+  margin-top: 10px;
+  color: #ffdcd7;
+}
+
+.startup-error pre {
+  overflow: auto;
+  margin: 18px 0 0;
+  border: 1px solid #6e3035;
+  border-radius: 6px;
+  background: #0d1117;
+  padding: 14px;
+  color: #f0f6fc;
+  white-space: pre-wrap;
+}
+
 @media (max-width: 860px) {
   #app {
     grid-template-columns: 1fr;

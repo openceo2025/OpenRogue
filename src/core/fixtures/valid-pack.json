@@ -1,0 +1,76 @@
+{
+  "schemaVersion": 1,
+  "engineVersion": "0.1.0",
+  "id": "fixture-pack",
+  "name": "Valid Fixture Pack",
+  "entryScenarioId": "first-test",
+  "assets": {
+    "images": {
+      "tile.floor": "/floor.svg",
+      "tile.wall": "/wall.svg",
+      "tile.goal": "/goal.svg",
+      "character.hero": "/hero.svg",
+      "enemy.slime": "/slime.svg",
+      "item.herb": "/herb.svg"
+    }
+  },
+  "tiles": [
+    { "id": "ground", "name": "Ground", "symbol": ".", "blocks": false, "assetKey": "tile.floor" },
+    { "id": "barrier", "name": "Barrier", "symbol": "#", "blocks": true, "assetKey": "tile.wall" },
+    { "id": "goal", "name": "Goal", "symbol": "G", "blocks": false, "assetKey": "tile.goal" }
+  ],
+  "entities": [
+    {
+      "id": "adventurer",
+      "name": "Adventurer",
+      "kind": "player",
+      "glyph": "@",
+      "assetKey": "character.hero",
+      "blocks": true,
+      "stats": { "hp": 10, "maxHp": 10, "attack": 3, "defense": 1 }
+    },
+    {
+      "id": "slime",
+      "name": "Slime",
+      "kind": "enemy",
+      "glyph": "s",
+      "assetKey": "enemy.slime",
+      "blocks": true,
+      "ai": "chaser",
+      "stats": { "hp": 3, "maxHp": 3, "attack": 1, "defense": 0 }
+    },
+    {
+      "id": "herb",
+      "name": "Herb",
+      "kind": "item",
+      "glyph": "!",
+      "assetKey": "item.herb",
+      "blocks": false,
+      "itemEffectId": "heal-small"
+    }
+  ],
+  "maps": [
+    {
+      "id": "test-room",
+      "name": "Test Room",
+      "width": 5,
+      "height": 5,
+      "tiles": ["#####", "#...#", "#...#", "#..G#", "#####"],
+      "playerStart": { "x": 1, "y": 1 },
+      "placements": [
+        { "definitionId": "slime", "x": 2, "y": 1 },
+        { "definitionId": "herb", "x": 1, "y": 2 }
+      ]
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "first-test",
+      "name": "First Test",
+      "mapId": "test-room",
+      "playerDefinitionId": "adventurer",
+      "objective": "Reach the goal.",
+      "winCondition": { "type": "reachTile", "tileId": "goal" }
+    }
+  ]
+}

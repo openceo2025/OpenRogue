@@ -4,20 +4,33 @@ import { GameEngine } from "./GameEngine";
 import type { ContentPack } from "./types";
 
 const pack: ContentPack = {
+  schemaVersion: 1,
+  engineVersion: "0.1.0",
   id: "test-pack",
-  assets: { images: {} },
+  name: "Test Pack",
+  entryScenarioId: "scenario",
+  assets: {
+    images: {
+      floor: "/floor.svg",
+      wall: "/wall.svg",
+      portal: "/portal.svg",
+      hero: "/hero.svg",
+      slime: "/slime.svg",
+      herb: "/herb.svg",
+    },
+  },
   tiles: [
-    { id: "floor", name: "Floor", blocks: false, assetKey: "floor" },
-    { id: "wall", name: "Wall", blocks: true, assetKey: "wall" },
-    { id: "exit", name: "Exit", blocks: false, assetKey: "exit" },
+    { id: "floor", name: "Floor", symbol: ".", blocks: false, assetKey: "floor" },
+    { id: "wall", name: "Wall", symbol: "#", blocks: true, assetKey: "wall" },
+    { id: "portal", name: "Portal", symbol: "X", blocks: false, assetKey: "portal" },
   ],
   entities: [
     {
-      id: "player",
+      id: "hero",
       name: "Player",
       kind: "player",
       glyph: "@",
-      assetKey: "player",
+      assetKey: "hero",
       blocks: true,
       stats: { hp: 10, maxHp: 10, attack: 4, defense: 1 },
     },
@@ -31,7 +44,15 @@ const pack: ContentPack = {
       ai: "chaser",
       stats: { hp: 3, maxHp: 3, attack: 2, defense: 0 },
     },
-    { id: "herb", name: "Herb", kind: "item", glyph: "!", assetKey: "herb", blocks: false, itemEffectId: "healSmall" },
+    {
+      id: "herb",
+      name: "Herb",
+      kind: "item",
+      glyph: "!",
+      assetKey: "herb",
+      blocks: false,
+      itemEffectId: "heal-small",
+    },
   ],
   maps: [
     {
@@ -40,14 +61,23 @@ const pack: ContentPack = {
       width: 5,
       height: 5,
       playerStart: { x: 1, y: 1 },
-      tiles: ["#####", "#...#", "#...#", "#..>#", "#####"],
+      tiles: ["#####", "#...#", "#...#", "#..X#", "#####"],
       placements: [
         { definitionId: "slime", x: 2, y: 1 },
         { definitionId: "herb", x: 1, y: 2 },
       ],
     },
   ],
-  scenarios: [{ id: "scenario", name: "Scenario", mapId: "test-map", objective: "Exit" }],
+  scenarios: [
+    {
+      id: "scenario",
+      name: "Scenario",
+      mapId: "test-map",
+      playerDefinitionId: "hero",
+      objective: "Exit",
+      winCondition: { type: "reachTile", tileId: "portal" },
+    },
+  ],
 };
 
 describe("GameEngine", () => {

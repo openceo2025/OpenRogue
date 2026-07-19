@@ -1,7 +1,7 @@
 import Phaser from "phaser";
 import { loadContentPack, type ContentCatalog } from "./core/content";
 import { GameEngine } from "./core/GameEngine";
-import type { Direction, GameSnapshot, TileId } from "./core/types";
+import type { Direction, GameSnapshot } from "./core/types";
 import "./styles.css";
 
 const tileSize = 64;
@@ -30,7 +30,7 @@ class RogueScene extends Phaser.Scene {
   }
 
   create(): void {
-    this.engine = new GameEngine(this.catalog, "first-delving");
+    this.engine = new GameEngine(this.catalog, this.catalog.pack.entryScenarioId);
     this.input.keyboard?.on("keydown", (event: KeyboardEvent) => this.onKey(event));
     this.cameras.main.setBackgroundColor("#101418");
     this.startBgm();
@@ -62,11 +62,10 @@ class RogueScene extends Phaser.Scene {
 
   private renderTiles(snapshot: GameSnapshot): void {
     this.children.removeAll();
-    const tileLookup = new Map(snapshot.tiles.map((tile) => [tile.id, tile.assetKey]));
+    const tileLookup = new Map(snapshot.tiles.map((tile) => [tile.symbol, tile.assetKey]));
     for (let y = 0; y < snapshot.map.height; y += 1) {
       for (let x = 0; x < snapshot.map.width; x += 1) {
-        const tileId = charToTile(snapshot.map.tiles[y][x]);
-        const key = tileLookup.get(tileId);
+        const key = tileLookup.get(Array.from(snapshot.map.tiles[y])[x]);
         if (!key) continue;
         this.add.image(x * tileSize + tileSize / 2, y * tileSize + tileSize / 2, key).setDisplaySize(tileSize, tileSize);
       }
@@ -112,7 +111,7 @@ class RogueScene extends Phaser.Scene {
   }
 
   private restart(): void {
-    this.engine = new GameEngine(this.catalog, "first-delving");
+    this.engine = new GameEngine(this.catalog, this.catalog.pack.entryScenarioId);
     this.lastMessageId = 0;
     this.renderSnapshot();
   }
@@ -127,12 +126,6 @@ function keyToDirection(key: string): Direction | undefined {
   return undefined;
 }
 
-function charToTile(char: string): TileId {
-  if (char === "#") return "wall";
-  if (char === ">") return "exit";
-  return "floor";
-}
-
 function renderHud(snapshot: GameSnapshot, images: Record<string, string>): void {
   const hud = document.querySelector("#hud");
   if (!hud) return;
@@ -144,7 +137,7 @@ function renderHud(snapshot: GameSnapshot, images: Record<string, string>): void
   hud.innerHTML = `
     <header>
       <h1>Open Rogue</h1>
-      <p>${snapshot.scenarioName}</p>
+      <p>${escapeHtml(snapshot.scenarioName)}</p>
     </header>
     <section>
       <h2>Status</h2>
@@ -163,7 +156,7 @@ function renderHud(snapshot: GameSnapshot, images: Record<string, string>): void
     </section>
     <section>
       <h2>Objective</h2>
-      <p>${snapshot.status === "playing" ? snapshot.objective : snapshot.status === "won" ? "Cleared." : "Defeated."}</p>
+      <p>${snapshot.status === "playing" ? escapeHtml(snapshot.objective) : snapshot.status === "won" ? "Cleared." : "Defeated."}</p>
     </section>
     ${
       snapshot.status === "lost"
@@ -177,27 +170,54 @@ function renderHud(snapshot: GameSnapshot, images: Record<string, string>): void
     <section>
       <h2>Message</h2>
       <div class="message-box">
-        <img src="${portraitPath}" alt="" />
+        <img src="${escapeHtml(portraitPath)}" alt="" />
         <div>
-          <strong>${snapshot.latestMessage.speakerName}</strong>
-          <p>${snapshot.latestMessage.text}</p>
+          <strong>${escapeHtml(snapshot.latestMessage.speakerName)}</strong>
+          <p>${escapeHtml(snapshot.latestMessage.text)}</p>
         </div>
       </div>
     </section>
     <section>
       <h2>Log</h2>
-      <ol>${snapshot.messages.map((entry) => `<li>${entry.text}</li>`).join("")}</ol>
+      <ol>${snapshot.messages.map((entry) => `<li>${escapeHtml(entry.text)}</li>`).join("")}</ol>
     </section>
   `;
 }
 
-loadContentPack("/content/default-pack/pack.json").then((catalog) => {
-  new Phaser.Game({
-    type: Phaser.AUTO,
-    parent: "game-root",
-    width: viewportWidth,
-    height: viewportHeight,
-    pixelArt: false,
-    scene: new RogueScene(catalog),
+void loadContentPack("/content/default-pack/pack.json")
+  .then((catalog) => {
+    new Phaser.Game({
+      type: Phaser.AUTO,
+      parent: "game-root",
+      width: viewportWidth,
+      height: viewportHeight,
+      pixelArt: false,
+      scene: new RogueScene(catalog),
+    });
+  })
+  .catch((error: unknown) => renderStartupError(error));
+
+function escapeHtml(value: string): string {
+  return value.replace(/[&<>"']/g, (character) => {
+    if (character === "&") return "&amp;";
+    if (character === "<") return "&lt;";
+    if (character === ">") return "&gt;";
+    if (character === '"') return "&quot;";
+    return "&#039;";
   });
-});
+}
+
+function renderStartupError(error: unknown): void {
+  const app = document.querySelector("#app");
+  if (!app) return;
+  const panel = document.createElement("main");
+  panel.className = "startup-error";
+  const heading = document.createElement("h1");
+  heading.textContent = "Content could not be loaded";
+  const help = document.createElement("p");
+  help.textContent = "Fix the reported content-pack fields, then reload the page.";
+  const details = document.createElement("pre");
+  details.textContent = error instanceof Error ? error.message : String(error);
+  panel.append(heading, help, details);
+  app.replaceChildren(panel);
+}

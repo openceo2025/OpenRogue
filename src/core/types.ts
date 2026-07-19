@@ -1,6 +1,6 @@
 export type EntityKind = "player" | "enemy" | "item";
 export type Direction = "north" | "south" | "west" | "east";
-export type TileId = "floor" | "wall" | "exit";
+export type TileId = string;
 
 export interface Position {
   x: number;
@@ -22,7 +22,7 @@ export interface EntityDefinition {
   assetKey: string;
   portraitKey?: string;
   stats?: Stats;
-  ai?: "chaser" | "wander";
+  ai?: "chaser";
   itemEffectId?: string;
   blocks?: boolean;
 }
@@ -37,7 +37,7 @@ export interface EntityInstance {
   glyph: string;
   position: Position;
   stats?: Stats;
-  ai?: "chaser" | "wander";
+  ai?: "chaser";
   itemEffectId?: string;
   blocks: boolean;
 }
@@ -45,6 +45,7 @@ export interface EntityInstance {
 export interface TileDefinition {
   id: TileId;
   name: string;
+  symbol: string;
   blocks: boolean;
   assetKey: string;
 }
@@ -63,7 +64,12 @@ export interface ScenarioDefinition {
   id: string;
   name: string;
   mapId: string;
+  playerDefinitionId: string;
   objective: string;
+  winCondition: {
+    type: "reachTile";
+    tileId: string;
+  };
 }
 
 export interface AssetManifest {
@@ -80,7 +86,11 @@ export interface GameMessage {
 }
 
 export interface ContentPack {
+  schemaVersion: 1;
+  engineVersion: string;
   id: string;
+  name: string;
+  entryScenarioId: string;
   assets: AssetManifest;
   tiles: TileDefinition[];
   entities: EntityDefinition[];

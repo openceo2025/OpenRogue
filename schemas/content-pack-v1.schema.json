@@ -1,0 +1,185 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://open-rogue.local/schemas/content-pack-v1.schema.json",
+  "title": "Open Rogue Content Pack v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "engineVersion",
+    "id",
+    "name",
+    "entryScenarioId",
+    "assets",
+    "tiles",
+    "entities",
+    "maps",
+    "scenarios"
+  ],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "engineVersion": { "$ref": "#/$defs/version" },
+    "id": { "$ref": "#/$defs/id" },
+    "name": { "$ref": "#/$defs/displayName" },
+    "entryScenarioId": { "$ref": "#/$defs/id" },
+    "assets": { "$ref": "#/$defs/assets" },
+    "tiles": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/tile" }
+    },
+    "entities": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/entity" }
+    },
+    "maps": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/map" }
+    },
+    "scenarios": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/scenario" }
+    }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80,
+      "pattern": "^[a-z][a-z0-9]*(?:[-_.][a-z0-9]+)*$"
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+    },
+    "displayName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+    },
+    "assetPath": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 500
+    },
+    "assetTable": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/id" },
+      "additionalProperties": { "$ref": "#/$defs/assetPath" }
+    },
+    "assets": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["images"],
+      "properties": {
+        "images": { "$ref": "#/$defs/assetTable" },
+        "audio": { "$ref": "#/$defs/assetTable" }
+      }
+    },
+    "position": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["x", "y"],
+      "properties": {
+        "x": { "type": "integer", "minimum": 0 },
+        "y": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "stats": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["hp", "maxHp", "attack", "defense"],
+      "properties": {
+        "hp": { "type": "integer", "minimum": 0 },
+        "maxHp": { "type": "integer", "minimum": 1 },
+        "attack": { "type": "integer", "minimum": 0 },
+        "defense": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "tile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "symbol", "blocks", "assetKey"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "$ref": "#/$defs/displayName" },
+        "symbol": { "type": "string", "minLength": 1, "maxLength": 1 },
+        "blocks": { "type": "boolean" },
+        "assetKey": { "$ref": "#/$defs/id" }
+      }
+    },
+    "entity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "kind", "glyph", "assetKey"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "$ref": "#/$defs/displayName" },
+        "kind": { "enum": ["player", "enemy", "item"] },
+        "glyph": { "type": "string", "minLength": 1, "maxLength": 4 },
+        "assetKey": { "$ref": "#/$defs/id" },
+        "portraitKey": { "$ref": "#/$defs/id" },
+        "stats": { "$ref": "#/$defs/stats" },
+        "ai": { "const": "chaser" },
+        "itemEffectId": { "$ref": "#/$defs/id" },
+        "blocks": { "type": "boolean" }
+      }
+    },
+    "placement": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["definitionId", "x", "y"],
+      "properties": {
+        "definitionId": { "$ref": "#/$defs/id" },
+        "x": { "type": "integer", "minimum": 0 },
+        "y": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "map": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "width", "height", "tiles", "playerStart", "placements"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "$ref": "#/$defs/displayName" },
+        "width": { "type": "integer", "minimum": 1, "maximum": 500 },
+        "height": { "type": "integer", "minimum": 1, "maximum": 500 },
+        "tiles": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1, "maxLength": 500 }
+        },
+        "playerStart": { "$ref": "#/$defs/position" },
+        "placements": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/placement" }
+        }
+      }
+    },
+    "winCondition": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "tileId"],
+      "properties": {
+        "type": { "const": "reachTile" },
+        "tileId": { "$ref": "#/$defs/id" }
+      }
+    },
+    "scenario": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "mapId", "playerDefinitionId", "objective", "winCondition"],
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "$ref": "#/$defs/displayName" },
+        "mapId": { "$ref": "#/$defs/id" },
+        "playerDefinitionId": { "$ref": "#/$defs/id" },
+        "objective": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "winCondition": { "$ref": "#/$defs/winCondition" }
+      }
+    }
+  }
+}

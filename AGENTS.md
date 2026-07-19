@@ -51,24 +51,24 @@ As of the July 2026 PoC review, the useful foundation is:
 - TypeScript, Vite, and Phaser provide a browser-playable prototype.
 - `src/core/GameEngine.ts` contains renderer-independent turn-based rules.
 - `src/core/types.ts` defines a small shared content and game-state model.
-- `public/content/default-pack/pack.json` keeps entities, tiles, a map, a scenario, and asset references in editable data.
+- `public/content/default-pack/pack.json` is a content-pack v1 document with an explicit entry scenario, player, tile symbols, and win condition.
+- `schemas/content-pack-v1.schema.json` and the shared semantic validator reject malformed or internally inconsistent content before play.
+- `npm run validate:content` exposes the same validation path to creators and automation.
 - Images and audio live in predictable content-pack folders.
-- Vitest exercises basic movement/combat, victory, and game-over behavior.
+- Vitest exercises basic movement/combat, victory, game over, schema diagnostics, references, stats, and objective reachability.
 - The existing tests and production build pass.
+- The workspace is a Git repository on `main`, with the original PoC preserved in the initial commit.
 
 This is a good technical spike, but it is not yet an authoring product. Important gaps include:
 
-- there is no create/edit/validate/preview/publish interface;
+- there is no integrated create/edit/validation/preview/publish authoring interface;
 - all content is stored in one monolithic JSON file;
-- the content format has no schema version, compatibility contract, migrations, or machine-readable schema;
-- validation covers only a few references and map dimensions;
-- the runtime hardcodes `player`, `first-delving`, tile characters, and item-effect registrations;
+- content-pack v1 has no migration tooling or split-file loader yet;
+- item behaviors still depend on a small reviewed code registry rather than declarative effect composition;
 - there is no deterministic seed, save format, replay log, undo/redo, project history, import/export, or recovery path;
-- data can name behavior, but adding new behavior still requires code;
-- the renderer rebuilds the whole scene and HUD after each turn, and the HTML HUD interpolates content directly;
-- there is one small default scenario and three engine tests, with no editor, integration, accessibility, or browser coverage;
+- the renderer rebuilds the whole scene and HUD after each turn;
+- there is one small default scenario and six tests, with no editor, integration, accessibility, or browser coverage;
 - the production bundle is large for the size of the experience;
-- the workspace is not currently initialized as a Git repository.
 
 Future agents must re-check these statements rather than treating them as permanent facts. When a gap is closed, update this section or remove the stale statement.
 
@@ -194,15 +194,19 @@ The dates are less important than the exit criteria. Do not advance a phase beca
 
 ### Phase 0: Make The Foundation Safe To Extend
 
+Completed in the initial Phase 0 implementation:
+
+- Git was initialized on `main` with the original PoC as a baseline commit.
+- Content-pack v1, its JSON Schema, shared schema/semantic validation, CLI validation, and valid/invalid fixtures were added.
+- Entry scenario, player definition, tile symbols, and the reach-tile win condition moved from runtime assumptions into pack data.
+
 Build next:
 
-1. Initialize version control and add continuous checks when the project owner authorizes repository setup.
-2. Define content-pack v1 and its JSON Schema.
-3. Expand validation and add valid/invalid pack fixtures.
-4. Remove hardcoded player, scenario, tile-role, and behavior assumptions.
-5. Introduce seeded randomness, serializable state, commands, and domain events without changing the visible game unnecessarily.
-6. Add save/reload and replay tests.
-7. Establish asset provenance and an explicit project/content license decision before external distribution.
+1. Add continuous checks for content validation, tests, and the production build.
+2. Introduce seeded randomness, serializable state, commands, and domain events without changing the visible game unnecessarily.
+3. Add save/reload and replay tests.
+4. Split larger packs behind the same v1 catalog contract and add migration tooling when the format changes.
+5. Establish asset provenance and an explicit project/content license decision before external distribution.
 
 Exit gate:
 
@@ -319,18 +323,16 @@ Prefer a small number of polished, composable primitives over many unfinished sy
 
 ## First Implementation Order
 
-Unless current evidence reveals a more urgent data-loss or security defect, the next substantial work should follow this order:
+The content-pack v1 schema/diagnostics and removal of fixed entry IDs, tile symbols, and goal assumptions landed in the initial Phase 0 implementation. Unless current evidence reveals a more urgent data-loss or security defect, continue with:
 
-1. Content-pack v1 schema, diagnostics, and fixtures.
-2. Remove hardcoded entry IDs and tile/goal assumptions.
-3. Deterministic command/event engine plus serialization.
-4. Editor domain operations with undo/redo.
-5. Project home, focused forms, validation panel, and map placement.
-6. Instant playtest and return-to-edit.
-7. Lossless import/export and local recovery.
-8. Polish the starter scenario and onboarding through user observation.
-9. Add one safe AI-assisted creation workflow on top of editor operations.
-10. Add optional hosted publishing and measure the activation funnel.
+1. Deterministic command/event engine plus serialization.
+2. Editor domain operations with undo/redo.
+3. Project home, focused forms, validation panel, and map placement.
+4. Instant playtest and return-to-edit.
+5. Lossless import/export and local recovery.
+6. Polish the starter scenario and onboarding through user observation.
+7. Add one safe AI-assisted creation workflow on top of editor operations.
+8. Add optional hosted publishing and measure the activation funnel.
 
 Do not begin by expanding combat depth, generating many assets, or adding a large chat interface. Those can make the demo look busier without proving that people can finish creations.
 
