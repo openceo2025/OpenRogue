@@ -15,6 +15,7 @@ Open Rogue is a browser-playable roguelike authoring prototype. Content lives in
 
 - Content pack: `public/content/default-pack/pack.json`
 - Content-pack v1 JSON Schema: `schemas/content-pack-v1.schema.json`
+- Save/replay JSON Schemas: `schemas/game-save-v1.schema.json`, `schemas/game-replay-v1.schema.json`
 - Character and enemy assets: `public/content/default-pack/assets/characters/`
 - Item assets: `public/content/default-pack/assets/items/`
 - Map and tile assets: `public/content/default-pack/assets/environment/`
@@ -30,6 +31,12 @@ Every pack declares `schemaVersion`, `engineVersion`, `entryScenarioId`, tile sy
 Images and audio are resolved through the `assets.images` and `assets.audio` sections in `pack.json`. Keep the manifest keys stable and replace the file paths or files when swapping art, portraits, BGM, or SE.
 
 World sprites and tiles are authored around a 64px tile size. The browser viewport shows a local window into a larger floor, and the camera scrolls around the player instead of showing the whole map at once.
+
+## Deterministic Sessions
+
+Player input now enters the core as typed commands and returns ordered, numbered domain events. The renderer consumes those events for feedback instead of inferring results from snapshot differences. A run records its seed, random-generator state, commands, messages, entities, turn, and status without depending on the DOM or Phaser.
+
+`GameEngine.serialize()` produces a versioned save. `GameEngine.serializeReplay()` produces a smaller seed-and-command replay. `GameEngine.restore(...)` and `GameEngine.replay(...)` validate the document, engine/content compatibility, and content hash before rebuilding the run. Save restoration also replays the command history and rejects the file if the reproduced state differs from the stored state.
 
 ## Commands
 

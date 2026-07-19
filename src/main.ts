@@ -1,6 +1,7 @@
 import Phaser from "phaser";
 import { loadContentPack, type ContentCatalog } from "./core/content";
 import { GameEngine } from "./core/GameEngine";
+import type { GameEvent } from "./core/gameProtocol";
 import type { Direction, GameSnapshot } from "./core/types";
 import "./styles.css";
 
@@ -12,7 +13,6 @@ class RogueScene extends Phaser.Scene {
   private catalog: ContentCatalog;
   private engine?: GameEngine;
   private sprites = new Map<string, Phaser.GameObjects.Image>();
-  private lastMessageId = 0;
   private bgmStarted = false;
 
   constructor(catalog: ContentCatalog) {
@@ -34,7 +34,9 @@ class RogueScene extends Phaser.Scene {
     this.input.keyboard?.on("keydown", (event: KeyboardEvent) => this.onKey(event));
     this.cameras.main.setBackgroundColor("#101418");
     this.startBgm();
-    this.renderSnapshot();
+    const snapshot = this.engine.snapshot();
+    this.renderSnapshot(snapshot);
+    this.playSound(snapshot.latestMessage.soundKey);
   }
 
   private onKey(event: KeyboardEvent): void {
@@ -45,19 +47,19 @@ class RogueScene extends Phaser.Scene {
     const direction = keyToDirection(event.key);
     if (!direction || !this.engine) return;
     this.startBgm();
-    this.engine.movePlayer(direction);
-    this.renderSnapshot();
+    const result = this.engine.dispatch({ type: "MovePlayer", direction });
+    this.renderSnapshot(result.snapshot);
+    this.playEventSounds(result.events);
   }
 
-  private renderSnapshot(): void {
+  private renderSnapshot(snapshot?: GameSnapshot): void {
     if (!this.engine) return;
-    const snapshot = this.engine.snapshot();
-    this.renderTiles(snapshot);
-    this.renderEntities(snapshot);
-    this.updateCamera(snapshot);
-    renderHud(snapshot, this.catalog.pack.assets.images);
-    this.bindHudActions(snapshot);
-    this.playMessageSound(snapshot);
+    const current = snapshot ?? this.engine.snapshot();
+    this.renderTiles(current);
+    this.renderEntities(current);
+    this.updateCamera(current);
+    renderHud(current, this.catalog.pack.assets.images);
+    this.bindHudActions(current);
   }
 
   private renderTiles(snapshot: GameSnapshot): void {
@@ -92,11 +94,14 @@ class RogueScene extends Phaser.Scene {
     );
   }
 
-  private playMessageSound(snapshot: GameSnapshot): void {
-    if (snapshot.latestMessage.id === this.lastMessageId) return;
-    this.lastMessageId = snapshot.latestMessage.id;
-    if (!snapshot.latestMessage.soundKey) return;
-    this.sound.play(snapshot.latestMessage.soundKey, { volume: 0.55 });
+  private playEventSounds(events: GameEvent[]): void {
+    const messages = events.filter((event) => event.type === "MessageAdded");
+    this.playSound(messages[messages.length - 1]?.message.soundKey);
+  }
+
+  private playSound(soundKey?: string): void {
+    if (!soundKey) return;
+    this.sound.play(soundKey, { volume: 0.55 });
   }
 
   private startBgm(): void {
@@ -112,8 +117,9 @@ class RogueScene extends Phaser.Scene {
 
   private restart(): void {
     this.engine = new GameEngine(this.catalog, this.catalog.pack.entryScenarioId);
-    this.lastMessageId = 0;
-    this.renderSnapshot();
+    const snapshot = this.engine.snapshot();
+    this.renderSnapshot(snapshot);
+    this.playSound(snapshot.latestMessage.soundKey);
   }
 }
 

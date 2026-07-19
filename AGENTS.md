@@ -54,8 +54,10 @@ As of the July 2026 PoC review, the useful foundation is:
 - `public/content/default-pack/pack.json` is a content-pack v1 document with an explicit entry scenario, player, tile symbols, and win condition.
 - `schemas/content-pack-v1.schema.json` and the shared semantic validator reject malformed or internally inconsistent content before play.
 - `npm run validate:content` exposes the same validation path to creators and automation.
+- `GameEngine` accepts typed commands, emits ordered domain events, records seeded randomness, and supports versioned save/restore and replay documents.
+- Save restoration verifies engine/content compatibility and reproduces the saved state from its command history before accepting it.
 - Images and audio live in predictable content-pack folders.
-- Vitest exercises basic movement/combat, victory, game over, schema diagnostics, references, stats, and objective reachability.
+- Vitest exercises movement/combat, victory, game over, schemas, references, stats, objective reachability, domain events, deterministic randomness, save/restore, replay, and corrupt-session rejection.
 - The existing tests and production build pass.
 - The workspace is a Git repository on `main`, with the original PoC preserved in the initial commit.
 
@@ -65,9 +67,9 @@ This is a good technical spike, but it is not yet an authoring product. Importan
 - all content is stored in one monolithic JSON file;
 - content-pack v1 has no migration tooling or split-file loader yet;
 - item behaviors still depend on a small reviewed code registry rather than declarative effect composition;
-- there is no deterministic seed, save format, replay log, undo/redo, project history, import/export, or recovery path;
+- there is no creator-facing save UI, undo/redo, project history, project import/export, or crash-recovery path;
 - the renderer rebuilds the whole scene and HUD after each turn;
-- there is one small default scenario and six tests, with no editor, integration, accessibility, or browser coverage;
+- there is one small default scenario and fourteen core tests, with no editor, accessibility, or automated browser coverage;
 - the production bundle is large for the size of the experience;
 
 Future agents must re-check these statements rather than treating them as permanent facts. When a gap is closed, update this section or remove the stale statement.
@@ -199,14 +201,14 @@ Completed in the initial Phase 0 implementation:
 - Git was initialized on `main` with the original PoC as a baseline commit.
 - Content-pack v1, its JSON Schema, shared schema/semantic validation, CLI validation, and valid/invalid fixtures were added.
 - Entry scenario, player definition, tile symbols, and the reach-tile win condition moved from runtime assumptions into pack data.
+- Typed commands, ordered domain events, seeded randomness, versioned save/restore, and replay were added without changing the visible play loop.
+- Save and replay JSON Schemas plus deterministic, corruption, and compatibility tests were added.
 
 Build next:
 
 1. Add continuous checks for content validation, tests, and the production build.
-2. Introduce seeded randomness, serializable state, commands, and domain events without changing the visible game unnecessarily.
-3. Add save/reload and replay tests.
-4. Split larger packs behind the same v1 catalog contract and add migration tooling when the format changes.
-5. Establish asset provenance and an explicit project/content license decision before external distribution.
+2. Split larger packs behind the same v1 catalog contract and add migration tooling when the format changes.
+3. Establish asset provenance and an explicit project/content license decision before external distribution.
 
 Exit gate:
 
@@ -323,16 +325,15 @@ Prefer a small number of polished, composable primitives over many unfinished sy
 
 ## First Implementation Order
 
-The content-pack v1 schema/diagnostics and removal of fixed entry IDs, tile symbols, and goal assumptions landed in the initial Phase 0 implementation. Unless current evidence reveals a more urgent data-loss or security defect, continue with:
+The content-pack v1 contract, removal of fixed entry assumptions, and deterministic command/event/save/replay engine have landed. Unless current evidence reveals a more urgent data-loss or security defect, continue with:
 
-1. Deterministic command/event engine plus serialization.
-2. Editor domain operations with undo/redo.
-3. Project home, focused forms, validation panel, and map placement.
-4. Instant playtest and return-to-edit.
-5. Lossless import/export and local recovery.
-6. Polish the starter scenario and onboarding through user observation.
-7. Add one safe AI-assisted creation workflow on top of editor operations.
-8. Add optional hosted publishing and measure the activation funnel.
+1. Editor domain operations with undo/redo.
+2. Project home, focused forms, validation panel, and map placement.
+3. Instant playtest and return-to-edit.
+4. Lossless import/export and local recovery.
+5. Polish the starter scenario and onboarding through user observation.
+6. Add one safe AI-assisted creation workflow on top of editor operations.
+7. Add optional hosted publishing and measure the activation funnel.
 
 Do not begin by expanding combat depth, generating many assets, or adding a large chat interface. Those can make the demo look busier without proving that people can finish creations.
 

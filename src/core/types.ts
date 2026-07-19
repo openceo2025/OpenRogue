@@ -22,7 +22,7 @@ export interface EntityDefinition {
   assetKey: string;
   portraitKey?: string;
   stats?: Stats;
-  ai?: "chaser";
+  ai?: "chaser" | "wander";
   itemEffectId?: string;
   blocks?: boolean;
 }
@@ -37,7 +37,7 @@ export interface EntityInstance {
   glyph: string;
   position: Position;
   stats?: Stats;
-  ai?: "chaser";
+  ai?: "chaser" | "wander";
   itemEffectId?: string;
   blocks: boolean;
 }

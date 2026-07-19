@@ -1,0 +1,141 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://open-rogue.local/schemas/game-save-v1.schema.json",
+  "title": "Open Rogue Game Save v1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "saveVersion",
+    "engineVersion",
+    "contentPackId",
+    "contentPackSchemaVersion",
+    "contentHash",
+    "scenarioId",
+    "seed",
+    "commands",
+    "state"
+  ],
+  "properties": {
+    "format": { "const": "open-rogue-save" },
+    "saveVersion": { "const": 1 },
+    "engineVersion": { "$ref": "#/$defs/version" },
+    "contentPackId": { "$ref": "#/$defs/id" },
+    "contentPackSchemaVersion": { "const": 1 },
+    "contentHash": { "type": "string", "pattern": "^[0-9a-f]{8}$" },
+    "scenarioId": { "$ref": "#/$defs/id" },
+    "seed": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+    "commands": {
+      "type": "array",
+      "maxItems": 100000,
+      "items": { "$ref": "#/$defs/command" }
+    },
+    "state": { "$ref": "#/$defs/state" }
+  },
+  "$defs": {
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 160,
+      "pattern": "^[a-z][a-z0-9]*(?:[-_.][a-z0-9]+)*$"
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+    },
+    "position": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["x", "y"],
+      "properties": {
+        "x": { "type": "integer", "minimum": 0 },
+        "y": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "stats": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["hp", "maxHp", "attack", "defense"],
+      "properties": {
+        "hp": { "type": "integer", "minimum": 0 },
+        "maxHp": { "type": "integer", "minimum": 1 },
+        "attack": { "type": "integer", "minimum": 0 },
+        "defense": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "entity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "definitionId", "kind", "name", "assetKey", "glyph", "position", "blocks"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "definitionId": { "$ref": "#/$defs/id" },
+        "kind": { "enum": ["player", "enemy", "item"] },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "assetKey": { "$ref": "#/$defs/id" },
+        "portraitKey": { "$ref": "#/$defs/id" },
+        "glyph": { "type": "string", "minLength": 1, "maxLength": 4 },
+        "position": { "$ref": "#/$defs/position" },
+        "stats": { "$ref": "#/$defs/stats" },
+        "ai": { "enum": ["chaser", "wander"] },
+        "itemEffectId": { "$ref": "#/$defs/id" },
+        "blocks": { "type": "boolean" }
+      }
+    },
+    "message": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "text", "speakerName"],
+      "properties": {
+        "id": { "type": "integer", "minimum": 1 },
+        "text": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "speakerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "portraitKey": { "$ref": "#/$defs/id" },
+        "soundKey": { "$ref": "#/$defs/id" }
+      }
+    },
+    "random": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["seed", "state", "draws"],
+      "properties": {
+        "seed": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+        "state": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+        "draws": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "state": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["entities", "messages", "nextMessageId", "nextEventId", "turn", "status", "random"],
+      "properties": {
+        "entities": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 10001,
+          "items": { "$ref": "#/$defs/entity" }
+        },
+        "messages": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 100000,
+          "items": { "$ref": "#/$defs/message" }
+        },
+        "nextMessageId": { "type": "integer", "minimum": 2 },
+        "nextEventId": { "type": "integer", "minimum": 1 },
+        "turn": { "type": "integer", "minimum": 1 },
+        "status": { "enum": ["playing", "won", "lost"] },
+        "random": { "$ref": "#/$defs/random" }
+      }
+    },
+    "command": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "direction"],
+      "properties": {
+        "type": { "const": "MovePlayer" },
+        "direction": { "enum": ["north", "south", "west", "east"] }
+      }
+    }
+  }
+}
