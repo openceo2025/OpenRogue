@@ -48,6 +48,7 @@ This restates the owner's original concept. The original specification document 
 - All game data—game settings, scenarios, maps, spawn boards, players, enemies, items, and tiles—is defined in spreadsheet workbooks saved as flat OpenDocument spreadsheets (`.fods`), not a Microsoft Excel format.
 - There are two workbooks: a default workbook shipped with Open Rogue and an override workbook owned by the user. The game reads the default workbook with the override workbook layered on top.
 - Each record occupies exactly one sheet, named by type and number, such as `enemy-001`. Every record type is numbered from 1 to 100.
+- The default workbook defines every number from 1 to 100 for every record type. Records the built-in game does not use are placeholder slots that creators fill through the override workbook.
 - The override workbook replaces a record by defining a sheet with the same name. It cannot add numbers that the default workbook does not define.
 - A broken override never breaks the game. If an override sheet is invalid, or would make a map or scenario unplayable, the whole record falls back to the default record with the same number.
 - Scenarios, random spawn boards, and maps refer to other records only by number. Maps are drawn as tile numbers in cells.
@@ -95,7 +96,7 @@ As of September 2026, the useful foundation is:
 
 This is a playable prototype, not yet a finished authoring product. Important gaps include:
 
-- the default workbook defines only 1 scenario, 1 map, 2 boards, 2 enemies, 2 items, and 3 tiles; because overrides cannot add numbers, creators can only change those records until the default workbook defines more of the 1–100 range;
+- the default workbook fills every 1–100 slot, but only 1 scenario, 1 map, 2 boards, 1 player, 2 enemies, 2 items, and 3 tiles are real content; the rest are deliberately plain placeholder slots;
 - item effects are limited to heal, attackUp, defenseUp, and maxHpUp, and enemy AI to chaser and wander;
 - the player can only move: there is no wait action, inventory, or multi-floor progression;
 - there is no in-game save UI, no export of a playable package, and no way to load a different override workbook without replacing the file;
@@ -146,7 +147,7 @@ Do not build editor screens (see Decision Record). Introduce a component UI fram
 - **Readable files.** Write workbooks as readable XML so agents can edit them and version control shows useful diffs.
 - **A valid default.** The default workbook must pass validation in tests. When it does not, the game refuses to start and the diagnostics name the sheet and cell.
 - **Overrides never break the game.** Report every override problem with the workbook, sheet, cell, and a suggested repair, and use the default record for anything affected.
-- **Validation per record.** Check sheet syntax, record numbers from 1 to 100, value ranges, references to numbers that the default workbook defines, and the playability of maps and scenarios with overrides applied. When overrides make a default map or scenario unplayable, disable those overrides.
+- **Validation per record.** Check sheet syntax, record numbers from 1 to 100, value ranges, and references to numbers that the default workbook defines. Every default map and scenario must be playable. With overrides applied, check the playability of the start scenario and its map only, so placeholder slots never block overrides; when overrides make that default map or scenario unplayable, disable those overrides.
 - **Safe asset paths.** Asset paths are relative to the workbook's folder; reject absolute paths, URLs, `..`, and unsupported file types. When an override file cannot be loaded at runtime, use the default record's file.
 - **Safe reading.** Treat workbooks as hostile input: allow no document type declarations or custom entity expansion, and cap the file size, sheets, rows, and columns.
 - **Format changes.** When the format changes, bump the workbook `version`, document the change, and provide a migration for existing workbooks.
@@ -242,7 +243,7 @@ Exit gate:
 Build next:
 
 1. A polished starter workbook whose sheets explain themselves, and a first-override tutorial.
-2. Enough default records within the 1–100 number ranges that creators have room to make distinct scenarios.
+2. Placeholder slots that are easy to find and fill, with guidance on which sheets to copy for a new enemy, item, map, or scenario.
 3. Loading a chosen override workbook and its assets in the browser without a development server.
 4. Problem reports that a non-programmer can act on, refined by observing real users.
 5. Lossless export of a playable package with both workbooks and all assets.

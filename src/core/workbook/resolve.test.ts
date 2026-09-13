@@ -10,6 +10,7 @@ import {
   mapSheet,
   scenarioSheet,
   sheet,
+  sideRoomSheets,
   SMALL_GRID,
   tileSheet,
   withSheets,
@@ -44,6 +45,21 @@ describe("default and override workbooks", () => {
 
     expect(report).toEqual({ overrides: [], fallbacks: [], warnings: [] });
     expect(catalog.pack.entryScenarioId).toBe("scenario-001");
+    const { pack } = catalog;
+    const ids = [...pack.scenarios, ...pack.maps, ...pack.boards, ...pack.entities, ...pack.tiles].map((record) => record.id);
+    for (const kind of ["scenario", "map", "board", "player", "enemy", "item", "tile"]) {
+      expect(ids.filter((id) => id.startsWith(`${kind}-`))).toHaveLength(100);
+    }
+    expect(catalog.sceneImageKeys("scenario-001")).toEqual([
+      "enemy-001",
+      "enemy-002",
+      "item-001",
+      "item-002",
+      "player-001",
+      "tile-001",
+      "tile-002",
+      "tile-003",
+    ]);
     expect(catalog.maps.get("map-001")).toMatchObject({ width: 34, height: 28, playerStart: { x: 3, y: 3 } });
     expect(catalog.scenarios.get("scenario-001")?.spawns).toEqual([
       { boardId: "board-001", count: 3 },
@@ -140,6 +156,34 @@ describe("default and override workbooks", () => {
       cell: "B5",
       message: '"map" must be a whole number from 1 to 100 (found 101).',
     });
+  });
+
+  it("checks playability only for the scenario the game starts with and its map", () => {
+    const defaults = [...defaultTestSheets(), ...sideRoomSheets()];
+    const blockingMoss = tileSheet(4, "Moss", true);
+
+    const unused = loadTestContent({ defaults, override: [blockingMoss] });
+    expect(unused.report).toEqual({ overrides: ["tile-004"], fallbacks: [], warnings: [] });
+
+    const startInSideRoom = sheet("game-001", [
+      ["title", "Test Game"],
+      ["startScenario", 2],
+      ["systemPortrait", "system.svg"],
+    ]);
+    const used = loadTestContent({ defaults, override: [startInSideRoom, blockingMoss] });
+    expect(used.report.overrides).toEqual(["game-001"]);
+    expect(used.report.fallbacks.map((fallback) => fallback.id)).toEqual(["tile-004"]);
+    expect(used.report.fallbacks[0].issues[0].message).toContain("makes map-002 unplayable");
+  });
+
+  it("refuses to start when any default map is unplayable, even one the game does not start with", () => {
+    expect.assertions(2);
+    try {
+      loadTestContent({ defaults: [...defaultTestSheets(), ...sideRoomSheets({ startX: 0 })] });
+    } catch (error) {
+      expect(error).toBeInstanceOf(DefaultWorkbookError);
+      expect((error as DefaultWorkbookError).issues[0]).toMatchObject({ sheet: "map-002", cell: "B2" });
+    }
   });
 
   it("does not use a tile override that would make a default map unplayable", () => {

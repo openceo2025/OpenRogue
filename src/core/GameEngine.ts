@@ -74,6 +74,8 @@ export class GameEngine {
     const map = catalog.maps.get(scenario.mapId);
     if (!map) throw new Error(`Unknown map ${scenario.mapId}`);
     this.map = map;
+    const problems = catalog.playabilityProblems(scenario.id);
+    if (problems.length > 0) throw new Error(`Scenario ${scenario.id} cannot be played:\n- ${problems.join("\n- ")}`);
     this.state = this.createInitialState(options.seed);
   }
 

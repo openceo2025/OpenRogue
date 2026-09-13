@@ -30,7 +30,7 @@
      <table:table-cell office:value-type="string"><text:p>4. Reload the game. A sheet with a mistake is not used: the default sheet is used and the problem is listed under Workbook.</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
-     <table:table-cell office:value-type="string"><text:p>Only numbers that exist in default.fods can be replaced. New numbers are ignored.</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>Every record type has numbers 001 to 100 in default.fods, including placeholder slots you can fill. Other numbers are ignored.</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell office:value-type="string"><text:p>Put your own images and sounds in the assets folder next to this file and write paths such as assets/my-enemy.png.</text:p></table:table-cell>

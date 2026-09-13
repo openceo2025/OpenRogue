@@ -25,8 +25,14 @@ class RogueScene extends Phaser.Scene {
 
   preload(): void {
     const { images, audio } = this.content.catalog.pack.assets;
-    for (const [key, source] of Object.entries(images)) this.load.image(key, source.url);
+    for (const key of this.imageKeys()) this.load.image(key, images[key].url);
     for (const [key, source] of Object.entries(audio)) this.load.audio(key, source.url);
+  }
+
+  /** Images the start scenario can show; unused records, such as placeholder slots, are not loaded. */
+  private imageKeys(): string[] {
+    const { catalog } = this.content;
+    return catalog.sceneImageKeys(catalog.pack.entryScenarioId).filter((key) => catalog.pack.assets.images[key]);
   }
 
   create(): void {
@@ -42,7 +48,8 @@ class RogueScene extends Phaser.Scene {
   private queueAssetFallbacks(): boolean {
     const { images, audio } = this.content.catalog.pack.assets;
     let queued = false;
-    for (const [key, source] of Object.entries(images)) {
+    for (const key of this.imageKeys()) {
+      const source = images[key];
       if (this.textures.exists(key)) continue;
       this.assetNotes.push(`${source.url} could not be loaded${source.fallbackUrl ? ", so the default image is used" : ""}.`);
       if (source.fallbackUrl) {

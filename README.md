@@ -8,7 +8,7 @@ Open Rogue is a browser-playable roguelike whose game data lives in spreadsheets
 - **Override workbook:** `public/content/override/override.fods` holds your changes. A sheet in it replaces the sheet with the same name in the default workbook.
 - **Numbers:** records are numbered sheets such as `enemy-001`, `item-002`, and `map-001`. Scenarios, maps, and boards refer to other records by number.
 - **Fallback:** if an override sheet has a mistake, the game uses the default record with the same number and lists the problem in the Workbook panel. An override can never stop the game.
-- **No new numbers:** the override workbook can only replace numbers that already exist in the default workbook.
+- **Slots 1–100:** the default workbook has sheets numbered 001 to 100 for every record type. Records the built-in game does not use are placeholder slots marked `# Unused`; fill them through the override workbook. Numbers outside 1–100 are ignored.
 
 Edit the workbooks in a spreadsheet application that saves Flat XML ODF Spreadsheet (`.fods`), such as LibreOffice Calc, or have an AI coding agent edit the XML. To change a record, copy its sheet from `default.fods` into `override.fods`, keep the sheet name, and edit the copy.
 

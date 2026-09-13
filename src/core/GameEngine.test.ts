@@ -7,6 +7,7 @@ import {
   mapSheet,
   scenarioSheet,
   sheet,
+  sideRoomSheets,
   withSheets,
 } from "./fixtures/testWorkbooks";
 import { GameEngine } from "./GameEngine";
@@ -35,6 +36,16 @@ function spawnContent(count: number) {
 }
 
 describe("GameEngine", () => {
+  it("refuses to start a scenario whose map cannot be played", () => {
+    const { catalog, report } = loadTestContent({
+      defaults: [...defaultTestSheets(), ...sideRoomSheets()],
+      override: [sideRoomSheets({ startX: 0 })[1]],
+    });
+
+    expect(report.overrides).toEqual(["map-002"]);
+    expect(() => new GameEngine(catalog, "scenario-002")).toThrow(/scenario-002 cannot be played/);
+  });
+
   it("keeps rules independent from the renderer", () => {
     const engine = new GameEngine(loadTestContent().catalog, "scenario-001");
     expect(engine.snapshot().player.position).toEqual({ x: 1, y: 1 });

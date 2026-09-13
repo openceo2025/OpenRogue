@@ -103,6 +103,12 @@ export function resolveWorkbooks(defaults: WorkbookSource, override?: WorkbookSo
   const numbers = numberSets(defaultSet.records);
   for (const record of defaultSet.records.values()) fatal.push(...recordIssues(record, numbers, defaults.source));
   if (fatal.length > 0) throw new DefaultWorkbookError(fatal);
+  // Every default map and scenario must be playable on its own, including ones the game does not use yet.
+  const defaultLookup = recordLookup(defaultSet.records);
+  for (const record of [...defaultSet.records.values()].sort((left, right) => left.id.localeCompare(right.id))) {
+    fatal.push(...playabilityIssues(record, defaultLookup).map((problem) => ruleIssue(record, problem, defaults.source)));
+  }
+  if (fatal.length > 0) throw new DefaultWorkbookError(fatal);
 
   const defaultRecords = defaultSet.records;
   const warnings: WorkbookIssue[] = [];
@@ -268,9 +274,12 @@ function recordIssues(record: ParsedRecord, numbers: Map<RecordKind, Set<number>
 }
 
 /**
- * Checks every map and scenario in dependency order. A failing override falls back to its default.
- * If a default record fails, the override sheets it depends on caused the problem; those are
- * returned so the caller can disable them and try again.
+ * Checks that the scenario the game starts with, and the map it is played on, are playable with the
+ * overrides applied. Maps and scenarios the game does not use are not checked here, so placeholder
+ * records never block overrides of the tiles they happen to use.
+ *
+ * A failing override falls back to its default. If a default record fails, the override sheets it
+ * depends on caused the problem; those are returned so the caller can disable them and try again.
  */
 function applyPlayabilityRules(
   selection: Map<string, ParsedRecord>,
@@ -279,44 +288,53 @@ function applyPlayabilityRules(
   defaultSource: string,
   overrideSource: string,
 ): Map<string, WorkbookIssue[]> | undefined {
-  const lookup: ContentLookup = {
-    tile: (id) => selection.get(id)?.definition as TileDefinition | undefined,
-    map: (id) => selection.get(id)?.definition as MapDefinition | undefined,
-  };
-  for (const kind of ["map", "scenario"] as const) {
-    const ids = [...selection.keys()].filter((id) => selection.get(id)?.kind === kind).sort();
-    for (const id of ids) {
-      let record = selection.get(id) as ParsedRecord;
-      let problems = playabilityIssues(record, lookup);
-      if (problems.length === 0) continue;
-      const fallback = defaults.get(id) as ParsedRecord;
-      if (record !== fallback) {
-        contextFallbacks.set(id, problems.map((problem) => ruleIssue(record, problem, overrideSource)));
-        selection.set(id, fallback);
-        record = fallback;
-        problems = playabilityIssues(record, lookup);
-        if (problems.length === 0) continue;
-      }
-      const culprits = overriddenDependencies(record, selection, defaults);
-      if (culprits.length === 0) {
-        throw new DefaultWorkbookError(problems.map((problem) => ruleIssue(record, problem, defaultSource)));
-      }
-      return new Map(
-        culprits.map((culprit) => [
-          culprit.id,
-          [
-            {
-              workbook: overrideSource,
-              sheet: culprit.sheetName,
-              message: `This sheet was not used because it makes ${record.id} unplayable: ${problems[0].message}`,
-              suggestion: `Change this sheet so ${record.id} still works, or delete it.`,
-            },
-          ],
-        ]),
-      );
+  const lookup = recordLookup(selection);
+  const resolveRecord = (id: string): Map<string, WorkbookIssue[]> | undefined => {
+    const selected = selection.get(id) as ParsedRecord;
+    const fallback = defaults.get(id) as ParsedRecord;
+    let problems = playabilityIssues(selected, lookup);
+    if (problems.length === 0) return undefined;
+    if (selected !== fallback) {
+      contextFallbacks.set(id, problems.map((problem) => ruleIssue(selected, problem, overrideSource)));
+      selection.set(id, fallback);
+      problems = playabilityIssues(fallback, lookup);
+      if (problems.length === 0) return undefined;
     }
+    const culprits = overriddenDependencies(fallback, selection, defaults);
+    if (culprits.length === 0) {
+      throw new DefaultWorkbookError(problems.map((problem) => ruleIssue(fallback, problem, defaultSource)));
+    }
+    return new Map(
+      culprits.map((culprit) => [
+        culprit.id,
+        [
+          {
+            workbook: overrideSource,
+            sheet: culprit.sheetName,
+            message: `This sheet was not used because it makes ${fallback.id} unplayable: ${problems[0].message}`,
+            suggestion: `Change this sheet so ${fallback.id} still works, or delete it.`,
+          },
+        ],
+      ]),
+    );
+  };
+
+  const scenarioId = (selection.get(recordId("game", 1))?.definition as GameDefinition).startScenarioId;
+  const mapIdOfScenario = () => (selection.get(scenarioId)?.definition as ScenarioDefinition).mapId;
+  for (;;) {
+    const mapId = mapIdOfScenario();
+    const conflicts = resolveRecord(mapId) ?? resolveRecord(scenarioId);
+    if (conflicts) return conflicts;
+    // A scenario that fell back to its default may be played on another map, which needs checking too.
+    if (mapIdOfScenario() === mapId) return undefined;
   }
-  return undefined;
+}
+
+function recordLookup(records: Map<string, ParsedRecord>): ContentLookup {
+  return {
+    tile: (id) => records.get(id)?.definition as TileDefinition | undefined,
+    map: (id) => records.get(id)?.definition as MapDefinition | undefined,
+  };
 }
 
 function playabilityIssues(record: ParsedRecord, lookup: ContentLookup): RuleIssue[] {

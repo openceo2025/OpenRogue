@@ -146,21 +146,32 @@ export function findContentProblems(pack: ContentPack): string[] {
     for (const placement of map.placements) {
       if (!isPlaceable(placement.definitionId)) problems.push(`Map ${map.id} places unknown enemy or item ${placement.definitionId}.`);
     }
-    problems.push(...checkMapRules(map, lookup).map((issue) => `Map ${map.id}: ${issue.message}`));
   }
   for (const scenario of pack.scenarios) {
+    if (!maps.has(scenario.mapId)) problems.push(`Scenario ${scenario.id} uses unknown map ${scenario.mapId}.`);
+    if (!tiles.has(scenario.goalTileId)) problems.push(`Scenario ${scenario.id} uses unknown goal tile ${scenario.goalTileId}.`);
     if (entities.get(scenario.playerDefinitionId)?.kind !== "player") {
       problems.push(`Scenario ${scenario.id} needs an existing player, not ${scenario.playerDefinitionId}.`);
     }
     for (const spawn of scenario.spawns) {
       if (!boards.has(spawn.boardId)) problems.push(`Scenario ${scenario.id} uses unknown board ${spawn.boardId}.`);
     }
-    problems.push(...checkScenarioRules(scenario, lookup).map((issue) => `Scenario ${scenario.id}: ${issue.message}`));
   }
-  if (!scenarios.has(pack.entryScenarioId)) problems.push(`The start scenario ${pack.entryScenarioId} does not exist.`);
+  const startScenario = scenarios.get(pack.entryScenarioId);
+  if (!startScenario) problems.push(`The start scenario ${pack.entryScenarioId} does not exist.`);
+  else problems.push(...scenarioPlayabilityProblems(startScenario, lookup));
   if (missingImage(pack.systemPortraitKey)) problems.push("The system portrait image is missing.");
   if (pack.bgmKey && !pack.assets.audio[pack.bgmKey]) problems.push("The background music file is missing.");
   return problems;
+}
+
+/** Problems that would stop a scenario, and the map it is played on, from being played. */
+export function scenarioPlayabilityProblems(scenario: ScenarioDefinition, lookup: ContentLookup): string[] {
+  const map = lookup.map(scenario.mapId);
+  return [
+    ...(map ? checkMapRules(map, lookup).map((issue) => `Map ${map.id}: ${issue.message}`) : []),
+    ...checkScenarioRules(scenario, lookup).map((issue) => `Scenario ${scenario.id}: ${issue.message}`),
+  ];
 }
 
 export function mapTileIds(map: MapDefinition): string[] {

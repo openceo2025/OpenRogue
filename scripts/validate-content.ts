@@ -29,6 +29,7 @@ try {
     count(pack.scenarios.length, "scenario"),
     count(pack.maps.length, "map"),
     count(pack.boards.length, "board"),
+    count(pack.entities.filter((entity) => entity.kind === "player").length, "player"),
     count(pack.entities.filter((entity) => entity.kind === "enemy").length, "enemy", "enemies"),
     count(pack.entities.filter((entity) => entity.kind === "item").length, "item"),
     count(pack.tiles.length, "tile"),

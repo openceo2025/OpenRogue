@@ -30,6 +30,8 @@ Each record is one sheet named `<type>-<number>`:
 
 Every record type is numbered from 1 to 100, and only `game-001` is used. By convention numbers are written with three digits (`enemy-001`), but `enemy-1`, `enemy_001`, and `Enemy-001` all mean enemy 1. A sheet with a number outside 1 to 100 is reported and ignored.
 
+The default workbook has a sheet for every number from 001 to 100 of every type. Records the built-in game does not use are placeholder slots: their first row is a `# Unused` comment, and they use the images in `assets/placeholders/`. To add your own enemy, item, map, or scenario, copy a placeholder slot into the override workbook and fill it in. Other sheets can then refer to it by its number.
+
 Other sheets:
 
 - `workbook` declares the format and version.
@@ -167,9 +169,10 @@ The default workbook must have this sheet. In the override workbook it is option
 
 1. **Each sheet is checked on its own.** A sheet with any mistake is not used.
 2. **Numbers must already exist.** Every number a sheet refers to must exist in the default workbook. The override workbook replaces records; it cannot add new numbers, so a sheet with a new number is ignored.
-3. **Maps and scenarios must stay playable with the overrides applied.**
+3. **The scenario the game starts with must stay playable.** The scenario named by `startScenario` in `game-001`, and the map it is played on, are checked with the overrides applied.
    - If an override map or scenario is not playable, it is not used.
-   - If a default map or scenario becomes unplayable because of override sheets it uses, such as a tile that now blocks movement, those override sheets are not used.
+   - If the default map or scenario becomes unplayable because of override sheets it uses, such as a tile that now blocks movement, those override sheets are not used.
+   - Other maps and scenarios, such as placeholder slots, are not checked. Overriding a tile that only they use never disables the override.
 4. **Records are replaced whole.** When an override sheet is not used, the default record with the same number is used in full. A record never mixes override and default fields.
 5. **Files fall back too.** If an override image or sound file cannot be loaded, the game uses the default record's file.
 

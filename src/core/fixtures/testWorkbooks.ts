@@ -127,6 +127,29 @@ export function workbookSource(sheets: Sheet[], role: "default" | "override" = "
   return { text: writeFods({ sheets }), source: `${role}.fods`, baseUrl: `/${role}/` };
 }
 
+/** A side room the test game does not start in: tile-004 (Moss), map-002 built from it, and scenario-002. */
+export function sideRoomSheets(options: { startX?: number } = {}): Sheet[] {
+  return [
+    tileSheet(4, "Moss", false),
+    sheet("map-002", [
+      ["name", "Side Room"],
+      ["startX", options.startX ?? 1],
+      ["startY", 1],
+      ["[grid]"],
+      [0, 2, 2, 2, 2],
+      [1, 2, 4, 3, 2],
+      [2, 2, 2, 2, 2],
+    ]),
+    sheet("scenario-002", [
+      ["name", "Side Room"],
+      ["objective", "Exit"],
+      ["map", 2],
+      ["player", 1],
+      ["goalTile", 3],
+    ]),
+  ];
+}
+
 /** Loads content through the real .fods writer, reader, and resolver. */
 export function loadTestContent(options: { defaults?: Sheet[]; override?: Sheet[] } = {}): LoadedGameContent {
   return loadGameContent(
