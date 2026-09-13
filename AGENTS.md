@@ -8,13 +8,13 @@ The current proof of concept is evidence and reusable scaffolding, not a finishe
 
 ## Product Definition
 
-Open Rogue is an AI-native roguelike authoring studio with an immediately playable runtime.
+Open Rogue is a spreadsheet-driven roguelike with an immediately playable runtime. Creators define the whole game in spreadsheet workbooks, and people and external AI coding agents work on the same workbook files.
 
 Its first customer is a creator who has characters, enemies, items, and scenario ideas but does not want to learn a general-purpose game engine before trying those ideas. The product must help that creator go from an idea to a short, shareable roguelike scenario, then revise it through play.
 
 In one sentence:
 
-> Open Rogue lets a person and an AI co-create a small roguelike, safely test each change, and share the playable result.
+> Open Rogue lets a person—working in a spreadsheet or through an external AI agent such as Codex—create a small roguelike, safely test each change, and share the playable result.
 
 The initial promise is deliberately narrow:
 
@@ -25,51 +25,81 @@ Open Rogue is not:
 - a single roguelike whose content happens to be configurable;
 - a general-purpose 2D or 3D game engine;
 - a chat wrapper that produces uninspectable game code;
+- an AI client: Open Rogue itself does not call AI models or embed an assistant (see Decision Record);
+- a data editor: the spreadsheet application is the editor (see Decision Record);
 - an asset generator with a weak game attached;
 - a Pyxel or Phaser product whose identity depends on one renderer;
 - a marketplace, social network, or multiplayer platform before the authoring loop works.
 
+## Decision Record
+
+Owner decisions recorded here override conflicting guidance elsewhere in this file. Changing one requires a new explicit decision from the project owner.
+
+### 2026-09-13: No Built-In AI
+
+- Open Rogue does not embed, call, proxy, or bill for AI models. There is no in-app chat assistant, AI provider interface, AI credential storage, or AI usage metering, locally or in any hosted service.
+- "Co-creating with AI" means the creator runs an external coding agent (Codex, Claude Code, or similar) against the project workspace. The agent reads the documentation, edits the workbooks, and runs validation and headless playtests.
+- Open Rogue's job is to make that work safe and legible: a documented format, actionable validation, CLI checks for agents, and a game that reloads saved changes and shows every problem.
+
+### 2026-09-13: Spreadsheet Workbooks Are The Game Data
+
+This restates the owner's original concept. The original specification document was lost, and the JSON content pack built before this decision diverged from it.
+
+- All game data—game settings, scenarios, maps, spawn boards, players, enemies, items, and tiles—is defined in spreadsheet workbooks saved as flat OpenDocument spreadsheets (`.fods`), not a Microsoft Excel format.
+- There are two workbooks: a default workbook shipped with Open Rogue and an override workbook owned by the user. The game reads the default workbook with the override workbook layered on top.
+- Each record occupies exactly one sheet, named by type and number, such as `enemy-001`. Every record type is numbered from 1 to 100.
+- The override workbook replaces a record by defining a sheet with the same name. It cannot add numbers that the default workbook does not define.
+- A broken override never breaks the game. If an override sheet is invalid, or would make a map or scenario unplayable, the whole record falls back to the default record with the same number.
+- Scenarios, random spawn boards, and maps refer to other records only by number. Maps are drawn as tile numbers in cells.
+- Either workbook may be edited in any spreadsheet application or by an external AI agent (see No Built-In AI).
+- This supersedes conflicting guidance below, including JSON as the canonical content format, string IDs, and rejecting all content when any part is invalid.
+
+### 2026-09-13: The Spreadsheet Application Is The Editor
+
+- Creators edit the workbooks in a spreadsheet application such as LibreOffice Calc. Open Rogue does not build its own form, map, or data editor, and has no in-app undo/redo; the spreadsheet application and version control provide editing history.
+- The game never writes to a creator's workbooks. It reads them, reports problems by workbook, sheet, and cell, and reloads when they are saved.
+- Authoring work goes into the workbook format, its documentation and in-sheet guidance, diagnostics, and the save-and-play loop.
+- This supersedes the earlier plans for editor operations, editor screens, and in-app undo/redo.
+
 ## Commercial Thesis
 
-Generic no-code game creation and generic AI assistance are already crowded categories. Open Rogue should not compete on the number of genres, export targets, or generated asset types. Its advantage must be that a constrained roguelike model makes AI edits understandable, validation strong, playtesting immediate, and completed creations more likely.
+Generic no-code game creation and generic AI assistance are already crowded categories. Open Rogue should not compete on the number of genres, export targets, or generated asset types. Its advantage must be that a constrained roguelike model makes every edit—in a spreadsheet application or by an external AI agent—understandable, validation strong, playtesting immediate, and completed creations more likely.
 
 Commercial value comes from a reliable closed loop:
 
-1. Express an idea through a guided editor or natural language.
-2. See the proposed changes in understandable terms.
-3. Validate them before they can damage the project.
-4. Play the result immediately.
+1. Express an idea in a spreadsheet application or through an external AI agent.
+2. See every problem explained by sheet and cell.
+3. Keep the game playable while mistakes fall back to default data.
+4. Play the result as soon as the workbook is saved.
 5. Undo or refine the result.
 6. Export it or publish a link that another person can play.
 
-AI generation alone is not the product. The product is the creator's confidence that the generated result is theirs, works, can be changed, and will not disappear behind a proprietary format.
+AI generation is not the product. The product is the creator's confidence that the result—however it was produced—is theirs, works, can be changed, and will not disappear behind a proprietary format.
 
 ## Current Repository Reality
 
-As of the July 2026 PoC review, the useful foundation is:
+As of September 2026, the useful foundation is:
 
 - TypeScript, Vite, and Phaser provide a browser-playable prototype.
-- `src/core/GameEngine.ts` contains renderer-independent turn-based rules.
-- `src/core/types.ts` defines a small shared content and game-state model.
-- `public/content/default-pack/pack.json` is a content-pack v1 document with an explicit entry scenario, player, tile symbols, and win condition.
-- `schemas/content-pack-v1.schema.json` and the shared semantic validator reject malformed or internally inconsistent content before play.
-- `npm run validate:content` exposes the same validation path to creators and automation.
+- All game data is read from `public/content/default/default.fods` and `public/content/override/override.fods`. `docs/workbook-format.md` documents every sheet type and the override rules.
+- `src/core/workbook/` reads and writes flat ODS without a DOM or third-party XML parser. It parses one record per sheet with cell-level diagnostics and resolves overrides with whole-record fallback to the default workbook.
+- The game refuses to start when the default workbook is invalid; override problems are shown in the in-game Workbook panel and never stop the game.
+- `npm run validate:content` runs the same resolution for people and agents and also reports missing asset files.
+- The Vite dev server reloads the page when a workbook or content file is saved.
+- `src/core/GameEngine.ts` contains renderer-independent turn-based rules, declarative item effects, and seeded random spawns from boards.
 - `GameEngine` accepts typed commands, emits ordered domain events, records seeded randomness, and supports versioned save/restore and replay documents.
-- Save restoration verifies engine/content compatibility and reproduces the saved state from its command history before accepting it.
-- Images and audio live in predictable content-pack folders.
-- Vitest exercises movement/combat, victory, game over, schemas, references, stats, objective reachability, domain events, deterministic randomness, save/restore, replay, and corrupt-session rejection.
-- The existing tests and production build pass.
-- The workspace is a Git repository on `main`, with the original PoC preserved in the initial commit.
+- Save restoration verifies engine and content compatibility and reproduces the saved state from its command history before accepting it.
+- Vitest covers the `.fods` reader and writer (including a LibreOffice-saved fixture), override resolution and fallback, number ranges, movement and combat, spawns, item effects, win/loss, save/restore, replay, and corrupt-session rejection. The tests and production build pass.
+- The workspace is a Git repository on `main`.
+- There is no AI integration in the codebase, by decision (see Decision Record).
 
-This is a good technical spike, but it is not yet an authoring product. Important gaps include:
+This is a playable prototype, not yet a finished authoring product. Important gaps include:
 
-- there is no integrated create/edit/validation/preview/publish authoring interface;
-- all content is stored in one monolithic JSON file;
-- content-pack v1 has no migration tooling or split-file loader yet;
-- item behaviors still depend on a small reviewed code registry rather than declarative effect composition;
-- there is no creator-facing save UI, undo/redo, project history, project import/export, or crash-recovery path;
+- the default workbook defines only 1 scenario, 1 map, 2 boards, 2 enemies, 2 items, and 3 tiles; because overrides cannot add numbers, creators can only change those records until the default workbook defines more of the 1–100 range;
+- item effects are limited to heal, attackUp, defenseUp, and maxHpUp, and enemy AI to chaser and wander;
+- the player can only move: there is no wait action, inventory, or multi-floor progression;
+- there is no in-game save UI, no export of a playable package, and no way to load a different override workbook without replacing the file;
 - the renderer rebuilds the whole scene and HUD after each turn;
-- there is one small default scenario and fourteen core tests, with no editor, accessibility, or automated browser coverage;
 - the production bundle is large for the size of the experience;
 
 Future agents must re-check these statements rather than treating them as permanent facts. When a gap is closed, update this section or remove the stale statement.
@@ -80,25 +110,25 @@ Future agents must re-check these statements rather than treating them as perman
 
 The primary outcome is not “the AI returned something.” It is “the creator made a valid change, played it, and kept or shared it.” Prefer a complete narrow workflow over many disconnected content types.
 
-### Files And The Editor Are Equal Views
+### The Workbooks Are The Single Source Of Truth
 
-The editor, Codex, and manual file editing must operate on the same documented project model. Do not make the graphical editor a second source of truth. A creator must be able to export a project, inspect it, keep it under version control, and reopen it without a cloud subscription.
+Creators in a spreadsheet application, external agents such as Codex, and scripts all edit the same `.fods` workbooks. Do not add a second source of truth such as an in-app project format or a database. A creator must be able to copy the workbooks and assets, inspect them, keep them under version control, and reopen them without a cloud subscription.
 
-### AI Changes Must Be Reviewable And Reversible
+### Changes Must Be Explained And Reversible
 
-An AI action should produce a structured proposal or command list, not silently rewrite arbitrary project state. Show what will be added, changed, or removed; validate it; allow preview; and provide one-step undo. AI must use the same domain operations and validation path as the human-facing editor.
+Every workbook change is untrusted until validated, whether it was made in a spreadsheet application or by an agent; agents get no private format or bypass. Show every problem with its workbook, sheet, cell, and a suggested repair, and keep the game playable by falling back to default data. Reversal comes from the spreadsheet application's undo, from deleting an override sheet, and from version control, so keep the workbook XML readable enough to review in a diff.
 
 ### Playtesting Is Part Of Editing
 
-Every supported content edit should be testable in as few interactions as possible. Preserve the edit -> validate -> play -> revise loop. Do not design authoring and runtime as separate products that drift apart.
+Every supported content edit should be testable in as few interactions as possible: save the workbook and the game reloads. Preserve the edit -> save -> play -> revise loop. Do not design authoring and runtime as separate products that drift apart.
 
 ### The Default Experience Must Feel Worth Sharing
 
-Tools are judged by their output. The default pack must become a polished example of pacing, feedback, visual identity, audio, onboarding, and content variety. Placeholder quality is acceptable for isolated infrastructure work, but not for the creator-facing vertical slice.
+Tools are judged by their output. The default workbook must become a polished example of pacing, feedback, visual identity, audio, onboarding, and content variety. Placeholder quality is acceptable for isolated infrastructure work, but not for the creator-facing vertical slice.
 
 ### Portability Builds Trust
 
-Use an explicit, documented, versioned format. Support import and export early. Cloud features may add convenience, collaboration, and publishing, but must not hold a creator's source project hostage.
+Use an explicit, documented, versioned format. Support export early. Cloud features may add convenience, collaboration, and publishing, but must not hold a creator's workbooks hostage.
 
 ## Technical Direction
 
@@ -106,42 +136,48 @@ Use an explicit, documented, versioned format. Support import and export early. 
 
 Do not start another framework rewrite merely because the current UI is incomplete. TypeScript plus a browser runtime is easy for agents to inspect, test, automate, and distribute. Keep Vite and Phaser while they serve the first vertical slice. Phaser is a replaceable play-surface adapter, not a domain dependency.
 
-Introduce a component UI framework for the editor only when the editor's state and interaction complexity justify it. Consider a desktop wrapper only after real users demonstrate a need for deeper filesystem integration or offline packaging. Do not move the core model into Phaser, React, Electron, Tauri, Godot, or another framework.
+Do not build editor screens (see Decision Record). Introduce a component UI framework only if the game's own UI outgrows plain DOM rendering. Consider a desktop wrapper only after real users demonstrate a need for deeper filesystem integration or offline packaging. Do not move the core model into Phaser, React, Electron, Tauri, Godot, or another framework.
 
-### Content-Pack Contract
+### Workbook Contract
 
-JSON is the canonical v1 data format. Do not support JSON, YAML, TOML, and Markdown versions of the same structured definition in v1; multiple equivalent formats multiply ambiguity and migration work. Markdown may be used for human instructions and narrative source where appropriate.
+`docs/workbook-format.md` is the format reference for people and agents. Keep it, the reader and resolver in `src/core/workbook/`, the tests, and the shipped workbooks in agreement.
 
-Move incrementally toward a pack layout like:
+- **One source format.** Flat ODS (`.fods`) is the only source format for game data. Do not add JSON, YAML, CSV, or `.ods` copies of the same data; convert other inputs into `.fods`.
+- **Readable files.** Write workbooks as readable XML so agents can edit them and version control shows useful diffs.
+- **A valid default.** The default workbook must pass validation in tests. When it does not, the game refuses to start and the diagnostics name the sheet and cell.
+- **Overrides never break the game.** Report every override problem with the workbook, sheet, cell, and a suggested repair, and use the default record for anything affected.
+- **Validation per record.** Check sheet syntax, record numbers from 1 to 100, value ranges, references to numbers that the default workbook defines, and the playability of maps and scenarios with overrides applied. When overrides make a default map or scenario unplayable, disable those overrides.
+- **Safe asset paths.** Asset paths are relative to the workbook's folder; reject absolute paths, URLs, `..`, and unsupported file types. When an override file cannot be loaded at runtime, use the default record's file.
+- **Safe reading.** Treat workbooks as hostile input: allow no document type declarations or custom entity expansion, and cap the file size, sheets, rows, and columns.
+- **Format changes.** When the format changes, bump the workbook `version`, document the change, and provide a migration for existing workbooks.
 
-```text
-content-packs/<pack-id>/
-  pack.json
-  entities/
-    players.json
-    enemies.json
-    items.json
-  maps/
-    <map-id>.json
-  scenarios/
-    <scenario-id>.json
-  assets/
-    images/
-    audio/
-  README.md
-```
+### Authoring Contract
 
-`pack.json` should eventually declare at least a stable pack ID, display metadata, `schemaVersion`, compatible engine version, entry scenario, dependencies, asset provenance, and license information.
+The spreadsheet application is the editor. Open Rogue supports it with:
 
-Provide a checked-in JSON Schema and one validation implementation used by the CLI, editor, tests, and runtime. Validation errors must identify the file, field, bad value, and a useful correction. Validate duplicate IDs, unknown references, bounds, overlaps, unreachable required objectives, missing assets, stat constraints, behavior parameters, and incompatible versions before play.
+- a default workbook that doubles as the template, with a note column explaining each field;
+- `docs/workbook-format.md` and README sheets inside both workbooks;
+- diagnostics that name the workbook, sheet, and cell and suggest a repair, in the game and in `npm run validate:content`;
+- a game that reloads when a workbook or asset is saved;
+- headless paths, in tests and the CLI, for agents to validate and play-test changes.
 
-IDs must be stable and safe to rename through explicit tooling. Remove assumptions that the player is named `player`, the scenario is `first-delving`, or a tile role is encoded only by `#` and `>`. Scenarios should declare their entry actor, map, objective, win/loss rules, and other required roles.
+These workflows must be excellent:
+
+- change a player character;
+- change an enemy's stats and behavior;
+- change an item using safe effect primitives;
+- redraw a map and its placements;
+- change a scenario's objective, goal, and random spawns, and play it immediately;
+- understand and repair a mistake from its sheet and cell;
+- move a creation to another machine by copying the workbooks and assets.
+
+Tools that write workbooks, such as a future helper that copies a default sheet into the override workbook, must preserve content they do not understand, including styles and formulas, and must never overwrite a creator's file without an explicit command.
 
 ### Behavior Contract
 
 Prefer composable, declarative behavior primitives with validated parameters: damage, heal, apply status, move, spawn, grant item, unlock, emit message, and complete objective. A small reviewed code registry may implement those primitives.
 
-Do not allow imported content packs to execute arbitrary JavaScript. If extension code is introduced later, give it an explicit capability model, sandbox boundary, version contract, permissions UI, and separate trust level from data-only packs.
+Do not allow workbooks to execute arbitrary JavaScript. If extension code is introduced later, give it an explicit capability model, sandbox boundary, version contract, permissions UI, and separate trust level from data-only workbooks.
 
 ### Deterministic Core
 
@@ -154,39 +190,23 @@ Evolve `GameEngine` toward a serializable state machine:
 - replays can reproduce a run from initial content, seed, and commands;
 - the core does not read the DOM, clock, network, local storage, or renderer state.
 
-Use events such as `ActorMoved`, `DamageDealt`, `ItemUsed`, and `ScenarioCompleted` for rendering, audio, logs, tutorials, analytics, and AI playtest inspection. Do not make those consumers infer important results by diffing opaque snapshots.
-
-### Editor Contract
-
-Build editor operations before building a conversational AI surface. The minimum operations are create, update, rename, duplicate, delete, place, move, connect, validate, undo, redo, import, and export. Each operation should be typed, testable, and usable by forms, map tools, keyboard actions, Codex, and an embedded assistant.
-
-The first editor does not need to expose every field. It must make these workflows excellent:
-
-- create or modify a player character;
-- create an enemy from a template and tune its behavior;
-- create an item from safe effect primitives;
-- lay out a small map and place entities;
-- define a scenario objective and play it immediately;
-- understand and repair invalid content;
-- import/export a whole project without data loss.
-
-Keep editing state separate from the running playtest. Hot reload may restart a test run at first; preserving a run across incompatible edits is not a v1 requirement.
+Use events such as `ActorMoved`, `DamageDealt`, `ItemUsed`, and `ScenarioCompleted` for rendering, audio, logs, tutorials, analytics, and headless playtest inspection by tests, CLI tools, and external agents. Do not make those consumers infer important results by diffing opaque snapshots.
 
 ### Renderer Contract
 
 The play surface consumes game state and domain events and sends typed commands back. Rendering, camera, animation, audio, controls, and HUD must not decide combat, objectives, turns, or content validity. Avoid full-scene reconstruction where a domain event can drive a focused update.
 
-Keyboard, pointer, and touch controls should be adapters over the same commands. Creator tools must remain usable with keyboard navigation and readable without relying on color alone.
+Keyboard, pointer, and touch controls should be adapters over the same commands. The game UI must remain usable with keyboard navigation and readable without relying on color alone.
 
 ### Local And Hosted Boundaries
 
-Keep the engine, local authoring, validation, and import/export usable without a hosted service. Treat accounts, cloud storage, share links, collaboration, billing, moderation, and provider-backed AI as a separate application boundary.
+Keep the engine, workbook loading, validation, and export usable without a hosted service. Treat accounts, cloud storage, share links, collaboration, billing, and moderation as a separate application boundary.
 
-Never ship provider secrets to the browser. Hosted AI calls require a server-side proxy, per-user authorization, usage limits, cost telemetry, timeouts, cancellation, and abuse controls. Keep the AI provider behind an interface so product behavior does not depend on one vendor's response shape.
+Open Rogue does not call AI providers locally or through hosted services, so it holds no AI provider secrets and needs no AI proxy (see Decision Record).
 
 ### Security And Content Safety
 
-Treat every imported pack and every AI result as untrusted input. Sanitize rendered text, restrict asset types and URLs, defend archive extraction against path traversal and decompression abuse, cap file and project sizes, and fail closed on executable content.
+Treat every workbook and asset as untrusted input, whether it was edited in a spreadsheet application, changed by an external AI agent, or received from someone else. Sanitize rendered text, restrict asset types and URLs, defend archive extraction against path traversal and decompression abuse, cap file and project sizes, and fail closed on executable content.
 
 Track asset origin, author, license, and AI-generation status. Before public publishing, implement reporting, unpublish/takedown, moderation state, blocklists where appropriate, and an operator audit trail. Establish terms, privacy handling, age assumptions, and a copyright process before accepting public user content or payment.
 
@@ -196,48 +216,45 @@ The dates are less important than the exit criteria. Do not advance a phase beca
 
 ### Phase 0: Make The Foundation Safe To Extend
 
-Completed in the initial Phase 0 implementation:
+Completed so far:
 
 - Git was initialized on `main` with the original PoC as a baseline commit.
-- Content-pack v1, its JSON Schema, shared schema/semantic validation, CLI validation, and valid/invalid fixtures were added.
-- Entry scenario, player definition, tile symbols, and the reach-tile win condition moved from runtime assumptions into pack data.
 - Typed commands, ordered domain events, seeded randomness, versioned save/restore, and replay were added without changing the visible play loop.
 - Save and replay JSON Schemas plus deterministic, corruption, and compatibility tests were added.
+- Game data moved from a JSON content pack to default and override `.fods` workbooks with per-record fallback, cell-level diagnostics, a validation CLI, and reload on save.
 
 Build next:
 
-1. Add continuous checks for content validation, tests, and the production build.
-2. Split larger packs behind the same v1 catalog contract and add migration tooling when the format changes.
+1. Add continuous checks for workbook validation, tests, and the production build.
+2. Add migration tooling when the workbook format version changes.
 3. Establish asset provenance and an explicit project/content license decision before external distribution.
 
 Exit gate:
 
-- the current default pack migrates through the versioned format;
-- invalid packs never reach the renderer and receive actionable diagnostics;
-- the same pack validates in tests, tools, editor code, and runtime;
+- the default workbook passes validation and loads through the versioned workbook format;
+- invalid default data never reaches the renderer, invalid override data falls back, and both receive actionable diagnostics;
+- the same resolution runs in tests, the CLI, and the game;
 - a recorded headless run is deterministic;
-- core tests cover movement, collision, combat, enemy turns, items, objectives, win/loss, save/load, and malformed content.
+- core tests cover movement, collision, combat, enemy turns, items, objectives, win/loss, save/load, and malformed workbooks.
 
 ### Phase 1: Prove The Creator Loop
 
 Build next:
 
-1. A project home with “new from template” and “open/import.”
-2. Focused editors for one player, enemy, item, map, and objective workflow.
-3. A persistent validation panel with repairs linked to the relevant field.
-4. One-action playtest and return-to-edit flow.
-5. Undo/redo and crash-safe local drafts.
-6. Lossless project import/export.
-7. One polished starter template and a first-creation tutorial.
-8. An optional AI action that uses existing editor commands to propose one enemy or item change, with diff, validation, approval, and undo.
+1. A polished starter workbook whose sheets explain themselves, and a first-override tutorial.
+2. Enough default records within the 1–100 number ranges that creators have room to make distinct scenarios.
+3. Loading a chosen override workbook and its assets in the browser without a development server.
+4. Problem reports that a non-programmer can act on, refined by observing real users.
+5. Lossless export of a playable package with both workbooks and all assets.
+6. CLI checks for external agents: workbook validation and headless playtest runs.
 
 Exit gate:
 
 - at least five target users can make a distinct playable scenario without developer intervention;
-- median time from new project to first successful playtest is at most 15 minutes;
+- median time from a fresh copy to first successful playtest of a change is at most 15 minutes;
 - at least 80% of observed testers finish the core flow;
-- no test session loses project data;
-- every AI edit can be understood, rejected, or undone.
+- no test session loses creator data;
+- every workbook change, including one made by an external agent, is validated before play, and every problem can be traced to a sheet and cell.
 
 ### Phase 2: Private Alpha And Sharing
 
@@ -247,7 +264,7 @@ Build only after Phase 1 evidence:
 - hosted project storage as an optional convenience;
 - publish, unpublish, and read-only share links;
 - a lightweight player landing page and creator attribution;
-- consent-aware funnel, reliability, and AI-cost telemetry;
+- consent-aware funnel and reliability telemetry;
 - account recovery, deletion/export, moderation, and operator controls;
 - structured feedback attached to a project version or playtest.
 
@@ -256,21 +273,20 @@ Exit gate for an invited cohort of at least 20 target creators:
 - at least eight publish or export a creation;
 - at least 30% of activated creators return within seven days to edit or create again;
 - shared games receive real plays from people other than their authors;
-- support issues and AI cost per activated creator are measurable;
+- support issues and hosting cost per activated creator are measurable;
 - critical publish, privacy, moderation, and data-recovery paths are tested.
 
 ### Phase 3: Paid Beta
 
-The free product should retain local creation, playtesting, import/export, and basic public play. Charge for recurring service value such as:
+The free product should retain local creation, playtesting, export, and basic public play. Charge for recurring service value such as:
 
 - hosted private projects and larger storage;
-- managed AI usage or premium generation limits;
 - longer version history and recovery;
 - collaboration and team permissions;
 - higher publishing, analytics, or customization limits;
-- curated commercial asset or template packs with clear licenses.
+- curated commercial asset or template workbooks with clear licenses.
 
-Support bring-your-own-provider credentials only if they can remain local and understandable to the customer. Do not use export lock-in, data recovery, or essential bug fixes as monetization pressure.
+Do not use export lock-in, data recovery, or essential bug fixes as monetization pressure.
 
 Before calling the product commercially validated, observe repeated use and willingness to pay. A useful early gate is at least five unrelated paying customers who have each completed the create -> playtest -> keep/share loop. Revenue without creator activation is not sufficient evidence.
 
@@ -287,7 +303,6 @@ Track the funnel without collecting unnecessary personal data:
 - project started;
 - first valid content change;
 - first successful playtest;
-- first AI proposal accepted, rejected, or reverted;
 - project exported or published;
 - shared game opened and played;
 - creator returned to revise or create again.
@@ -300,42 +315,40 @@ Watch these measures:
 - project data-loss and crash rate;
 - D1 and D7 activated-creator retention;
 - external play sessions per shared creation;
-- AI proposal acceptance and revert rates;
-- AI and hosting cost per activated and paying creator;
+- hosting cost per activated and paying creator;
 - free-to-paid conversion and paid retention.
 
-Raw prompts sent, assets generated, page views, and total projects are diagnostic counts, not success by themselves.
+Assets generated, page views, and total projects are diagnostic counts, not success by themselves.
 
 ## Quality Bar
 
 A feature is not complete merely because the happy path renders once.
 
 - Domain rules require headless unit tests.
-- Content-format changes require schema fixtures, migration tests, and round-trip tests.
-- Editor operations require undo/redo and persistence coverage.
-- Import/export requires hostile-input and lossless round-trip tests.
+- Workbook format changes require fixtures, migration tests, and round-trip tests, including files saved by LibreOffice Calc.
+- Export and workbook loading require hostile-input and lossless round-trip tests.
 - Creator-critical flows require browser-level tests.
 - Publishing and billing require authorization and failure-path tests.
 - New UI must handle loading, empty, invalid, offline, and recovery states.
 - User-supplied strings must not be inserted as trusted HTML.
-- Performance work should measure editor responsiveness, playtest startup, and bundle/loading cost on ordinary hardware.
-- A changed creation workflow must be tested by actually editing content and playing the result, not only by running the build.
+- Performance work should measure workbook loading, playtest startup, and bundle/loading cost on ordinary hardware.
+- A changed creation workflow must be tested by actually editing a workbook and playing the result, not only by running the build.
 
 Prefer a small number of polished, composable primitives over many unfinished systems. Do not add multiplayer, 3D, procedural world generation, native mobile apps, a public marketplace, or arbitrary scripting before the Phase 1 creator loop passes its gate.
 
 ## First Implementation Order
 
-The content-pack v1 contract, removal of fixed entry assumptions, and deterministic command/event/save/replay engine have landed. Unless current evidence reveals a more urgent data-loss or security defect, continue with:
+Workbook-based game data with per-record fallback and the deterministic command/event/save/replay engine have landed. Unless current evidence reveals a more urgent data-loss or security defect, continue with:
 
-1. Editor domain operations with undo/redo.
-2. Project home, focused forms, validation panel, and map placement.
-3. Instant playtest and return-to-edit.
-4. Lossless import/export and local recovery.
-5. Polish the starter scenario and onboarding through user observation.
-6. Add one safe AI-assisted creation workflow on top of editor operations.
+1. Grow the default workbook into a polished starter game within the 1–100 number ranges.
+2. Improve in-sheet guidance and the Workbook panel by observing creators make a first override.
+3. Load a chosen override workbook and its assets in the browser without a development server.
+4. Export a playable package with both workbooks and all assets.
+5. Extend declarative content (item effects, enemy behaviors, scenario rules) through the workbook format.
+6. Add headless playtest commands for external agents.
 7. Add optional hosted publishing and measure the activation funnel.
 
-Do not begin by expanding combat depth, generating many assets, or adding a large chat interface. Those can make the demo look busier without proving that people can finish creations.
+Do not begin by expanding combat depth or generating many assets. Those can make the demo look busier without proving that people can finish creations.
 
 ## Codex Working Rules
 
@@ -348,10 +361,12 @@ Before changing code:
 
 While changing code:
 
-- keep `src/core` free of Phaser, DOM, storage, network, and editor-framework dependencies;
-- make content changes through the canonical source under `public/content`, never by editing `dist`;
-- extend the shared schema and validator before relying on new content fields;
-- reuse the same editor operations for human and AI actions;
+- keep `src/core` free of Phaser, DOM, storage, network, and UI-framework dependencies;
+- do not add built-in AI features, AI provider SDKs, or AI credentials (see Decision Record);
+- do not build in-app data editors (see Decision Record);
+- make content changes through the canonical workbooks under `public/content`, never by editing `dist`;
+- extend the workbook parser, `docs/workbook-format.md`, and tests before relying on new content fields;
+- never write to a creator's workbooks from the game, and make tools that write workbooks preserve content they do not understand;
 - preserve backwards compatibility or provide an explicit migration;
 - add tests proportional to the risk;
 - keep error messages actionable for a non-programmer;
@@ -361,10 +376,11 @@ Baseline verification is:
 
 ```sh
 npm test
+npm run validate:content
 npm run build
 ```
 
-Add relevant schema, integration, browser, import/export, or security checks as those surfaces appear. Report bundle warnings and other degraded checks; do not hide them by weakening thresholds without measurement.
+Add relevant integration, browser, export, or security checks as those surfaces appear. Report bundle warnings and other degraded checks; do not hide them by weakening thresholds without measurement.
 
 When choosing between tasks, ask in order:
 
@@ -380,13 +396,13 @@ If the answer to all four is no, keep the task out of the near-term roadmap.
 Open Rogue reaches commercial v1 only when all of the following are true:
 
 - a new creator can reach a playable scenario in 15 minutes without code;
-- player, enemy, item, map, and objective edits are supported by one coherent workflow;
-- manual and AI-assisted edits share validation, preview, approval, and undo;
-- projects use a versioned, documented, portable format with lossless import/export;
+- player, enemy, item, map, and objective changes are supported by one coherent workbook workflow;
+- edits made in a spreadsheet application or by external agents go through the same validation, fallback, and immediate playtest;
+- projects use a versioned, documented, portable format with lossless export;
 - the engine is deterministic and important runs can be saved and reproduced;
-- at least one starter template is polished enough that users want to remix and share it;
+- at least one starter workbook is polished enough that users want to remix and share it;
 - published content has secure hosting, ownership/provenance records, moderation, and deletion/export paths;
-- creation, playtesting, publishing, AI cost, and paid conversion are observable with privacy-respecting metrics;
+- creation, playtesting, publishing, hosting cost, and paid conversion are observable with privacy-respecting metrics;
 - real target users demonstrate both repeat creation and willingness to pay.
 
 Until then, call Open Rogue a prototype or alpha honestly. Commercial success is the goal, but evidence from completed creations and returning creators determines whether the product is becoming commercially viable.

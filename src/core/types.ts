@@ -1,6 +1,7 @@
 export type EntityKind = "player" | "enemy" | "item";
 export type Direction = "north" | "south" | "west" | "east";
-export type TileId = string;
+export type EnemyAi = "chaser" | "wander";
+export type ItemEffectType = "heal" | "attackUp" | "defenseUp" | "maxHpUp";
 
 export interface Position {
   x: number;
@@ -14,17 +15,21 @@ export interface Stats {
   defense: number;
 }
 
+export interface ItemEffect {
+  type: ItemEffectType;
+  amount: number;
+}
+
 export interface EntityDefinition {
   id: string;
-  name: string;
   kind: EntityKind;
-  glyph: string;
+  name: string;
   assetKey: string;
   portraitKey?: string;
   stats?: Stats;
-  ai?: "chaser" | "wander";
-  itemEffectId?: string;
-  blocks?: boolean;
+  ai?: EnemyAi;
+  effect?: ItemEffect;
+  blocks: boolean;
 }
 
 export interface EntityInstance {
@@ -34,20 +39,24 @@ export interface EntityInstance {
   name: string;
   assetKey: string;
   portraitKey?: string;
-  glyph: string;
   position: Position;
   stats?: Stats;
-  ai?: "chaser" | "wander";
-  itemEffectId?: string;
+  ai?: EnemyAi;
+  effect?: ItemEffect;
   blocks: boolean;
 }
 
 export interface TileDefinition {
-  id: TileId;
+  id: string;
   name: string;
-  symbol: string;
   blocks: boolean;
   assetKey: string;
+}
+
+export interface Placement {
+  definitionId: string;
+  x: number;
+  y: number;
 }
 
 export interface MapDefinition {
@@ -55,9 +64,27 @@ export interface MapDefinition {
   name: string;
   width: number;
   height: number;
-  tiles: string[];
+  /** Tile definition IDs addressed as cells[y][x]. */
+  cells: string[][];
   playerStart: Position;
-  placements: Array<{ definitionId: string; x: number; y: number }>;
+  placements: Placement[];
+}
+
+export interface BoardEntry {
+  definitionId: string;
+  weight: number;
+}
+
+/** A weighted table that scenarios draw random enemies or items from. */
+export interface BoardDefinition {
+  id: string;
+  name: string;
+  entries: BoardEntry[];
+}
+
+export interface ScenarioSpawn {
+  boardId: string;
+  count: number;
 }
 
 export interface ScenarioDefinition {
@@ -66,15 +93,35 @@ export interface ScenarioDefinition {
   mapId: string;
   playerDefinitionId: string;
   objective: string;
-  winCondition: {
-    type: "reachTile";
-    tileId: string;
-  };
+  goalTileId: string;
+  spawns: ScenarioSpawn[];
+}
+
+export interface AssetSource {
+  url: string;
+  /** The default workbook's file for the same asset, used when an override file cannot be loaded. */
+  fallbackUrl?: string;
 }
 
 export interface AssetManifest {
-  images: Record<string, string>;
-  audio?: Record<string, string>;
+  images: Record<string, AssetSource>;
+  audio: Record<string, AssetSource>;
+}
+
+/** Game content resolved from the default and override workbooks. */
+export interface ContentPack {
+  id: string;
+  formatVersion: 1;
+  title: string;
+  entryScenarioId: string;
+  systemPortraitKey: string;
+  bgmKey?: string;
+  assets: AssetManifest;
+  tiles: TileDefinition[];
+  entities: EntityDefinition[];
+  boards: BoardDefinition[];
+  maps: MapDefinition[];
+  scenarios: ScenarioDefinition[];
 }
 
 export interface GameMessage {
@@ -83,19 +130,6 @@ export interface GameMessage {
   speakerName: string;
   portraitKey?: string;
   soundKey?: string;
-}
-
-export interface ContentPack {
-  schemaVersion: 1;
-  engineVersion: string;
-  id: string;
-  name: string;
-  entryScenarioId: string;
-  assets: AssetManifest;
-  tiles: TileDefinition[];
-  entities: EntityDefinition[];
-  maps: MapDefinition[];
-  scenarios: ScenarioDefinition[];
 }
 
 export interface GameSnapshot {

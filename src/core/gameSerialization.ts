@@ -2,8 +2,7 @@ import Ajv2020, { type ErrorObject } from "ajv/dist/2020.js";
 import gameReplayV1Schema from "../../schemas/game-replay-v1.schema.json";
 import gameSaveV1Schema from "../../schemas/game-save-v1.schema.json";
 import type { ContentCatalog } from "./content";
-import { SUPPORTED_ENGINE_VERSION } from "./contentSchema";
-import type { GameReplay, GameSave, SerializableGameState } from "./gameProtocol";
+import { ENGINE_VERSION, type GameReplay, type GameSave, type SerializableGameState } from "./gameProtocol";
 import type { ContentPack } from "./types";
 
 export interface SessionValidationIssue {
@@ -63,25 +62,25 @@ export function assertSessionCompatibility(
   >,
   catalog: ContentCatalog,
 ): void {
-  if (session.engineVersion !== SUPPORTED_ENGINE_VERSION) {
+  if (session.engineVersion !== ENGINE_VERSION) {
     throw new SessionCompatibilityError(
-      `Session requires engine ${session.engineVersion}, but this build is ${SUPPORTED_ENGINE_VERSION}.`,
+      `Session requires engine ${session.engineVersion}, but this build is ${ENGINE_VERSION}.`,
     );
   }
   if (session.contentPackId !== catalog.pack.id) {
     throw new SessionCompatibilityError(
-      `Session requires content pack "${session.contentPackId}", but "${catalog.pack.id}" is loaded.`,
+      `Session requires content "${session.contentPackId}", but "${catalog.pack.id}" is loaded.`,
     );
   }
-  if (session.contentPackSchemaVersion !== catalog.pack.schemaVersion) {
+  if (session.contentPackSchemaVersion !== catalog.pack.formatVersion) {
     throw new SessionCompatibilityError(
-      `Session uses content schema ${session.contentPackSchemaVersion}, but the loaded pack uses ${catalog.pack.schemaVersion}.`,
+      `Session uses workbook format ${session.contentPackSchemaVersion}, but the loaded workbooks use ${catalog.pack.formatVersion}.`,
     );
   }
   const currentHash = contentHash(catalog.pack);
   if (session.contentHash !== currentHash) {
     throw new SessionCompatibilityError(
-      `Content pack "${catalog.pack.id}" has changed since this session was recorded. Expected ${session.contentHash}, received ${currentHash}.`,
+      `The workbooks have changed since this session was recorded. Expected content ${session.contentHash}, received ${currentHash}.`,
     );
   }
   if (!catalog.scenarios.has(session.scenarioId)) {

@@ -1,55 +1,42 @@
 # Open Rogue
 
-Open Rogue is a browser-playable roguelike authoring prototype. Content lives in validated, editable files, rules live in renderer-independent TypeScript, and Phaser only draws the world.
+Open Rogue is a browser-playable roguelike whose game data lives in spreadsheets. Every enemy, item, tile, map, spawn board, and scenario is a sheet in a flat OpenDocument spreadsheet (`.fods`). Rules live in renderer-independent TypeScript, and Phaser only draws the world.
 
-## Core Loop
+## Game Data
 
-1. Validate a versioned content pack and load its declared entry scenario.
-2. Explore a turn-based grid map with arrow keys or WASD.
-3. Bump blocking enemies to attack them.
-4. Step onto items to trigger registered item effects.
-5. Fulfill the scenario's declared win condition.
-6. Edit content files or assets, reload the browser, and try the changed scenario.
+- **Default workbook:** `public/content/default/default.fods` defines the built-in game.
+- **Override workbook:** `public/content/override/override.fods` holds your changes. A sheet in it replaces the sheet with the same name in the default workbook.
+- **Numbers:** records are numbered sheets such as `enemy-001`, `item-002`, and `map-001`. Scenarios, maps, and boards refer to other records by number.
+- **Fallback:** if an override sheet has a mistake, the game uses the default record with the same number and lists the problem in the Workbook panel. An override can never stop the game.
+- **No new numbers:** the override workbook can only replace numbers that already exist in the default workbook.
 
-## Editable Content
+Edit the workbooks in a spreadsheet application that saves Flat XML ODF Spreadsheet (`.fods`), such as LibreOffice Calc, or have an AI coding agent edit the XML. To change a record, copy its sheet from `default.fods` into `override.fods`, keep the sheet name, and edit the copy.
 
-- Content pack: `public/content/default-pack/pack.json`
-- Content-pack v1 JSON Schema: `schemas/content-pack-v1.schema.json`
-- Save/replay JSON Schemas: `schemas/game-save-v1.schema.json`, `schemas/game-replay-v1.schema.json`
-- Character and enemy assets: `public/content/default-pack/assets/characters/`
-- Item assets: `public/content/default-pack/assets/items/`
-- Map and tile assets: `public/content/default-pack/assets/environment/`
-- Face portraits: `public/content/default-pack/assets/portraits/`
-- BGM and sound effects: `public/content/default-pack/assets/audio/`
-- Item behavior registry: `src/core/itemEffects.ts`
-- Renderer-independent game rules: `src/core/GameEngine.ts`
+The complete sheet reference is [docs/workbook-format.md](docs/workbook-format.md).
 
-To add a new item effect, add a function to `itemEffects` and reference its key with `itemEffectId` in the content pack. This keeps data files stable while allowing code-backed behavior to grow.
+## Play
 
-Every pack declares `schemaVersion`, `engineVersion`, `entryScenarioId`, tile symbols, and scenario entry/win data. Runtime, tests, and the validation CLI all use the same schema and semantic validator. Invalid content is rejected with field paths, received values, and suggested repairs.
-
-Images and audio are resolved through the `assets.images` and `assets.audio` sections in `pack.json`. Keep the manifest keys stable and replace the file paths or files when swapping art, portraits, BGM, or SE.
-
-World sprites and tiles are authored around a 64px tile size. The browser viewport shows a local window into a larger floor, and the camera scrolls around the player instead of showing the whole map at once.
-
-## Deterministic Sessions
-
-Player input now enters the core as typed commands and returns ordered, numbered domain events. The renderer consumes those events for feedback instead of inferring results from snapshot differences. A run records its seed, random-generator state, commands, messages, entities, turn, and status without depending on the DOM or Phaser.
-
-`GameEngine.serialize()` produces a versioned save. `GameEngine.serializeReplay()` produces a smaller seed-and-command replay. `GameEngine.restore(...)` and `GameEngine.replay(...)` validate the document, engine/content compatibility, and content hash before rebuilding the run. Save restoration also replays the command history and rejects the file if the reproduced state differs from the stored state.
+1. Run `npm run dev -- --port 5180 --strictPort` and open the printed URL.
+2. Move with the arrow keys or WASD, and press R to restart with a new random layout.
+3. Bump enemies to attack them and step onto items to use them.
+4. Reach the scenario's goal tile to clear it.
+5. Save a workbook; the page reloads with the change.
 
 ## Commands
 
 ```sh
 npm install
+npm run dev -- --port 5180 --strictPort
 npm run validate:content
-npm run dev -- --host 127.0.0.1 --port 5180 --strictPort
 npm test
 npm run build
 ```
 
-Pass one or more pack files after `--` to validate them explicitly:
+`npm run validate:content` loads both workbooks the same way the game does. It lists every override sheet that falls back to default data, with the cell to fix, and reports missing image and sound files. It exits with an error when anything needs fixing, so agents can run it after editing. Pass `--default <file>`, `--override <file>`, or `--no-override` to check other files.
 
-```sh
-npm run validate:content -- path/to/pack.json
-```
+## Deterministic Sessions
+
+- **Commands and events:** player input enters the core as typed commands and returns ordered, numbered domain events. The renderer uses those events for feedback instead of comparing snapshots.
+- **Recorded state:** a run records its seed, random-generator state, commands, messages, entities, turn, and status, without depending on the DOM or Phaser. Random spawns come from the same seed.
+- **Saves and replays:** `GameEngine.serialize()` produces a versioned save, and `GameEngine.serializeReplay()` produces a smaller seed-and-command replay.
+- **Restoring:** `GameEngine.restore(...)` and `GameEngine.replay(...)` validate the document, the engine version, and a hash of the resolved workbook content before rebuilding the run. Restoring a save also replays its commands and rejects the file if the reproduced state differs from the stored state.

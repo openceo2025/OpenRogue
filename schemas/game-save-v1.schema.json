@@ -66,7 +66,7 @@
     "entity": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["id", "definitionId", "kind", "name", "assetKey", "glyph", "position", "blocks"],
+      "required": ["id", "definitionId", "kind", "name", "assetKey", "position", "blocks"],
       "properties": {
         "id": { "type": "string", "minLength": 1, "maxLength": 240 },
         "definitionId": { "$ref": "#/$defs/id" },
@@ -74,11 +74,18 @@
         "name": { "type": "string", "minLength": 1, "maxLength": 120 },
         "assetKey": { "$ref": "#/$defs/id" },
         "portraitKey": { "$ref": "#/$defs/id" },
-        "glyph": { "type": "string", "minLength": 1, "maxLength": 4 },
         "position": { "$ref": "#/$defs/position" },
         "stats": { "$ref": "#/$defs/stats" },
         "ai": { "enum": ["chaser", "wander"] },
-        "itemEffectId": { "$ref": "#/$defs/id" },
+        "effect": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "amount"],
+          "properties": {
+            "type": { "enum": ["heal", "attackUp", "defenseUp", "maxHpUp"] },
+            "amount": { "type": "integer", "minimum": 1 }
+          }
+        },
         "blocks": { "type": "boolean" }
       }
     },

@@ -1,5 +1,6 @@
-import type { Direction, EntityInstance, GameMessage, GameSnapshot, Position, Stats } from "./types";
+import type { Direction, EntityInstance, GameMessage, GameSnapshot, ItemEffectType, Position, Stats } from "./types";
 
+export const ENGINE_VERSION = "0.2.0";
 export const GAME_SAVE_VERSION = 1;
 export const GAME_REPLAY_VERSION = 1;
 export const DEFAULT_GAME_SEED = 0x6d2b79f5;
@@ -51,7 +52,7 @@ export interface ItemUsedEvent extends DomainEventBase {
   type: "ItemUsed";
   actorId: string;
   itemId: string;
-  effectId: string;
+  effect: ItemEffectType;
 }
 
 export interface StatChangedEvent extends DomainEventBase {

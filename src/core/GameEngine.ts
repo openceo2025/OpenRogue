@@ -1,6 +1,4 @@
-import { itemEffects } from "./itemEffects";
 import type { ContentCatalog } from "./content";
-import { SUPPORTED_ENGINE_VERSION } from "./contentSchema";
 import {
   assertSessionCompatibility,
   contentHash,
@@ -10,6 +8,7 @@ import {
   statesEqual,
 } from "./gameSerialization";
 import {
+  ENGINE_VERSION,
   GAME_REPLAY_VERSION,
   GAME_SAVE_VERSION,
   MAX_SESSION_COMMANDS,
@@ -25,10 +24,12 @@ import {
 } from "./gameProtocol";
 import { createRandomState, drawRandomInt } from "./seededRandom";
 import type {
+  BoardDefinition,
   Direction,
   EntityInstance,
   GameMessage,
   GameSnapshot,
+  ItemEffect,
   MapDefinition,
   Position,
   ScenarioDefinition,
@@ -43,6 +44,9 @@ const deltas: Record<Direction, Position> = {
 };
 
 const wanderDirections: Direction[] = ["north", "east", "south", "west"];
+
+/** Randomly spawned enemies and items never appear closer than this many steps to the player start. */
+const SPAWN_MIN_DISTANCE = 4;
 
 export interface GameEngineOptions {
   seed?: number;
@@ -176,9 +180,9 @@ export class GameEngine {
 
   private sessionMetadata(): Omit<GameReplay, "format" | "replayVersion"> {
     return {
-      engineVersion: SUPPORTED_ENGINE_VERSION,
+      engineVersion: ENGINE_VERSION,
       contentPackId: this.catalog.pack.id,
-      contentPackSchemaVersion: this.catalog.pack.schemaVersion,
+      contentPackSchemaVersion: this.catalog.pack.formatVersion,
       contentHash: contentHash(this.catalog.pack),
       scenarioId: this.scenario.id,
       seed: this.state.random.seed,
@@ -195,6 +199,21 @@ export class GameEngine {
     for (const placement of this.map.placements) {
       entities.push(this.instantiate(placement.definitionId, { x: placement.x, y: placement.y }, entities.length));
     }
+    let random = createRandomState(seed);
+    for (const spawn of this.scenario.spawns) {
+      const board = this.catalog.boards.get(spawn.boardId);
+      if (!board) throw new Error(`Unknown board ${spawn.boardId}`);
+      for (let count = 0; count < spawn.count; count += 1) {
+        const positions = this.spawnPositions(entities);
+        if (positions.length === 0) break;
+        const entryDraw = drawRandomInt(random, totalWeight(board));
+        const positionDraw = drawRandomInt(entryDraw.state, positions.length);
+        random = positionDraw.state;
+        entities.push(
+          this.instantiate(pickBoardEntry(board, entryDraw.value), positions[positionDraw.value], entities.length),
+        );
+      }
+    }
     return {
       entities,
       messages: [
@@ -202,6 +221,7 @@ export class GameEngine {
           id: 1,
           text: `${this.scenario.name}: ${this.scenario.objective}`,
           speakerName: "Open Rogue",
+          portraitKey: this.catalog.pack.systemPortraitKey,
           soundKey: "se.message",
         },
       ],
@@ -209,8 +229,24 @@ export class GameEngine {
       nextEventId: 1,
       turn: 1,
       status: "playing",
-      random: createRandomState(seed),
+      random,
     };
+  }
+
+  private spawnPositions(entities: EntityInstance[]): Position[] {
+    const occupied = new Set(entities.map((entity) => positionKey(entity.position)));
+    const start = this.map.playerStart;
+    const positions: Position[] = [];
+    for (let y = 0; y < this.map.height; y += 1) {
+      for (let x = 0; x < this.map.width; x += 1) {
+        const tile = this.tileAt({ x, y });
+        if (!tile || tile.blocks || tile.id === this.scenario.goalTileId) continue;
+        if (Math.abs(x - start.x) + Math.abs(y - start.y) < SPAWN_MIN_DISTANCE) continue;
+        if (occupied.has(positionKey({ x, y }))) continue;
+        positions.push({ x, y });
+      }
+    }
+    return positions;
   }
 
   private instantiate(definitionId: string, position: Position, index: number): EntityInstance {
@@ -223,12 +259,11 @@ export class GameEngine {
       name: definition.name,
       assetKey: definition.assetKey,
       portraitKey: definition.portraitKey,
-      glyph: definition.glyph,
       position: { ...position },
       stats: definition.stats && { ...definition.stats },
       ai: definition.ai,
-      itemEffectId: definition.itemEffectId,
-      blocks: definition.blocks ?? definition.kind !== "item",
+      effect: definition.effect && { ...definition.effect },
+      blocks: definition.blocks,
     };
   }
 
@@ -247,7 +282,7 @@ export class GameEngine {
   }
 
   private tryMove(entity: EntityInstance, target: Position, events: GameEvent[]): void {
-    if (this.tileAt(target).blocks) {
+    if (this.isBlockedTile(target)) {
       this.emit(events, { type: "MovementBlocked", actorId: entity.id, at: { ...target }, reason: "tile" });
       return;
     }
@@ -255,7 +290,8 @@ export class GameEngine {
       (other) => other.id !== entity.id && other.blocks && positionsEqual(other.position, target),
     );
     if (blocker) {
-      if (entity.stats && blocker.stats) {
+      const involvesPlayer = entity.kind === "player" || blocker.kind === "player";
+      if (involvesPlayer && entity.stats && blocker.stats) {
         this.attack(entity, blocker, events);
       } else {
         this.emit(events, {
@@ -367,40 +403,33 @@ export class GameEngine {
     const item = this.state.entities.find(
       (entity) => entity.kind === "item" && positionsEqual(entity.position, player.position),
     );
-    if (!item?.itemEffectId) return;
-    const effect = itemEffects[item.itemEffectId];
-    if (!effect) {
-      this.logMessage(
-        {
-          text: `${item.name} has no registered effect.`,
-          speakerName: item.name,
-          portraitKey: item.portraitKey,
-          soundKey: "se.message",
-        },
-        events,
-      );
-      return;
+    if (!item?.effect) return;
+    this.emit(events, { type: "ItemUsed", actorId: player.id, itemId: item.id, effect: item.effect.type });
+    this.applyItemEffect(player, item, item.effect, events);
+    this.state.entities = this.state.entities.filter((entity) => entity.id !== item.id);
+    this.emit(events, { type: "EntityRemoved", entityId: item.id, reason: "consumed" });
+  }
+
+  private applyItemEffect(player: EntityInstance, item: EntityInstance, effect: ItemEffect, events: GameEvent[]): void {
+    const stats = player.stats;
+    if (!stats) return;
+    const reason = `item:${item.definitionId}`;
+    let text: string;
+    if (effect.type === "heal") {
+      const hp = Math.min(stats.maxHp, stats.hp + effect.amount);
+      const restored = hp - stats.hp;
+      this.writeStat(player, "hp", hp, reason, events);
+      text = restored > 0 ? `${item.name} restores ${restored} HP.` : `${item.name} has no effect at full HP.`;
+    } else if (effect.type === "maxHpUp") {
+      this.writeStat(player, "maxHp", stats.maxHp + effect.amount, reason, events);
+      this.writeStat(player, "hp", stats.hp + effect.amount, reason, events);
+      text = `${item.name} raises max HP by ${effect.amount}.`;
+    } else {
+      const stat = effect.type === "attackUp" ? "attack" : "defense";
+      this.writeStat(player, stat, stats[stat] + effect.amount, reason, events);
+      text = `${item.name} raises ${stat} by ${effect.amount}.`;
     }
-    this.emit(events, { type: "ItemUsed", actorId: player.id, itemId: item.id, effectId: item.itemEffectId });
-    effect({
-      readStat: (stat) => player.stats?.[stat],
-      writeStat: (stat, value) => this.writeStat(player, stat, value, item.itemEffectId ?? "item", events),
-      removeItem: () => {
-        if (!this.state.entities.some((entity) => entity.id === item.id)) return;
-        this.state.entities = this.state.entities.filter((entity) => entity.id !== item.id);
-        this.emit(events, { type: "EntityRemoved", entityId: item.id, reason: "consumed" });
-      },
-      log: (message, soundKey) =>
-        this.logMessage(
-          {
-            text: message,
-            speakerName: item.name,
-            portraitKey: item.portraitKey,
-            soundKey,
-          },
-          events,
-        ),
-    });
+    this.logMessage({ text, speakerName: item.name, portraitKey: item.portraitKey, soundKey: "se.item" }, events);
   }
 
   private writeStat(entity: EntityInstance, stat: GameStat, value: number, reason: string, events: GameEvent[]): void {
@@ -413,7 +442,7 @@ export class GameEngine {
   }
 
   private checkWin(events: GameEvent[]): void {
-    if (this.tileAt(this.player().position).id !== this.scenario.winCondition.tileId) return;
+    if (this.tileAt(this.player().position)?.id !== this.scenario.goalTileId) return;
     this.state.status = "won";
     this.emit(events, { type: "ScenarioCompleted", scenarioId: this.scenario.id, result: "won" });
     this.logMessage(
@@ -427,20 +456,19 @@ export class GameEngine {
     );
   }
 
-  private tileAt(position: Position): TileDefinition {
-    const symbol = this.tileSymbolAt(position);
-    const tile = this.catalog.tilesBySymbol.get(symbol);
-    if (!tile) throw new Error(`Missing tile definition for symbol ${JSON.stringify(symbol)}.`);
+  /** Returns the tile at a position, or undefined outside the map. */
+  private tileAt(position: Position): TileDefinition | undefined {
+    if (position.x < 0 || position.y < 0 || position.x >= this.map.width || position.y >= this.map.height) {
+      return undefined;
+    }
+    const tileId = this.map.cells[position.y][position.x];
+    const tile = this.catalog.tiles.get(tileId);
+    if (!tile) throw new Error(`Missing tile definition ${tileId}.`);
     return tile;
   }
 
-  private tileSymbolAt(position: Position): string {
-    if (position.x < 0 || position.y < 0 || position.x >= this.map.width || position.y >= this.map.height) {
-      const blockingTile = this.catalog.pack.tiles.find((tile) => tile.blocks);
-      if (!blockingTile) throw new Error("Content pack must define a blocking boundary tile.");
-      return blockingTile.symbol;
-    }
-    return Array.from(this.map.tiles[position.y])[position.x];
+  private isBlockedTile(position: Position): boolean {
+    return this.tileAt(position)?.blocks ?? true;
   }
 
   private player(): EntityInstance {
@@ -470,8 +498,25 @@ function assertGameCommand(command: GameCommand): void {
   }
 }
 
+function totalWeight(board: BoardDefinition): number {
+  return board.entries.reduce((sum, entry) => sum + entry.weight, 0);
+}
+
+function pickBoardEntry(board: BoardDefinition, roll: number): string {
+  let remaining = roll;
+  for (const entry of board.entries) {
+    if (remaining < entry.weight) return entry.definitionId;
+    remaining -= entry.weight;
+  }
+  return board.entries[board.entries.length - 1].definitionId;
+}
+
 function positionsEqual(a: Position, b: Position): boolean {
   return a.x === b.x && a.y === b.y;
+}
+
+function positionKey(position: Position): string {
+  return `${position.x},${position.y}`;
 }
 
 function cloneCommand(command: GameCommand): GameCommand {
@@ -487,6 +532,7 @@ function cloneEntity(entity: EntityInstance): EntityInstance {
     ...entity,
     position: { ...entity.position },
     stats: entity.stats && { ...entity.stats },
+    effect: entity.effect && { ...entity.effect },
   };
 }
 
@@ -497,7 +543,7 @@ function cloneMessage(message: GameMessage): GameMessage {
 function cloneMap(map: MapDefinition): MapDefinition {
   return {
     ...map,
-    tiles: [...map.tiles],
+    cells: map.cells.map((row) => [...row]),
     playerStart: { ...map.playerStart },
     placements: map.placements.map((placement) => ({ ...placement })),
   };

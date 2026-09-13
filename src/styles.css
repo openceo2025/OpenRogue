@@ -157,30 +157,101 @@ dd {
   line-height: 1.45;
 }
 
-.game-over-panel {
+#hud-play,
+#hud-workbook {
+  display: grid;
+  gap: 14px;
+}
+
+.hint {
+  color: #8b949e;
+  font-size: 12px;
+}
+
+header .hint {
+  margin-top: 6px;
+  color: #8b949e;
+}
+
+#hud .result-panel.defeat {
   border-color: #ff7b72;
   background: #2d1517;
 }
 
-.game-over-panel p {
-  margin-bottom: 12px;
-  color: #ffdcd7;
+#hud .result-panel.victory {
+  border-color: #3fb950;
+  background: #12261a;
 }
 
-.game-over-panel button {
+.result-panel p {
+  margin-bottom: 12px;
+  color: #f0f6fc;
+}
+
+.result-panel button {
   width: 100%;
   min-height: 40px;
-  border: 1px solid #ff7b72;
+  border: 1px solid #8b949e;
   border-radius: 6px;
-  background: #f85149;
+  background: #30363d;
   color: #ffffff;
   font: inherit;
   font-weight: 700;
   cursor: pointer;
 }
 
-.game-over-panel button:hover {
-  background: #da3633;
+.result-panel.defeat button {
+  border-color: #ff7b72;
+  background: #f85149;
+}
+
+.result-panel.victory button {
+  border-color: #3fb950;
+  background: #238636;
+}
+
+.result-panel button:hover {
+  filter: brightness(0.9);
+}
+
+.workbook-panel p {
+  color: #c9d1d9;
+  font-size: 13px;
+}
+
+.workbook-panel .hint {
+  margin-top: 6px;
+  overflow-wrap: anywhere;
+}
+
+#hud .workbook-panel.has-problems {
+  border-color: #d29922;
+}
+
+.workbook-panel details {
+  margin-top: 10px;
+}
+
+.workbook-panel summary {
+  color: #e3b341;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.workbook-panel ul {
+  display: grid;
+  gap: 8px;
+  margin: 10px 0 0;
+  padding-left: 18px;
+  color: #c9d1d9;
+  font-size: 12px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.workbook-panel li strong {
+  margin-right: 4px;
+  color: #e3b341;
 }
 
 ol {

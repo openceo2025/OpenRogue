@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" office:version="1.3" office:mimetype="application/vnd.oasis.opendocument.spreadsheet">
+ <office:styles>
+ </office:styles>
+ <office:automatic-styles>
+  <style:style style:name="co1" style:family="table-column"><style:table-column-properties style:column-width="26cm"/></style:style>
+  <style:style style:name="co2" style:family="table-column"><style:table-column-properties style:column-width="3.4cm"/></style:style>
+  <style:style style:name="co3" style:family="table-column"><style:table-column-properties style:column-width="6.5cm"/></style:style>
+ </office:automatic-styles>
+ <office:body>
+  <office:spreadsheet>
+   <table:table table:name="README">
+    <table:table-column table:style-name="co1"/>
+    <table:table-row>
+     <table:table-cell office:value-type="string"><text:p>Open Rogue override workbook</text:p></table:table-cell>
+    </table:table-row>
+    <table:table-row>
+     <table:table-cell office:value-type="string"><text:p>Sheets in this workbook replace the sheets with the same name in default.fods.</text:p></table:table-cell>
+    </table:table-row>
+    <table:table-row>
+     <table:table-cell office:value-type="string"><text:p>1. Open default.fods and this file in a spreadsheet application such as LibreOffice Calc.</text:p></table:table-cell>
+    </table:table-row>
+    <table:table-row>
+     <table:table-cell office:value-type="string"><text:p>2. Copy a sheet from default.fods into this file without renaming it (Sheet &gt; Move or Copy Sheet).</text:p></table:table-cell>
+    </table:table-row>
+    <table:table-row>
+     <table:table-cell office:value-type="string"><text:p>3. Change the copy and save this file in the Flat XML ODF Spreadsheet (.fods) format.</text:p></table:table-cell>
+    </table:table-row>
+    <table:table-row>
+     <table:table-cell office:value-type="string"><text:p>4. Reload the game. A sheet with a mistake is not used: the default sheet is used and the problem is listed under Workbook.</text:p></table:table-cell>
+    </table:table-row>
+    <table:table-row>
+     <table:table-cell office:value-type="string"><text:p>Only numbers that exist in default.fods can be replaced. New numbers are ignored.</text:p></table:table-cell>
+    </table:table-row>
+    <table:table-row>
+     <table:table-cell office:value-type="string"><text:p>Put your own images and sounds in the assets folder next to this file and write paths such as assets/my-enemy.png.</text:p></table:table-cell>
+    </table:table-row>
+   </table:table>
+   <table:table table:name="workbook">
+    <table:table-column table:style-name="co2"/>
+    <table:table-column table:style-name="co3"/>
+    <table:table-row>
+     <table:table-cell office:value-type="string"><text:p>format</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>open-rogue-workbook</text:p></table:table-cell>
+    </table:table-row>
+    <table:table-row>
+     <table:table-cell office:value-type="string"><text:p>version</text:p></table:table-cell>
+     <table:table-cell office:value-type="float" office:value="1"><text:p>1</text:p></table:table-cell>
+    </table:table-row>
+   </table:table>
+  </office:spreadsheet>
+ </office:body>
+</office:document>
