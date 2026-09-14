@@ -320,13 +320,19 @@ function applyPlayabilityRules(
   };
 
   const scenarioId = (selection.get(recordId("game", 1))?.definition as GameDefinition).startScenarioId;
-  const mapIdOfScenario = () => (selection.get(scenarioId)?.definition as ScenarioDefinition).mapId;
+  const mapIdsOfScenario = () => [
+    ...new Set((selection.get(scenarioId)?.definition as ScenarioDefinition).floors.map((floor) => floor.mapId)),
+  ];
   for (;;) {
-    const mapId = mapIdOfScenario();
-    const conflicts = resolveRecord(mapId) ?? resolveRecord(scenarioId);
+    const mapIds = mapIdsOfScenario();
+    for (const mapId of mapIds) {
+      const conflicts = resolveRecord(mapId);
+      if (conflicts) return conflicts;
+    }
+    const conflicts = resolveRecord(scenarioId);
     if (conflicts) return conflicts;
-    // A scenario that fell back to its default may be played on another map, which needs checking too.
-    if (mapIdOfScenario() === mapId) return undefined;
+    // A scenario that fell back to its default may use other maps, which need checking too.
+    if (mapIdsOfScenario().join() === mapIds.join()) return undefined;
   }
 }
 
@@ -353,10 +359,12 @@ function overriddenDependencies(
     for (const tileId of mapTileIds(record.definition as MapDefinition)) ids.add(tileId);
   } else if (record.kind === "scenario") {
     const scenario = record.definition as ScenarioDefinition;
-    ids.add(scenario.mapId);
     ids.add(scenario.goalTileId);
-    const map = selection.get(scenario.mapId)?.definition as MapDefinition | undefined;
-    if (map) for (const tileId of mapTileIds(map)) ids.add(tileId);
+    for (const floor of scenario.floors) {
+      ids.add(floor.mapId);
+      const map = selection.get(floor.mapId)?.definition as MapDefinition | undefined;
+      if (map) for (const tileId of mapTileIds(map)) ids.add(tileId);
+    }
   }
   return [...ids]
     .map((id) => selection.get(id))

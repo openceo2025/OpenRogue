@@ -1,6 +1,6 @@
 import Ajv2020, { type ErrorObject } from "ajv/dist/2020.js";
-import gameReplayV1Schema from "../../schemas/game-replay-v1.schema.json";
-import gameSaveV1Schema from "../../schemas/game-save-v1.schema.json";
+import gameReplayV1Schema from "../../schemas/game-replay-v2.schema.json";
+import gameSaveV1Schema from "../../schemas/game-save-v2.schema.json";
 import type { ContentCatalog } from "./content";
 import { ENGINE_VERSION, type GameReplay, type GameSave, type SerializableGameState } from "./gameProtocol";
 import type { ContentPack } from "./types";

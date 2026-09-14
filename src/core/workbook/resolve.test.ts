@@ -3,11 +3,11 @@ import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { loadGameContent } from "../content";
 import {
-  boardSheet,
   defaultTestSheets,
   enemySheet,
   loadTestContent,
   mapSheet,
+  roomsMapSheet,
   scenarioSheet,
   sheet,
   sideRoomSheets,
@@ -22,11 +22,11 @@ describe("default and override workbooks", () => {
   it("reads a workbook re-saved by LibreOffice Calc the same as the original", () => {
     const sheets = withSheets(
       [sheet("README", [["Unit test workbook re-saved by LibreOffice Calc."]]), ...defaultTestSheets()],
-      boardSheet(1, [
-        ["enemy", 1, 2],
-        ["item", 1, 1],
+      roomsMapSheet(2),
+      scenarioSheet([
+        [1, 1, 1, 2, 1],
+        [2, 1, 2, 2, 1],
       ]),
-      scenarioSheet([[1, 2]]),
     );
     const saved = readFileSync(resolve("src/core/workbook/fixtures/libreoffice-saved.fods"), "utf8");
 
@@ -50,23 +50,12 @@ describe("default and override workbooks", () => {
     for (const kind of ["scenario", "map", "board", "player", "enemy", "item", "tile"]) {
       expect(ids.filter((id) => id.startsWith(`${kind}-`))).toHaveLength(100);
     }
-    expect(catalog.sceneImageKeys("scenario-001")).toEqual([
-      "enemy-001",
-      "enemy-002",
-      "item-001",
-      "item-002",
-      "player-001",
-      "tile-001",
-      "tile-002",
-      "tile-003",
-    ]);
-    expect(catalog.maps.get("map-001")).toMatchObject({ width: 34, height: 28, playerStart: { x: 3, y: 3 } });
-    expect(catalog.scenarios.get("scenario-001")?.spawns).toEqual([
-      { boardId: "board-001", count: 3 },
-      { boardId: "board-002", count: 2 },
-    ]);
-    const sources = [...Object.values(catalog.pack.assets.images), ...Object.values(catalog.pack.assets.audio)];
-    expect(sources.length).toBeGreaterThan(0);
+    expect(catalog.scenarios.get("scenario-001")?.floors.length).toBeGreaterThanOrEqual(3);
+    const sceneKeys = catalog.sceneImageKeys("scenario-001");
+    expect(sceneKeys).toContain("player-001");
+    expect(sceneKeys.filter((key) => key.startsWith("enemy-")).length).toBeGreaterThanOrEqual(4);
+    expect(sceneKeys.every((key) => !pack.assets.images[key].url.includes("placeholders"))).toBe(true);
+    const sources = [...Object.values(pack.assets.images), ...Object.values(pack.assets.audio)];
     for (const source of sources) expect(existsSync(resolve("public", source.url.slice(1)))).toBe(true);
   });
 
@@ -97,15 +86,10 @@ describe("default and override workbooks", () => {
   });
 
   it("suggests the intended field name for a misspelled field", () => {
-    const override = sheet("enemy-001", [
-      ["name", "Slime"],
-      ["image", "slime.svg"],
-      ["maxHp", 3],
-      ["atack", 5],
-      ["defense", 0],
-      ["# comment rows are ignored", "anything"],
-      ["ai", "chaser"],
-    ]);
+    const override = sheet(
+      "enemy-001",
+      enemySheet().rows.map((row) => (row[0] === "attack" ? ["atack", 5] : row)),
+    );
 
     const { report } = loadTestContent({ override: [override] });
 
@@ -132,33 +116,31 @@ describe("default and override workbooks", () => {
   });
 
   it("reports references to numbers that do not exist and keeps the default record", () => {
-    const override = sheet("scenario-001", [...scenarioSheet().rows.filter((row) => row[0] !== "map"), ["map", 5]]);
-
-    const { catalog, report } = loadTestContent({ override: [override] });
+    const { catalog, report } = loadTestContent({ override: [scenarioSheet([[5, 1, 0, 2, 0]])] });
 
     expect(report.fallbacks[0].issues[0]).toMatchObject({
-      cell: "B5",
+      cell: "A7",
       message: "map 5 does not exist.",
       suggestion: "Use an existing map number: 1.",
     });
-    expect(catalog.scenarios.get("scenario-001")?.mapId).toBe("map-001");
+    expect(catalog.scenarios.get("scenario-001")?.floors[0].mapId).toBe("map-001");
   });
 
   it("accepts record numbers from 1 to 100 only", () => {
-    const scenario = sheet("scenario-001", [...scenarioSheet().rows.filter((row) => row[0] !== "map"), ["map", 101]]);
-
-    const { report } = loadTestContent({ override: [sheet("enemy-101", enemySheet().rows), scenario] });
+    const { report } = loadTestContent({
+      override: [sheet("enemy-101", enemySheet().rows), scenarioSheet([[101, 1, 0, 2, 0]])],
+    });
 
     expect(report.warnings).toEqual([
       expect.objectContaining({ sheet: "enemy-101", message: "Record numbers run from 1 to 100, so this sheet was ignored." }),
     ]);
     expect(report.fallbacks[0].issues[0]).toMatchObject({
-      cell: "B5",
+      cell: "A7",
       message: '"map" must be a whole number from 1 to 100 (found 101).',
     });
   });
 
-  it("checks playability only for the scenario the game starts with and its map", () => {
+  it("checks playability only for the scenario the game starts with and its maps", () => {
     const defaults = [...defaultTestSheets(), ...sideRoomSheets()];
     const blockingMoss = tileSheet(4, "Moss", true);
 
@@ -186,6 +168,34 @@ describe("default and override workbooks", () => {
     }
   });
 
+  it("checks the floor and wall tiles of a generated map while it is in use", () => {
+    const defaults = withSheets(
+      defaultTestSheets(),
+      tileSheet(4, "Moss", false),
+      roomsMapSheet(2, { floorTile: 4 }),
+      scenarioSheet([[2, 1, 0, 2, 0]]),
+    );
+
+    expect(loadTestContent({ defaults }).catalog.maps.get("map-002")).toMatchObject({
+      kind: "rooms",
+      floorTileId: "tile-004",
+      wallTileId: "tile-002",
+    });
+    const { report } = loadTestContent({ defaults, override: [tileSheet(4, "Lava", true)] });
+    expect(report.fallbacks.map((fallback) => fallback.id)).toEqual(["tile-004"]);
+    expect(report.fallbacks[0].issues[0].message).toContain("makes map-002 unplayable");
+  });
+
+  it("does not accept a grid on a generated map", () => {
+    const override = sheet("map-001", [...roomsMapSheet(1).rows, ["[grid]"], [0, 2, 2]]);
+
+    const { report } = loadTestContent({ override: [override] });
+
+    expect(report.fallbacks[0].issues.map((issue) => issue.message)).toContain(
+      "A map with generator rooms is generated each time, so it cannot have a [grid] section.",
+    );
+  });
+
   it("does not use a tile override that would make a default map unplayable", () => {
     const { catalog, report } = loadTestContent({ override: [tileSheet(1, "Lava", true)] });
 
@@ -202,7 +212,8 @@ describe("default and override workbooks", () => {
 
     expect(report.fallbacks.map((fallback) => fallback.id)).toEqual(["map-001"]);
     expect(report.fallbacks[0].issues[0].message).toContain("makes scenario-001 unplayable");
-    expect(catalog.maps.get("map-001")?.cells[3][3]).toBe("tile-003");
+    const map = catalog.maps.get("map-001");
+    expect(map?.kind === "fixed" && map.cells[3][3]).toBe("tile-003");
   });
 
   it("points map playability problems at the cell to change", () => {
@@ -237,11 +248,11 @@ describe("default and override workbooks", () => {
 
   it("ignores an override workbook made for another format version", () => {
     const { report } = loadTestContent({
-      override: [sheet("workbook", [["format", "open-rogue-workbook"], ["version", 2]]), enemySheet({ attack: 9 })],
+      override: [sheet("workbook", [["format", "open-rogue-workbook"], ["version", 3]]), enemySheet({ attack: 9 })],
     });
 
     expect(report.overrides).toEqual([]);
-    expect(report.warnings[0].message).toContain("format version 2");
+    expect(report.warnings[0].message).toContain("format version 3");
   });
 
   it("refuses to start from a default workbook with problems and names the sheet and cell", () => {

@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://open-rogue.local/schemas/game-replay-v2.schema.json",
+  "title": "Open Rogue Game Replay v2",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "replayVersion",
+    "engineVersion",
+    "contentPackId",
+    "contentPackSchemaVersion",
+    "contentHash",
+    "scenarioId",
+    "seed",
+    "commands"
+  ],
+  "properties": {
+    "format": { "const": "open-rogue-replay" },
+    "replayVersion": { "const": 2 },
+    "engineVersion": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$" },
+    "contentPackId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 160,
+      "pattern": "^[a-z][a-z0-9]*(?:[-_.][a-z0-9]+)*$"
+    },
+    "contentPackSchemaVersion": { "type": "integer", "minimum": 1 },
+    "contentHash": { "type": "string", "pattern": "^[0-9a-f]{8}$" },
+    "scenarioId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 160,
+      "pattern": "^[a-z][a-z0-9]*(?:[-_.][a-z0-9]+)*$"
+    },
+    "seed": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+    "commands": {
+      "type": "array",
+      "maxItems": 100000,
+      "items": { "$ref": "#/$defs/command" }
+    }
+  },
+  "$defs": {
+    "command": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "direction"],
+          "properties": {
+            "type": { "const": "MovePlayer" },
+            "direction": { "enum": ["north", "south", "west", "east", "northwest", "northeast", "southwest", "southeast"] }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type"],
+          "properties": {
+            "type": { "const": "Wait" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "slot"],
+          "properties": {
+            "type": { "const": "UseItem" },
+            "slot": { "type": "integer", "minimum": 0, "maximum": 7 }
+          }
+        }
+      ]
+    }
+  }
+}

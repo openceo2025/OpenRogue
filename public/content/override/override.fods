@@ -12,7 +12,7 @@
    <table:table table:name="README">
     <table:table-column table:style-name="co1"/>
     <table:table-row>
-     <table:table-cell office:value-type="string"><text:p>Open Rogue override workbook</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>Open Rogue override workbook (format version 2)</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell office:value-type="string"><text:p>Sheets in this workbook replace the sheets with the same name in default.fods.</text:p></table:table-cell>
@@ -27,7 +27,7 @@
      <table:table-cell office:value-type="string"><text:p>3. Change the copy and save this file in the Flat XML ODF Spreadsheet (.fods) format.</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
-     <table:table-cell office:value-type="string"><text:p>4. Reload the game. A sheet with a mistake is not used: the default sheet is used and the problem is listed under Workbook.</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>4. The game reloads. A sheet with a mistake is not used: the default sheet is used and the problem is listed under Workbook.</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell office:value-type="string"><text:p>Every record type has numbers 001 to 100 in default.fods, including placeholder slots you can fill. Other numbers are ignored.</text:p></table:table-cell>
@@ -45,7 +45,7 @@
     </table:table-row>
     <table:table-row>
      <table:table-cell office:value-type="string"><text:p>version</text:p></table:table-cell>
-     <table:table-cell office:value-type="float" office:value="1"><text:p>1</text:p></table:table-cell>
+     <table:table-cell office:value-type="float" office:value="2"><text:p>2</text:p></table:table-cell>
     </table:table-row>
    </table:table>
   </office:spreadsheet>

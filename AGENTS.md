@@ -87,7 +87,9 @@ As of September 2026, the useful foundation is:
 - The game refuses to start when the default workbook is invalid; override problems are shown in the in-game Workbook panel and never stop the game.
 - `npm run validate:content` runs the same resolution for people and agents and also reports missing asset files.
 - The Vite dev server reloads the page when a workbook or content file is saved.
-- `src/core/GameEngine.ts` contains renderer-independent turn-based rules, declarative item effects, and seeded random spawns from boards.
+- `src/core/GameEngine.ts` contains renderer-independent turn-based rules: eight-direction movement, field of view with explored memory, enemy AI with pathfinding (chaser, wander, guard, and two-action speed), combat with variance and critical hits, experience and levels, an eight-slot bag with declarative item effects, and multi-floor scenarios with seeded rooms-and-corridors generation (`src/core/mapGenerator.ts`).
+- The Phaser renderer animates domain events (movement tweens, damage numbers, hit flashes, level-up and floor effects), draws fog of war, and pairs with an HTML HUD holding HP and experience bars, the bag, a minimap, a colored log, and title and result screens.
+- `npm run playtest` plays the start scenario headlessly with a simple bot over many seeds and reports how often it escapes and where it falls.
 - `GameEngine` accepts typed commands, emits ordered domain events, records seeded randomness, and supports versioned save/restore and replay documents.
 - Save restoration verifies engine and content compatibility and reproduces the saved state from its command history before accepting it.
 - Vitest covers the `.fods` reader and writer (including a LibreOffice-saved fixture), override resolution and fallback, number ranges, movement and combat, spawns, item effects, win/loss, save/restore, replay, and corrupt-session rejection. The tests and production build pass.
@@ -96,11 +98,11 @@ As of September 2026, the useful foundation is:
 
 This is a playable prototype, not yet a finished authoring product. Important gaps include:
 
-- the default workbook fills every 1–100 slot, but only 1 scenario, 1 map, 2 boards, 1 player, 2 enemies, 2 items, and 3 tiles are real content; the rest are deliberately plain placeholder slots;
-- item effects are limited to heal, attackUp, defenseUp, and maxHpUp, and enemy AI to chaser and wander;
-- the player can only move: there is no wait action, inventory, or multi-floor progression;
+- the built-in First Delving uses 1 scenario, 3 maps, 7 boards, 1 player, 8 enemies, 8 items, and 5 tiles; every other 1–100 slot is a deliberately plain placeholder;
+- item effects are limited to heal, attackUp, defenseUp, maxHpUp, teleport, blast, and reveal, and enemy AI to chaser, wander, and guard; there are no status effects, ranged attacks, equipment, or shops;
+- balance has been checked with the headless playtest bot (`npm run playtest`), not yet by observing players;
 - there is no in-game save UI, no export of a playable package, and no way to load a different override workbook without replacing the file;
-- the renderer rebuilds the whole scene and HUD after each turn;
+- the HUD is rebuilt as HTML after each turn, and every floor change rebuilds all tile images;
 - the production bundle is large for the size of the experience;
 
 Future agents must re-check these statements rather than treating them as permanent facts. When a gap is closed, update this section or remove the stale statement.

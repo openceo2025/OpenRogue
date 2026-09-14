@@ -4,34 +4,42 @@ import type {
   BoardEntry,
   EnemyAi,
   EntityDefinition,
+  FixedMapDefinition,
+  FloorDefinition,
   ItemEffectType,
   MapDefinition,
   Placement,
+  RoomsMapDefinition,
   ScenarioDefinition,
-  ScenarioSpawn,
   TileDefinition,
 } from "../types";
 
 export const WORKBOOK_FORMAT = "open-rogue-workbook";
-export const WORKBOOK_FORMAT_VERSION = 1;
+export const WORKBOOK_FORMAT_VERSION = 2;
 /** Every record type is numbered from 1 to this value. */
 export const MAX_RECORD_NUMBER = 100;
 export const MAX_MAP_SIZE = 200;
+export const MAX_FLOORS = 20;
 export const SYSTEM_PORTRAIT_KEY = "portrait.system";
 export const BGM_KEY = "bgm";
 
 export const RECORD_KINDS = ["game", "tile", "player", "enemy", "item", "board", "map", "scenario"] as const;
 export type RecordKind = (typeof RECORD_KINDS)[number];
 
-const ENEMY_AI: readonly EnemyAi[] = ["chaser", "wander"];
-const ITEM_EFFECTS: readonly ItemEffectType[] = ["heal", "attackUp", "defenseUp", "maxHpUp"];
+const ENEMY_AI: readonly EnemyAi[] = ["chaser", "wander", "guard"];
+const ITEM_EFFECTS: readonly ItemEffectType[] = ["heal", "attackUp", "defenseUp", "maxHpUp", "teleport", "blast", "reveal"];
+const EFFECTS_WITH_AMOUNT: readonly ItemEffectType[] = ["heal", "attackUp", "defenseUp", "maxHpUp", "blast"];
+const MAP_GENERATORS = ["fixed", "rooms"] as const;
 const PLACEABLE_KINDS = ["enemy", "item"] as const;
 const SOUND_FIELDS = [
   ["seMessage", "se.message"],
   ["seAttack", "se.attack"],
   ["seHit", "se.hit"],
   ["seItem", "se.item"],
+  ["sePickup", "se.pickup"],
   ["seDefeat", "se.defeat"],
+  ["seLevelUp", "se.levelup"],
+  ["seStairs", "se.stairs"],
   ["seClear", "se.clear"],
   ["seGameOver", "se.gameover"],
 ] as const;
@@ -43,7 +51,7 @@ const SECTIONS: Record<RecordKind, readonly string[]> = {
   item: [],
   board: ["entries"],
   map: ["grid", "placements"],
-  scenario: ["spawns"],
+  scenario: ["floors"],
 };
 const IMAGE_EXTENSIONS = [".svg", ".png", ".jpg", ".jpeg", ".webp", ".gif"];
 const AUDIO_EXTENSIONS = [".wav", ".ogg", ".mp3"];
@@ -146,7 +154,7 @@ export function parseRecordSheet(sheet: Sheet, kind: RecordKind, number: number)
 export function readWorkbookInfo(sheet: Sheet): SheetIssue[] {
   const reader = new RecordReader(readLayout(sheet));
   const format = reader.text("format", 60);
-  const version = reader.integer("version", 1, MAX_RECORD_NUMBER);
+  const version = reader.integer("version", 1, 9999);
   reader.finish([]);
   if (format !== undefined && format !== WORKBOOK_FORMAT) {
     reader.issues.push({
@@ -172,8 +180,9 @@ function readDefinition(kind: RecordKind, reader: RecordReader, id: string): Rec
     case "tile":
       return readTile(reader, id);
     case "player":
+      return readPlayer(reader, id);
     case "enemy":
-      return readCombatant(reader, id, kind);
+      return readEnemy(reader, id);
     case "item":
       return readItem(reader, id);
     case "board":
@@ -208,24 +217,75 @@ function readTile(reader: RecordReader, id: string): TileDefinition | undefined 
   return { id, name, blocks, assetKey: id };
 }
 
-function readCombatant(reader: RecordReader, id: string, kind: "player" | "enemy"): EntityDefinition | undefined {
+function readPlayer(reader: RecordReader, id: string): EntityDefinition | undefined {
   const name = reader.text("name", 60);
   const hasImage = reader.asset("image", "image", id, true);
   const hasPortrait = reader.asset("portrait", "image", `${id}.portrait`, false);
   const maxHp = reader.integer("maxHp", 1, 9999);
   const attack = reader.integer("attack", 0, 999);
   const defense = reader.integer("defense", 0, 999);
-  const ai = kind === "enemy" ? reader.choice("ai", ENEMY_AI) : undefined;
-  if (name === undefined || !hasImage || maxHp === undefined || attack === undefined || defense === undefined) return undefined;
-  if (kind === "enemy" && ai === undefined) return undefined;
+  const hpPerLevel = reader.integer("hpPerLevel", 0, 999);
+  const attackPerLevel = reader.integer("attackPerLevel", 0, 99);
+  const defensePerLevel = reader.integer("defensePerLevel", 0, 99);
+  const regen = reader.integer("regen", 0, 100);
+  if (
+    name === undefined ||
+    !hasImage ||
+    maxHp === undefined ||
+    attack === undefined ||
+    defense === undefined ||
+    hpPerLevel === undefined ||
+    attackPerLevel === undefined ||
+    defensePerLevel === undefined ||
+    regen === undefined
+  ) {
+    return undefined;
+  }
   return {
     id,
-    kind,
+    kind: "player",
     name,
     assetKey: id,
     ...(hasPortrait ? { portraitKey: `${id}.portrait` } : {}),
     stats: { hp: maxHp, maxHp, attack, defense },
-    ...(ai ? { ai } : {}),
+    growth: { hp: hpPerLevel, attack: attackPerLevel, defense: defensePerLevel },
+    regen,
+    blocks: true,
+  };
+}
+
+function readEnemy(reader: RecordReader, id: string): EntityDefinition | undefined {
+  const name = reader.text("name", 60);
+  const hasImage = reader.asset("image", "image", id, true);
+  const hasPortrait = reader.asset("portrait", "image", `${id}.portrait`, false);
+  const maxHp = reader.integer("maxHp", 1, 9999);
+  const attack = reader.integer("attack", 0, 999);
+  const defense = reader.integer("defense", 0, 999);
+  const ai = reader.choice("ai", ENEMY_AI);
+  const speed = reader.integer("speed", 1, 2);
+  const exp = reader.integer("exp", 0, 9999);
+  if (
+    name === undefined ||
+    !hasImage ||
+    maxHp === undefined ||
+    attack === undefined ||
+    defense === undefined ||
+    ai === undefined ||
+    speed === undefined ||
+    exp === undefined
+  ) {
+    return undefined;
+  }
+  return {
+    id,
+    kind: "enemy",
+    name,
+    assetKey: id,
+    ...(hasPortrait ? { portraitKey: `${id}.portrait` } : {}),
+    stats: { hp: maxHp, maxHp, attack, defense },
+    ai,
+    speed,
+    exp,
     blocks: true,
   };
 }
@@ -235,15 +295,16 @@ function readItem(reader: RecordReader, id: string): EntityDefinition | undefine
   const hasImage = reader.asset("image", "image", id, true);
   const hasPortrait = reader.asset("portrait", "image", `${id}.portrait`, false);
   const effect = reader.choice("effect", ITEM_EFFECTS);
-  const amount = reader.integer("amount", 1, 999);
-  if (name === undefined || !hasImage || effect === undefined || amount === undefined) return undefined;
+  const needsAmount = effect !== undefined && EFFECTS_WITH_AMOUNT.includes(effect);
+  const amount = reader.integer("amount", needsAmount ? 1 : 0, 999, needsAmount);
+  if (name === undefined || !hasImage || effect === undefined || (needsAmount && amount === undefined)) return undefined;
   return {
     id,
     kind: "item",
     name,
     assetKey: id,
     ...(hasPortrait ? { portraitKey: `${id}.portrait` } : {}),
-    effect: { type: effect, amount },
+    effect: { type: effect, amount: needsAmount ? (amount ?? 0) : 0 },
     blocks: false,
   };
 }
@@ -272,6 +333,48 @@ function readBoard(reader: RecordReader, id: string): BoardDefinition | undefine
 
 function readMap(reader: RecordReader, id: string): MapDefinition | undefined {
   const name = reader.text("name", 60);
+  const generator = reader.choice("generator", MAP_GENERATORS, false) ?? "fixed";
+  return generator === "rooms" ? readRoomsMap(reader, id, name) : readFixedMap(reader, id, name);
+}
+
+function readRoomsMap(reader: RecordReader, id: string, name: string | undefined): RoomsMapDefinition | undefined {
+  const width = reader.integer("width", 20, 120);
+  const height = reader.integer("height", 15, 80);
+  const rooms = reader.integer("rooms", 2, 30);
+  const floorTile = reader.reference("floorTile", "tile");
+  const wallTile = reader.reference("wallTile", "tile");
+  for (const section of ["grid", "placements"]) {
+    const cell = reader.sectionCell(section);
+    if (!cell) continue;
+    reader.issues.push({
+      cell,
+      message: `A map with generator rooms is generated each time, so it cannot have a [${section}] section.`,
+      suggestion: "Delete the section, or set generator to fixed to draw the map by hand.",
+    });
+  }
+  if (
+    name === undefined ||
+    width === undefined ||
+    height === undefined ||
+    rooms === undefined ||
+    floorTile === undefined ||
+    wallTile === undefined
+  ) {
+    return undefined;
+  }
+  return {
+    kind: "rooms",
+    id,
+    name,
+    width,
+    height,
+    rooms,
+    floorTileId: recordId("tile", floorTile),
+    wallTileId: recordId("tile", wallTile),
+  };
+}
+
+function readFixedMap(reader: RecordReader, id: string, name: string | undefined): FixedMapDefinition | undefined {
   const startX = reader.integer("startX", 0, MAX_MAP_SIZE - 1);
   const startY = reader.integer("startY", 0, MAX_MAP_SIZE - 1);
   const grid = reader.grid();
@@ -303,6 +406,7 @@ function readMap(reader: RecordReader, id: string): MapDefinition | undefined {
     return undefined;
   }
   return {
+    kind: "fixed",
     id,
     name,
     width: grid.numbers[0].length,
@@ -316,24 +420,47 @@ function readMap(reader: RecordReader, id: string): MapDefinition | undefined {
 function readScenario(reader: RecordReader, id: string): ScenarioDefinition | undefined {
   const name = reader.text("name", 60);
   const objective = reader.text("objective", 300);
-  const map = reader.reference("map", "map");
   const player = reader.reference("player", "player");
   const goalTile = reader.reference("goalTile", "tile");
-  const rows = reader.table("spawns", ["board", "count"], false) ?? [];
-  const spawns: ScenarioSpawn[] = [];
-  rows.forEach((row, index) => {
-    const board = reader.cellInteger(row, "board", 1, MAX_RECORD_NUMBER);
-    const count = reader.cellInteger(row, "count", 0, 100);
-    if (board !== undefined) reader.addReference("board", board, `spawns.${index}`, row.cell("board"));
-    if (board !== undefined && count !== undefined) spawns.push({ boardId: recordId("board", board), count });
+  const rows = reader.table("floors", ["map", "enemyBoard", "enemies", "itemBoard", "items"], true);
+  if (rows?.length === 0 || (rows && rows.length > MAX_FLOORS)) {
+    reader.issues.push({
+      cell: reader.sectionCell("floors"),
+      message: `The [floors] section must have from 1 to ${MAX_FLOORS} rows (found ${rows.length}).`,
+      suggestion: "Add one row per floor, from the first floor to the last.",
+    });
+  }
+  const floors: FloorDefinition[] = [];
+  rows?.forEach((row, index) => {
+    const field = `floors.${index}`;
+    reader.cells[field] = row.cell("map");
+    const map = reader.cellInteger(row, "map", 1, MAX_RECORD_NUMBER);
+    const enemyBoard = reader.cellInteger(row, "enemyBoard", 1, MAX_RECORD_NUMBER);
+    const enemies = reader.cellInteger(row, "enemies", 0, 100);
+    const itemBoard = reader.cellInteger(row, "itemBoard", 1, MAX_RECORD_NUMBER);
+    const items = reader.cellInteger(row, "items", 0, 100);
+    if (map !== undefined) reader.addReference("map", map, field, row.cell("map"));
+    if (enemyBoard !== undefined) reader.addReference("board", enemyBoard, `${field}.enemyBoard`, row.cell("enemyBoard"));
+    if (itemBoard !== undefined) reader.addReference("board", itemBoard, `${field}.itemBoard`, row.cell("itemBoard"));
+    if (map !== undefined && enemyBoard !== undefined && enemies !== undefined && itemBoard !== undefined && items !== undefined) {
+      floors.push({
+        mapId: recordId("map", map),
+        enemyBoardId: recordId("board", enemyBoard),
+        enemies,
+        itemBoardId: recordId("board", itemBoard),
+        items,
+      });
+    }
   });
   if (
     name === undefined ||
     objective === undefined ||
-    map === undefined ||
     player === undefined ||
     goalTile === undefined ||
-    spawns.length !== rows.length
+    !rows ||
+    floors.length !== rows.length ||
+    floors.length === 0 ||
+    floors.length > MAX_FLOORS
   ) {
     return undefined;
   }
@@ -341,10 +468,9 @@ function readScenario(reader: RecordReader, id: string): ScenarioDefinition | un
     id,
     name,
     objective,
-    mapId: recordId("map", map),
     playerDefinitionId: recordId("player", player),
     goalTileId: recordId("tile", goalTile),
-    spawns,
+    floors,
   };
 }
 
@@ -489,10 +615,10 @@ class RecordReader {
     return result;
   }
 
-  choice<T extends string>(field: string, options: readonly T[]): T | undefined {
+  choice<T extends string>(field: string, options: readonly T[], required = true): T | undefined {
     const value = this.value(field);
     if (isBlank(value)) {
-      this.missing(field, `one of ${options.join(", ")}`);
+      if (required) this.missing(field, `one of ${options.join(", ")}`);
       return undefined;
     }
     const match = matchChoice(value, options);
@@ -626,7 +752,8 @@ class RecordReader {
     if (!section) {
       this.issues.push({
         message: "The [grid] section is missing.",
-        suggestion: "Add a row with [grid] in column A, then one row per map row with tile numbers starting in column B.",
+        suggestion:
+          "Add a row with [grid] in column A, then one row per map row with tile numbers starting in column B. To generate the map instead, set generator to rooms.",
       });
       return undefined;
     }

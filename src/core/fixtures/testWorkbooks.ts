@@ -20,11 +20,12 @@ export function sheet(name: string, rows: Row[]): Sheet {
   return { name, rows };
 }
 
+/** A one-floor test game on SMALL_GRID with a slime at (2, 1) and a herb at (1, 2), and no random spawns. */
 export function defaultTestSheets(): Sheet[] {
   return [
     sheet("workbook", [
       ["format", "open-rogue-workbook"],
-      ["version", 1],
+      ["version", 2],
     ]),
     sheet("game-001", [
       ["title", "Test Game"],
@@ -35,20 +36,11 @@ export function defaultTestSheets(): Sheet[] {
     tileSheet(1, "Floor", false),
     tileSheet(2, "Wall", true),
     tileSheet(3, "Portal", false),
-    sheet("player-001", [
-      ["name", "Hero"],
-      ["image", "hero.svg"],
-      ["maxHp", 10],
-      ["attack", 4],
-      ["defense", 1],
-    ]),
+    playerSheet(),
     enemySheet(),
-    sheet("item-001", [
-      ["name", "Herb"],
-      ["image", "herb.svg"],
-      ["effect", "heal"],
-      ["amount", 4],
-    ]),
+    itemSheet(),
+    boardSheet(1, [["enemy", 1, 1]]),
+    boardSheet(2, [["item", 1, 1]]),
     mapSheet(),
     scenarioSheet(),
   ];
@@ -62,18 +54,48 @@ export function tileSheet(number: number, name: string, blocks: boolean, image =
   ]);
 }
 
-/** enemy-001 with fields in the order name, image, maxHp, attack, defense, ai (rows 1–6). */
-export function enemySheet(fields: Record<string, CellValue> = {}): Sheet {
-  const base: Record<string, CellValue> = { name: "Slime", image: "slime.svg", maxHp: 3, attack: 2, defense: 0, ai: "chaser" };
+function recordSheet(name: string, base: Record<string, CellValue>, fields: Record<string, CellValue>): Sheet {
   return sheet(
-    "enemy-001",
+    name,
     Object.entries({ ...base, ...fields }).map(([key, value]) => [key, value]),
   );
 }
 
+/** player-001 with fields in the order name, image, maxHp, attack, defense, then growth and regen. */
+export function playerSheet(fields: Record<string, CellValue> = {}): Sheet {
+  return recordSheet(
+    "player-001",
+    {
+      name: "Hero",
+      image: "hero.svg",
+      maxHp: 10,
+      attack: 4,
+      defense: 1,
+      hpPerLevel: 3,
+      attackPerLevel: 1,
+      defensePerLevel: 0,
+      regen: 0,
+    },
+    fields,
+  );
+}
+
+/** enemy-001 with fields in the order name, image, maxHp, attack, defense, ai, speed, exp (rows 1–8). */
+export function enemySheet(fields: Record<string, CellValue> = {}, name = "enemy-001"): Sheet {
+  return recordSheet(
+    name,
+    { name: "Slime", image: "slime.svg", maxHp: 3, attack: 2, defense: 0, ai: "chaser", speed: 1, exp: 5 },
+    fields,
+  );
+}
+
+export function itemSheet(fields: Record<string, CellValue> = {}, name = "item-001"): Sheet {
+  return recordSheet(name, { name: "Herb", image: "herb.svg", effect: "heal", amount: 4 }, fields);
+}
+
 /** map-001 with fields name, startX, startY on rows 1–3 and the grid starting on row 5. */
 export function mapSheet(
-  options: { grid?: number[][]; startX?: number; startY?: number; placements?: Row[] } = {},
+  options: { grid?: number[][]; startX?: number; startY?: number; placements?: Row[]; name?: string } = {},
 ): Sheet {
   const {
     grid = SMALL_GRID,
@@ -83,8 +105,9 @@ export function mapSheet(
       ["enemy", 1, 2, 1],
       ["item", 1, 1, 2],
     ],
+    name = "map-001",
   } = options;
-  return sheet("map-001", [
+  return sheet(name, [
     ["name", "Test Map"],
     ["startX", startX],
     ["startY", startY],
@@ -97,14 +120,28 @@ export function mapSheet(
   ]);
 }
 
-export function scenarioSheet(spawns?: Row[]): Sheet {
-  return sheet("scenario-001", [
+export function roomsMapSheet(number: number, fields: Record<string, CellValue> = {}): Sheet {
+  return recordSheet(
+    `map-00${number}`,
+    { name: "Test Rooms", generator: "rooms", width: 24, height: 16, rooms: 4, floorTile: 1, wallTile: 2 },
+    fields,
+  );
+}
+
+/**
+ * scenario-001 with name, objective, player, and goalTile on rows 1–4, the [floors] marker on row 5,
+ * its header on row 6, and one row per floor from row 7. Each floor row is map, enemyBoard,
+ * enemies, itemBoard, items.
+ */
+export function scenarioSheet(floors: Row[] = [[1, 1, 0, 2, 0]], name = "scenario-001"): Sheet {
+  return sheet(name, [
     ["name", "Scenario"],
     ["objective", "Exit"],
-    ["map", 1],
     ["player", 1],
     ["goalTile", 3],
-    ...(spawns ? [["[spawns]"], ["board", "count"], ...spawns] : []),
+    ["[floors]"],
+    ["map", "enemyBoard", "enemies", "itemBoard", "items"],
+    ...floors,
   ]);
 }
 
@@ -140,13 +177,7 @@ export function sideRoomSheets(options: { startX?: number } = {}): Sheet[] {
       [1, 2, 4, 3, 2],
       [2, 2, 2, 2, 2],
     ]),
-    sheet("scenario-002", [
-      ["name", "Side Room"],
-      ["objective", "Exit"],
-      ["map", 2],
-      ["player", 1],
-      ["goalTile", 3],
-    ]),
+    scenarioSheet([[2, 1, 0, 2, 0]], "scenario-002"),
   ];
 }
 

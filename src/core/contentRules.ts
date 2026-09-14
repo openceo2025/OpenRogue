@@ -1,4 +1,11 @@
-import type { ContentPack, MapDefinition, Position, ScenarioDefinition, TileDefinition } from "./types";
+import type {
+  ContentPack,
+  FixedMapDefinition,
+  MapDefinition,
+  Position,
+  ScenarioDefinition,
+  TileDefinition,
+} from "./types";
 
 /** A playability problem, tied to the record field that should be changed. */
 export interface RuleIssue {
@@ -13,6 +20,35 @@ export interface ContentLookup {
 }
 
 export function checkMapRules(map: MapDefinition, lookup: ContentLookup): RuleIssue[] {
+  return map.kind === "rooms" ? checkRoomsMapRules(map, lookup) : checkFixedMapRules(map, lookup);
+}
+
+function checkRoomsMapRules(map: Extract<MapDefinition, { kind: "rooms" }>, lookup: ContentLookup): RuleIssue[] {
+  const issues: RuleIssue[] = [];
+  const floor = lookup.tile(map.floorTileId);
+  const wall = lookup.tile(map.wallTileId);
+  if (!floor) {
+    issues.push({ field: "floorTile", message: `Tile ${map.floorTileId} does not exist.`, suggestion: "Use an existing tile number." });
+  } else if (floor.blocks) {
+    issues.push({
+      field: "floorTile",
+      message: `The floor tile "${floor.name}" blocks movement, so nobody could walk on this map.`,
+      suggestion: "Choose a tile whose blocks value is FALSE.",
+    });
+  }
+  if (!wall) {
+    issues.push({ field: "wallTile", message: `Tile ${map.wallTileId} does not exist.`, suggestion: "Use an existing tile number." });
+  } else if (!wall.blocks) {
+    issues.push({
+      field: "wallTile",
+      message: `The wall tile "${wall.name}" does not block movement, so the rooms would have no walls.`,
+      suggestion: "Choose a tile whose blocks value is TRUE.",
+    });
+  }
+  return issues;
+}
+
+function checkFixedMapRules(map: FixedMapDefinition, lookup: ContentLookup): RuleIssue[] {
   const issues: RuleIssue[] = [];
   const start = map.playerStart;
   if (!isInsideMap(map, start)) {
@@ -56,11 +92,7 @@ export function checkMapRules(map: MapDefinition, lookup: ContentLookup): RuleIs
 }
 
 export function checkScenarioRules(scenario: ScenarioDefinition, lookup: ContentLookup): RuleIssue[] {
-  const map = lookup.map(scenario.mapId);
   const goal = lookup.tile(scenario.goalTileId);
-  if (!map) {
-    return [{ field: "map", message: `Map ${scenario.mapId} does not exist.`, suggestion: "Use an existing map number." }];
-  }
   if (!goal) {
     return [{ field: "goalTile", message: `Tile ${scenario.goalTileId} does not exist.`, suggestion: "Use an existing tile number." }];
   }
@@ -73,25 +105,41 @@ export function checkScenarioRules(scenario: ScenarioDefinition, lookup: Content
       },
     ];
   }
-  if (!mapTileIds(map).includes(goal.id)) {
-    return [
-      {
-        field: "goalTile",
-        message: `Map "${map.name}" has no "${goal.name}" tile.`,
-        suggestion: "Put the goal tile on the map grid, or choose a tile that is on the map.",
-      },
-    ];
-  }
-  if (!canReachTile(map, goal.id, lookup)) {
-    return [
-      {
-        field: "goalTile",
-        message: `No "${goal.name}" tile on map "${map.name}" can be reached from the player start.`,
+  const issues: RuleIssue[] = [];
+  scenario.floors.forEach((floor, index) => {
+    const field = `floors.${index}`;
+    const map = lookup.map(floor.mapId);
+    if (!map) {
+      issues.push({ field, message: `Floor ${index + 1} uses map ${floor.mapId}, which does not exist.`, suggestion: "Use an existing map number." });
+      return;
+    }
+    if (map.kind !== "fixed") return;
+    if (!mapTileIds(map).includes(goal.id)) {
+      issues.push({
+        field,
+        message: `Floor ${index + 1} uses map "${map.name}", which has no "${goal.name}" tile.`,
+        suggestion: "Put the goal tile on the map grid, or use a map with generator rooms.",
+      });
+    } else if (!canReachTile(map, goal.id, lookup)) {
+      issues.push({
+        field,
+        message: `On floor ${index + 1}, no "${goal.name}" tile on map "${map.name}" can be reached from the player start.`,
         suggestion: "Open a walkable path from the start to a goal tile.",
-      },
-    ];
+      });
+    }
+  });
+  return issues;
+}
+
+/** Problems that would stop a scenario, and the maps its floors use, from being played. */
+export function scenarioPlayabilityProblems(scenario: ScenarioDefinition, lookup: ContentLookup): string[] {
+  const problems: string[] = [];
+  for (const mapId of new Set(scenario.floors.map((floor) => floor.mapId))) {
+    const map = lookup.map(mapId);
+    if (map) problems.push(...checkMapRules(map, lookup).map((issue) => `Map ${map.id}: ${issue.message}`));
   }
-  return [];
+  problems.push(...checkScenarioRules(scenario, lookup).map((issue) => `Scenario ${scenario.id}: ${issue.message}`));
+  return problems;
 }
 
 /** Checks that resolved content is internally consistent before the engine uses it. */
@@ -136,25 +184,28 @@ export function findContentProblems(pack: ContentPack): string[] {
     }
   }
   for (const map of pack.maps) {
-    if (map.cells.length !== map.height || map.cells.some((row) => row.length !== map.width)) {
-      problems.push(`Map ${map.id} cells do not match its ${map.width}×${map.height} size.`);
-      continue;
-    }
     for (const tileId of mapTileIds(map)) {
       if (!tiles.has(tileId)) problems.push(`Map ${map.id} uses unknown tile ${tileId}.`);
+    }
+    if (map.kind === "rooms") continue;
+    if (map.cells.length !== map.height || map.cells.some((row) => row.length !== map.width)) {
+      problems.push(`Map ${map.id} cells do not match its ${map.width}×${map.height} size.`);
     }
     for (const placement of map.placements) {
       if (!isPlaceable(placement.definitionId)) problems.push(`Map ${map.id} places unknown enemy or item ${placement.definitionId}.`);
     }
   }
   for (const scenario of pack.scenarios) {
-    if (!maps.has(scenario.mapId)) problems.push(`Scenario ${scenario.id} uses unknown map ${scenario.mapId}.`);
+    if (scenario.floors.length === 0) problems.push(`Scenario ${scenario.id} has no floors.`);
     if (!tiles.has(scenario.goalTileId)) problems.push(`Scenario ${scenario.id} uses unknown goal tile ${scenario.goalTileId}.`);
     if (entities.get(scenario.playerDefinitionId)?.kind !== "player") {
       problems.push(`Scenario ${scenario.id} needs an existing player, not ${scenario.playerDefinitionId}.`);
     }
-    for (const spawn of scenario.spawns) {
-      if (!boards.has(spawn.boardId)) problems.push(`Scenario ${scenario.id} uses unknown board ${spawn.boardId}.`);
+    for (const floor of scenario.floors) {
+      if (!maps.has(floor.mapId)) problems.push(`Scenario ${scenario.id} uses unknown map ${floor.mapId}.`);
+      for (const boardId of [floor.enemyBoardId, floor.itemBoardId]) {
+        if (!boards.has(boardId)) problems.push(`Scenario ${scenario.id} uses unknown board ${boardId}.`);
+      }
     }
   }
   const startScenario = scenarios.get(pack.entryScenarioId);
@@ -165,36 +216,28 @@ export function findContentProblems(pack: ContentPack): string[] {
   return problems;
 }
 
-/** Problems that would stop a scenario, and the map it is played on, from being played. */
-export function scenarioPlayabilityProblems(scenario: ScenarioDefinition, lookup: ContentLookup): string[] {
-  const map = lookup.map(scenario.mapId);
-  return [
-    ...(map ? checkMapRules(map, lookup).map((issue) => `Map ${map.id}: ${issue.message}`) : []),
-    ...checkScenarioRules(scenario, lookup).map((issue) => `Scenario ${scenario.id}: ${issue.message}`),
-  ];
-}
-
+/** Tile IDs a map uses: every tile in a fixed grid, or the floor and wall tiles of a generated map. */
 export function mapTileIds(map: MapDefinition): string[] {
-  return [...new Set(map.cells.flat())];
+  return map.kind === "rooms" ? [map.floorTileId, map.wallTileId] : [...new Set(map.cells.flat())];
 }
 
-export function isInsideMap(map: MapDefinition, position: Position): boolean {
+export function isInsideMap(map: { width: number; height: number }, position: Position): boolean {
   return position.x >= 0 && position.y >= 0 && position.x < map.width && position.y < map.height;
 }
 
-function isBlocked(map: MapDefinition, position: Position, lookup: ContentLookup): boolean {
+function isBlocked(map: FixedMapDefinition, position: Position, lookup: ContentLookup): boolean {
   if (!isInsideMap(map, position)) return true;
   const tileId = map.cells[position.y]?.[position.x];
   return tileId === undefined || lookup.tile(tileId)?.blocks !== false;
 }
 
-function tileName(map: MapDefinition, position: Position, lookup: ContentLookup): string {
+function tileName(map: FixedMapDefinition, position: Position, lookup: ContentLookup): string {
   const tileId = map.cells[position.y]?.[position.x] ?? "an unknown tile";
   const tile = lookup.tile(tileId);
   return tile ? `"${tile.name}"` : tileId;
 }
 
-function canReachTile(map: MapDefinition, targetTileId: string, lookup: ContentLookup): boolean {
+function canReachTile(map: FixedMapDefinition, targetTileId: string, lookup: ContentLookup): boolean {
   if (isBlocked(map, map.playerStart, lookup)) return false;
   const queue: Position[] = [{ ...map.playerStart }];
   const visited = new Set([positionKey(map.playerStart)]);
