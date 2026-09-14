@@ -62,6 +62,18 @@ This restates the owner's original concept. The original specification document 
 - Authoring work goes into the workbook format, its documentation and in-sheet guidance, diagnostics, and the save-and-play loop.
 - This supersedes the earlier plans for editor operations, editor screens, and in-app undo/redo.
 
+### 2026-09-14: Art Is Pixel Art Drawn In The Workbook
+
+- Players, enemies, items, and tiles are drawn as pixel art inside their own record sheet: a `[palette]` of keys and colors, then one `[frame]` section per animation frame with a key in each pixel cell. A record and its look travel together.
+- One frame is a still image. Several frames animate; without a frame rate, every frame is shown once per second, so two frames play at two frames per second.
+- Art mistakes are record mistakes, so an override with broken art falls back with the rest of its record. A sheet without art is drawn as a placeholder.
+- Sounds remain files referenced by relative path.
+
+### 2026-09-14: Attacks Use An Attack Command, On Every Screen
+
+- Walking into an enemy or a wall only turns the player to face it and spends no turn. An explicit attack command swings at the faced tile and always spends a turn, so swinging at empty air lets the player time an approaching enemy.
+- The game must be playable in desktop browsers, on tablets, and on phones in portrait and landscape. Touch controls are adapters over the same commands as the keyboard.
+
 ## Commercial Thesis
 
 Generic no-code game creation and generic AI assistance are already crowded categories. Open Rogue should not compete on the number of genres, export targets, or generated asset types. Its advantage must be that a constrained roguelike model makes every edit—in a spreadsheet application or by an external AI agent—understandable, validation strong, playtesting immediate, and completed creations more likely.
@@ -82,27 +94,29 @@ AI generation is not the product. The product is the creator's confidence that t
 As of September 2026, the useful foundation is:
 
 - TypeScript, Vite, and Phaser provide a browser-playable prototype.
-- All game data is read from `public/content/default/default.fods` and `public/content/override/override.fods`. `docs/workbook-format.md` documents every sheet type and the override rules.
-- `src/core/workbook/` reads and writes flat ODS without a DOM or third-party XML parser. It parses one record per sheet with cell-level diagnostics and resolves overrides with whole-record fallback to the default workbook.
-- The game refuses to start when the default workbook is invalid; override problems are shown in the in-game Workbook panel and never stop the game.
-- `npm run validate:content` runs the same resolution for people and agents and also reports missing asset files.
+- All game data, including pixel art, is read from `public/content/default/default.fods` and `public/content/override/override.fods`. `docs/workbook-format.md` documents every sheet type, the pixel art sections, and the override rules.
+- `src/core/workbook/` reads and writes flat ODS without a DOM or third-party XML parser. It parses one record per sheet with cell-level diagnostics, including `[palette]` and `[frame]` pixel art, and resolves overrides with whole-record fallback to the default workbook.
+- The game refuses to start when the default workbook is invalid; override problems are shown in the in-game menu and never stop the game.
+- `npm run validate:content` runs the same resolution for people and agents, reports missing sound files, and notes records drawn with placeholder art.
 - The Vite dev server reloads the page when a workbook or content file is saved.
-- `src/core/GameEngine.ts` contains renderer-independent turn-based rules: eight-direction movement, field of view with explored memory, enemy AI with pathfinding (chaser, wander, guard, and two-action speed), combat with variance and critical hits, experience and levels, an eight-slot bag with declarative item effects, and multi-floor scenarios with seeded rooms-and-corridors generation (`src/core/mapGenerator.ts`).
-- The Phaser renderer animates domain events (movement tweens, damage numbers, hit flashes, level-up and floor effects), draws fog of war, and pairs with an HTML HUD holding HP and experience bars, the bag, a minimap, a colored log, and title and result screens.
+- `src/core/GameEngine.ts` contains renderer-independent turn-based rules: eight-direction movement with facing, an attack command whose swings always spend a turn, field of view with explored memory, enemy AI with pathfinding (chaser, wander, guard, and two-action speed), combat with variance and critical hits, experience and levels, weapon and armor equipment with upgrades, enemy drops, dropping items, an eight-slot bag with declarative item effects, and multi-floor scenarios with seeded rooms-and-corridors generation (`src/core/mapGenerator.ts`). `src/core/itemText.ts` explains items in plain sentences.
+- The Phaser scene (`src/scene/RogueScene.ts`) turns workbook pixel art into textures and animations and animates domain events: walking with a bob, swings, hits and critical hits, deaths, drops, pickups, item effects, level-ups, and floor transitions, with fog of war, enemy HP bars, and a facing marker.
+- The HTML interface (`src/ui/`, wired up in `src/main.ts`) adapts to desktop, tablet, and phone portrait and landscape layouts: a sidebar or status bar, a touch pad whose buttons send the same commands as the keyboard, a bag with item details and equipment comparisons, a minimap, a log, a menu, and title and result screens.
 - `npm run playtest` plays the start scenario headlessly with a simple bot over many seeds and reports how often it escapes and where it falls.
 - `GameEngine` accepts typed commands, emits ordered domain events, records seeded randomness, and supports versioned save/restore and replay documents.
 - Save restoration verifies engine and content compatibility and reproduces the saved state from its command history before accepting it.
-- Vitest covers the `.fods` reader and writer (including a LibreOffice-saved fixture), override resolution and fallback, number ranges, movement and combat, spawns, item effects, win/loss, save/restore, replay, and corrupt-session rejection. The tests and production build pass.
-- The workspace is a Git repository on `main`.
+- Vitest covers the `.fods` reader and writer (including a LibreOffice-saved fixture), override resolution and fallback, pixel art parsing, number ranges, movement, facing and attacks, combat, equipment and upgrades, drops, spawns, item effects, win/loss, save/restore, replay, and corrupt-session rejection. The tests and production build pass.
+- The workspace is a Git repository.
 - There is no AI integration in the codebase, by decision (see Decision Record).
 
 This is a playable prototype, not yet a finished authoring product. Important gaps include:
 
-- the built-in First Delving uses 1 scenario, 3 maps, 7 boards, 1 player, 8 enemies, 8 items, and 5 tiles; every other 1–100 slot is a deliberately plain placeholder;
-- item effects are limited to heal, attackUp, defenseUp, maxHpUp, teleport, blast, and reveal, and enemy AI to chaser, wander, and guard; there are no status effects, ranged attacks, equipment, or shops;
-- balance has been checked with the headless playtest bot (`npm run playtest`), not yet by observing players;
+- the built-in First Delving uses 1 scenario, 3 maps, 7 boards, 1 player, 8 enemies, 15 items, and 5 tiles; every other 1–100 slot is a deliberately plain placeholder;
+- item effects are limited to heal, attackUp, defenseUp, maxHpUp, weaponUp, armorUp, teleport, blast, and reveal, and enemy AI to chaser, wander, and guard; there are no status effects, ranged attacks, thrown items, or shops;
+- balance has been checked with the headless playtest bot (`npm run playtest`), not yet by observing players, and the bot times its swings better than a new player;
 - there is no in-game save UI, no export of a playable package, and no way to load a different override workbook without replacing the file;
 - the HUD is rebuilt as HTML after each turn, and every floor change rebuilds all tile images;
+- LibreOffice colors only the default palette keys in pixel cells; keys a creator adds show as plain letters unless they add conditional formatting;
 - the production bundle is large for the size of the experience;
 
 Future agents must re-check these statements rather than treating them as permanent facts. When a gap is closed, update this section or remove the stale statement.
@@ -150,7 +164,8 @@ Do not build editor screens (see Decision Record). Introduce a component UI fram
 - **A valid default.** The default workbook must pass validation in tests. When it does not, the game refuses to start and the diagnostics name the sheet and cell.
 - **Overrides never break the game.** Report every override problem with the workbook, sheet, cell, and a suggested repair, and use the default record for anything affected.
 - **Validation per record.** Check sheet syntax, record numbers from 1 to 100, value ranges, and references to numbers that the default workbook defines. Every default map and scenario must be playable. With overrides applied, check the playability of the start scenario and its map only, so placeholder slots never block overrides; when overrides make that default map or scenario unplayable, disable those overrides.
-- **Safe asset paths.** Asset paths are relative to the workbook's folder; reject absolute paths, URLs, `..`, and unsupported file types. When an override file cannot be loaded at runtime, use the default record's file.
+- **Art in the sheet.** Pixel art lives in `[palette]` and `[frame]` sections of the record it draws. Validate every key, color, and pixel position, and treat art mistakes like any other record mistake.
+- **Safe sound paths.** Sound paths are relative to the workbook's folder; reject absolute paths, URLs, `..`, and unsupported file types. When an override sound cannot be loaded at runtime, use the default record's file.
 - **Safe reading.** Treat workbooks as hostile input: allow no document type declarations or custom entity expansion, and cap the file size, sheets, rows, and columns.
 - **Format changes.** When the format changes, bump the workbook `version`, document the change, and provide a migration for existing workbooks.
 

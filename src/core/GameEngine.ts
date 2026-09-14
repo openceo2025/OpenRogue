@@ -4,6 +4,7 @@ import {
   computeVisibility,
   DIRECTION_DELTAS,
   DIRECTIONS,
+  directionToward,
   findFirstStep,
   hasLineOfSight,
   isWithinRadius,
@@ -34,17 +35,23 @@ import {
   type PendingGameEvent,
   type SerializableGameState,
 } from "./gameProtocol";
+import { itemDisplayName, TELEPORT_MIN_DISTANCE } from "./itemText";
 import { generateRoomsMap } from "./mapGenerator";
 import { createRandomState, drawRandomInt } from "./seededRandom";
 import type {
   BoardDefinition,
+  CombatPower,
   Direction,
+  EnemyDrop,
   EntityDefinition,
   EntityInstance,
+  Equipment,
+  EquipmentSlot,
   FloorMap,
   GameMessage,
   GameSnapshot,
   InventoryItem,
+  ItemProperties,
   Position,
   ScenarioDefinition,
   TileDefinition,
@@ -52,9 +59,10 @@ import type {
 
 /** Random enemies and items never appear closer than this many steps to the player start. */
 const SPAWN_MIN_DISTANCE = 5;
-const TELEPORT_MIN_DISTANCE = 8;
 const CRITICAL_PERCENT = 8;
-const LOG_LENGTH = 8;
+const LOG_LENGTH = 30;
+const DEFAULT_FACING: Direction = "south";
+const EQUIPMENT_SLOTS: readonly EquipmentSlot[] = ["weapon", "armor"];
 
 /** Experience needed to go from a level to the next one. */
 export function experienceForLevel(level: number): number {
@@ -124,12 +132,30 @@ export class GameEngine {
     const events: GameEvent[] = [];
     if (this.state.status !== "playing") {
       this.emit(events, { type: "CommandIgnored", command: recordedCommand, reason: "scenario-ended" });
-    } else if (recordedCommand.type === "MovePlayer") {
-      this.executeMove(recordedCommand.direction, events);
-    } else if (recordedCommand.type === "Wait") {
-      this.endPlayerTurn(events);
     } else {
-      this.executeUseItem(recordedCommand.slot, events);
+      switch (recordedCommand.type) {
+        case "MovePlayer":
+          this.executeMove(recordedCommand.direction, events);
+          break;
+        case "Turn":
+          this.executeTurn(recordedCommand.direction, events);
+          break;
+        case "Attack":
+          this.executeAttack(events);
+          break;
+        case "Wait":
+          this.endPlayerTurn(events);
+          break;
+        case "UseItem":
+          this.executeUseItem(recordedCommand.slot, events);
+          break;
+        case "DropItem":
+          this.executeDropItem(recordedCommand.slot, events);
+          break;
+        case "Unequip":
+          this.executeUnequip(recordedCommand.slot, events);
+          break;
+      }
     }
     this.commands.push(recordedCommand);
     return {
@@ -143,12 +169,28 @@ export class GameEngine {
     return this.dispatch({ type: "MovePlayer", direction });
   }
 
+  turn(direction: Direction): GameCommandResult {
+    return this.dispatch({ type: "Turn", direction });
+  }
+
+  attack(): GameCommandResult {
+    return this.dispatch({ type: "Attack" });
+  }
+
   wait(): GameCommandResult {
     return this.dispatch({ type: "Wait" });
   }
 
   useItem(slot: number): GameCommandResult {
     return this.dispatch({ type: "UseItem", slot });
+  }
+
+  dropItem(slot: number): GameCommandResult {
+    return this.dispatch({ type: "DropItem", slot });
+  }
+
+  unequip(slot: EquipmentSlot): GameCommandResult {
+    return this.dispatch({ type: "Unequip", slot });
   }
 
   snapshot(): GameSnapshot {
@@ -167,6 +209,8 @@ export class GameEngine {
       entities,
       player,
       inventory: this.state.inventory.map(cloneInventoryItem),
+      equipment: cloneEquipment(this.state.equipment),
+      combat: this.combatPower(),
       progress: { ...this.state.progress },
       messages: this.state.messages.slice(-LOG_LENGTH).map(cloneMessage),
       latestMessage: cloneMessage(this.state.messages[this.state.messages.length - 1]),
@@ -227,6 +271,7 @@ export class GameEngine {
       explored: [],
       entities: [],
       inventory: [],
+      equipment: {},
       progress: { level: 1, exp: 0, expToNext: experienceForLevel(1), kills: 0 },
       messages: [],
       nextMessageId: 1,
@@ -237,11 +282,12 @@ export class GameEngine {
       random: createRandomState(seed),
     };
     const player = this.instantiate(this.playerDefinition.id, { x: 0, y: 0 });
+    if (this.playerDefinition.weaponId) this.state.equipment.weapon = this.createInventoryItem(this.playerDefinition.weaponId);
+    if (this.playerDefinition.armorId) this.state.equipment.armor = this.createInventoryItem(this.playerDefinition.armorId);
     this.enterFloor(1, player);
     this.logMessage({
       text: `${this.scenario.name}: ${this.scenario.objective}`,
       speakerName: "Open Rogue",
-      portraitKey: this.catalog.pack.systemPortraitKey,
       soundKey: "se.message",
       tone: "info",
     });
@@ -298,41 +344,58 @@ export class GameEngine {
   private instantiate(definitionId: string, position: Position): EntityInstance {
     const definition = this.catalog.entities.get(definitionId);
     if (!definition) throw new Error(`Unknown entity ${definitionId}`);
-    const serial = this.state.nextEntitySerial;
-    this.state.nextEntitySerial += 1;
     return {
-      id: `${definition.id}#${serial}`,
+      id: this.nextId(definition),
       definitionId: definition.id,
       kind: definition.kind,
       name: definition.name,
-      assetKey: definition.assetKey,
-      portraitKey: definition.portraitKey,
+      artKey: definition.artKey,
       position: { x: position.x, y: position.y },
+      facing: DEFAULT_FACING,
       stats: definition.stats && { ...definition.stats },
       ai: definition.ai,
       speed: definition.speed,
       exp: definition.exp,
-      effect: definition.effect && { ...definition.effect },
+      item: definition.item && cloneItemProperties(definition.item),
+      plus: definition.kind === "item" ? 0 : undefined,
       blocks: definition.blocks,
     };
+  }
+
+  private createInventoryItem(definitionId: string): InventoryItem {
+    const definition = this.catalog.entities.get(definitionId);
+    if (!definition?.item) throw new Error(`Unknown item ${definitionId}`);
+    return {
+      id: this.nextId(definition),
+      definitionId: definition.id,
+      name: definition.name,
+      artKey: definition.artKey,
+      plus: 0,
+      ...cloneItemProperties(definition.item),
+    };
+  }
+
+  private nextId(definition: EntityDefinition): string {
+    const serial = this.state.nextEntitySerial;
+    this.state.nextEntitySerial += 1;
+    return `${definition.id}#${serial}`;
   }
 
   private executeMove(direction: Direction, events: GameEvent[]): void {
     const player = this.player();
     const delta = DIRECTION_DELTAS[direction];
     const target = { x: player.position.x + delta.x, y: player.position.y + delta.y };
-    if (!this.canStep(player.position, target)) {
-      this.emit(events, { type: "MovementBlocked", actorId: player.id, at: target, reason: "tile" });
-      return;
-    }
-    const blocker = this.blockingEntityAt(target);
-    if (blocker) {
-      if (blocker.kind === "enemy") {
-        this.attack(player, blocker, events);
-        if (this.state.status === "playing") this.endPlayerTurn(events);
-      } else {
-        this.emit(events, { type: "MovementBlocked", actorId: player.id, at: target, reason: "entity", blockerId: blocker.id });
-      }
+    const blocker = this.canStep(player.position, target) ? this.blockingEntityAt(target) : undefined;
+    if (!this.canStep(player.position, target) || blocker) {
+      // Bumping into a wall or an enemy only turns to face it; attacking is a separate command.
+      this.face(player, direction, events);
+      this.emit(events, {
+        type: "MovementBlocked",
+        actorId: player.id,
+        at: target,
+        reason: blocker ? "entity" : "tile",
+        ...(blocker ? { blockerId: blocker.id } : {}),
+      });
       return;
     }
     this.moveEntity(player, target, events);
@@ -344,10 +407,49 @@ export class GameEngine {
     this.endPlayerTurn(events);
   }
 
+  private executeTurn(direction: Direction, events: GameEvent[]): void {
+    const player = this.player();
+    player.facing = direction;
+    this.emit(events, { type: "ActorTurned", actorId: player.id, facing: direction });
+  }
+
+  /** Swings at the cell the player faces. A swing always spends a turn, which lets the player wait for an approaching enemy. */
+  private executeAttack(events: GameEvent[]): void {
+    const player = this.player();
+    const direction = player.facing;
+    const delta = DIRECTION_DELTAS[direction];
+    const at = { x: player.position.x + delta.x, y: player.position.y + delta.y };
+    const defender = this.blockingEntityAt(at);
+    if (!this.canStep(player.position, at)) {
+      this.emit(events, { type: "AttackMade", attackerId: player.id, direction, at, outcome: "wall" });
+    } else if (defender?.kind === "enemy") {
+      this.emit(events, { type: "AttackMade", attackerId: player.id, direction, at, outcome: "hit", defenderId: defender.id });
+      this.strike(player, defender, events);
+    } else {
+      this.emit(events, { type: "AttackMade", attackerId: player.id, direction, at, outcome: "miss" });
+    }
+    if (this.state.status === "playing") this.endPlayerTurn(events);
+  }
+
   private executeUseItem(slot: number, events: GameEvent[]): void {
     const item = this.state.inventory[slot];
     if (!item) {
       this.emit(events, { type: "CommandIgnored", command: { type: "UseItem", slot }, reason: "no-item" });
+      return;
+    }
+    if (item.category === "weapon" || item.category === "armor") {
+      this.equip(slot, item.category, events);
+      return;
+    }
+    const effect = item.effect;
+    if (!effect) return;
+    const needs = effect.type === "weaponUp" ? "weapon" : effect.type === "armorUp" ? "armor" : undefined;
+    if (needs && !this.state.equipment[needs]) {
+      this.emit(events, { type: "CommandIgnored", command: { type: "UseItem", slot }, reason: "nothing-equipped" });
+      this.logMessage(
+        { text: `${item.name} only works on equipped ${needs}. Equip ${needs === "weapon" ? "a weapon" : "armor"} first.`, speakerName: item.name, artKey: item.artKey, tone: "info" },
+        events,
+      );
       return;
     }
     this.state.inventory.splice(slot, 1);
@@ -357,37 +459,124 @@ export class GameEngine {
       actorId: player.id,
       itemId: item.id,
       definitionId: item.definitionId,
-      effect: item.effect.type,
+      effect: effect.type,
     });
     this.applyItemEffect(player, item, events);
     if (this.state.status === "playing") this.endPlayerTurn(events);
   }
 
+  /** Equips a bag item; whatever was in that equipment slot takes its place in the bag. */
+  private equip(slot: number, equipmentSlot: EquipmentSlot, events: GameEvent[]): void {
+    const player = this.player();
+    const item = this.state.inventory[slot];
+    const previous = this.state.equipment[equipmentSlot];
+    if (previous) this.state.inventory[slot] = previous;
+    else this.state.inventory.splice(slot, 1);
+    this.state.equipment[equipmentSlot] = item;
+    this.emit(events, {
+      type: "ItemEquipped",
+      actorId: player.id,
+      itemId: item.id,
+      definitionId: item.definitionId,
+      slot: equipmentSlot,
+      ...(previous ? { replacedItemId: previous.id } : {}),
+    });
+    const swapped = previous ? ` ${itemDisplayName(previous)} goes back into the bag.` : "";
+    this.logMessage(
+      { text: `You equip ${itemDisplayName(item)}.${swapped}`, speakerName: item.name, artKey: item.artKey, soundKey: "se.equip", tone: "loot" },
+      events,
+    );
+    this.endPlayerTurn(events);
+  }
+
+  private executeUnequip(slot: EquipmentSlot, events: GameEvent[]): void {
+    const player = this.player();
+    const item = this.state.equipment[slot];
+    if (!item) {
+      this.emit(events, { type: "CommandIgnored", command: { type: "Unequip", slot }, reason: "nothing-equipped" });
+      return;
+    }
+    if (this.state.inventory.length >= INVENTORY_SIZE) {
+      this.emit(events, { type: "CommandIgnored", command: { type: "Unequip", slot }, reason: "bag-full" });
+      this.logMessage({ text: `Your bag is full, so you cannot take off ${itemDisplayName(item)}.`, speakerName: player.name, artKey: player.artKey, tone: "info" }, events);
+      return;
+    }
+    delete this.state.equipment[slot];
+    this.state.inventory.push(item);
+    this.emit(events, { type: "ItemUnequipped", actorId: player.id, itemId: item.id, slot });
+    this.logMessage({ text: `You take off ${itemDisplayName(item)}.`, speakerName: item.name, artKey: item.artKey, soundKey: "se.equip", tone: "info" }, events);
+    this.endPlayerTurn(events);
+  }
+
+  private executeDropItem(slot: number, events: GameEvent[]): void {
+    const item = this.state.inventory[slot];
+    if (!item) {
+      this.emit(events, { type: "CommandIgnored", command: { type: "DropItem", slot }, reason: "no-item" });
+      return;
+    }
+    const player = this.player();
+    if (this.itemAt(player.position)) {
+      this.emit(events, { type: "CommandIgnored", command: { type: "DropItem", slot }, reason: "cannot-drop" });
+      this.logMessage({ text: "Something already lies here. Step onto an empty spot to drop an item.", speakerName: player.name, artKey: player.artKey, tone: "info" }, events);
+      return;
+    }
+    this.state.inventory.splice(slot, 1);
+    const { id, definitionId, name, artKey, plus, ...properties } = item;
+    this.state.entities.push({
+      id,
+      definitionId,
+      kind: "item",
+      name,
+      artKey,
+      position: { ...player.position },
+      facing: DEFAULT_FACING,
+      item: cloneItemProperties(properties),
+      plus,
+      blocks: false,
+    });
+    this.emit(events, { type: "ItemDropped", itemId: id, definitionId, at: { ...player.position }, droppedById: player.id });
+    this.logMessage({ text: `You drop ${itemDisplayName(item)}.`, speakerName: player.name, artKey, tone: "info" }, events);
+    this.endPlayerTurn(events);
+  }
+
   private applyItemEffect(player: EntityInstance, item: InventoryItem, events: GameEvent[]): void {
     const stats = player.stats;
-    if (!stats) return;
+    if (!stats || !item.effect) return;
     const { type, amount } = item.effect;
     const reason = `item:${item.definitionId}`;
     const say = (text: string) =>
-      this.logMessage({ text, speakerName: item.name, portraitKey: item.portraitKey, soundKey: "se.item", tone: "loot" }, events);
+      this.logMessage({ text, speakerName: item.name, artKey: item.artKey, soundKey: "se.item", tone: "loot" }, events);
     switch (type) {
       case "heal": {
         const hp = Math.min(stats.maxHp, stats.hp + amount);
         const restored = hp - stats.hp;
         this.writeStat(player, "hp", hp, reason, events);
-        say(restored > 0 ? `${item.name} restores ${restored} HP.` : `${item.name} has no effect at full HP.`);
+        say(restored > 0 ? `${item.name} restores ${restored} HP.` : `${item.name} has no effect: your HP is already full.`);
         return;
       }
-      case "maxHpUp":
+      case "maxHpUp": {
+        const before = stats.maxHp;
         this.writeStat(player, "maxHp", stats.maxHp + amount, reason, events);
         this.writeStat(player, "hp", stats.hp + amount, reason, events);
-        say(`${item.name} raises max HP by ${amount}.`);
+        say(`${item.name}: max HP +${amount} (${before} → ${stats.maxHp}).`);
         return;
+      }
       case "attackUp":
       case "defenseUp": {
         const stat = type === "attackUp" ? "attack" : "defense";
+        const before = stats[stat];
         this.writeStat(player, stat, stats[stat] + amount, reason, events);
-        say(`${item.name} raises ${stat} by ${amount}.`);
+        say(`${item.name}: ${stat} +${amount} for good (${before} → ${stats[stat]}).`);
+        return;
+      }
+      case "weaponUp":
+      case "armorUp": {
+        const slot: EquipmentSlot = type === "weaponUp" ? "weapon" : "armor";
+        const equipped = this.state.equipment[slot];
+        if (!equipped) return;
+        equipped.plus += amount;
+        this.emit(events, { type: "ItemUpgraded", itemId: equipped.id, slot, plus: equipped.plus });
+        say(`${item.name} strengthens your ${slot}: it is now ${itemDisplayName(equipped)}.`);
         return;
       }
       case "teleport": {
@@ -400,7 +589,7 @@ export class GameEngine {
         const to = positions[this.randomInt(positions.length, "teleport", events)];
         player.position = { ...to };
         this.emit(events, { type: "Teleported", actorId: player.id, from, to: { ...to } });
-        say(`${player.name} vanishes and reappears elsewhere.`);
+        say(`${player.name} vanishes and reappears elsewhere on the floor.`);
         return;
       }
       case "blast": {
@@ -418,20 +607,18 @@ export class GameEngine {
       case "reveal":
         this.state.explored = this.state.explored.map((row) => "1".repeat(row.length));
         this.emit(events, { type: "MapRevealed", floor: this.state.floor });
-        say(`The layout of ${this.state.map.name} is revealed.`);
+        say(`The layout of ${this.state.map.name} appears on your map.`);
         return;
     }
   }
 
   private pickUpItem(player: EntityInstance, events: GameEvent[]): void {
-    const item = this.state.entities.find(
-      (entity) => entity.kind === "item" && positionsEqual(entity.position, player.position),
-    );
-    if (!item?.effect) return;
+    const item = this.itemAt(player.position);
+    if (!item?.item) return;
     if (this.state.inventory.length >= INVENTORY_SIZE) {
       this.emit(events, { type: "InventoryFull", actorId: player.id, itemId: item.id });
       this.logMessage(
-        { text: `Your bag is full, so ${item.name} stays on the floor.`, speakerName: player.name, portraitKey: player.portraitKey, tone: "info" },
+        { text: `Your bag is full, so ${itemDisplayName(item)} stays on the floor.`, speakerName: player.name, artKey: player.artKey, tone: "info" },
         events,
       );
       return;
@@ -442,14 +629,14 @@ export class GameEngine {
       id: item.id,
       definitionId: item.definitionId,
       name: item.name,
-      assetKey: item.assetKey,
-      portraitKey: item.portraitKey,
-      effect: { ...item.effect },
+      artKey: item.artKey,
+      plus: item.plus ?? 0,
+      ...cloneItemProperties(item.item),
     });
     this.emit(events, { type: "ItemPickedUp", actorId: player.id, itemId: item.id, definitionId: item.definitionId, slot });
     this.emit(events, { type: "EntityRemoved", entityId: item.id, reason: "picked-up" });
     this.logMessage(
-      { text: `Picked up ${item.name}.`, speakerName: item.name, portraitKey: item.portraitKey, soundKey: "se.pickup", tone: "loot" },
+      { text: `You pick up ${itemDisplayName(item)}.`, speakerName: item.name, artKey: item.artKey, soundKey: "se.pickup", tone: "loot" },
       events,
     );
   }
@@ -463,7 +650,7 @@ export class GameEngine {
         {
           text: `You descend to floor ${next}: ${this.state.map.name}.`,
           speakerName: player.name,
-          portraitKey: player.portraitKey,
+          artKey: player.artKey,
           soundKey: "se.stairs",
           tone: "floor",
         },
@@ -478,7 +665,7 @@ export class GameEngine {
       {
         text: "You found the way out. The delve is complete!",
         speakerName: player.name,
-        portraitKey: player.portraitKey,
+        artKey: player.artKey,
         soundKey: "se.clear",
         tone: "victory",
       },
@@ -507,12 +694,32 @@ export class GameEngine {
     this.writeStat(player, "hp", player.stats.hp + 1, "regen", events);
   }
 
-  private attack(attacker: EntityInstance, defender: EntityInstance, events: GameEvent[]): void {
+  private combatPower(): CombatPower {
+    const player = this.player();
+    return { attack: this.attackPower(player), defense: this.defensePower(player), critical: this.criticalChance(player) };
+  }
+
+  private attackPower(entity: EntityInstance): number {
+    const weapon = entity.kind === "player" ? this.state.equipment.weapon : undefined;
+    return (entity.stats?.attack ?? 0) + (weapon ? (weapon.attack ?? 0) + weapon.plus : 0);
+  }
+
+  private defensePower(entity: EntityInstance): number {
+    const armor = entity.kind === "player" ? this.state.equipment.armor : undefined;
+    return (entity.stats?.defense ?? 0) + (armor ? (armor.defense ?? 0) + armor.plus : 0);
+  }
+
+  private criticalChance(entity: EntityInstance): number {
+    const weapon = entity.kind === "player" ? this.state.equipment.weapon : undefined;
+    return CRITICAL_PERCENT + (weapon?.critical ?? 0);
+  }
+
+  private strike(attacker: EntityInstance, defender: EntityInstance, events: GameEvent[]): void {
     if (!attacker.stats || !defender.stats) return;
-    const base = Math.max(1, attacker.stats.attack - defender.stats.defense);
+    const base = Math.max(1, this.attackPower(attacker) - this.defensePower(defender));
     const spread = Math.floor(base / 4);
     let damage = spread > 0 ? base - spread + this.randomInt(spread * 2 + 1, "damage", events) : base;
-    const critical = this.randomInt(100, "critical", events) < CRITICAL_PERCENT;
+    const critical = this.randomInt(100, "critical", events) < this.criticalChance(attacker);
     if (critical) damage = Math.ceil(damage * 1.5);
     this.dealDamage(attacker, defender, Math.max(1, damage), critical, attacker.name, events);
   }
@@ -539,7 +746,7 @@ export class GameEngine {
       {
         text: `${critical ? "Critical! " : ""}${sourceName} hits ${defender.name} for ${amount} damage.`,
         speakerName: attacker.name,
-        portraitKey: attacker.portraitKey,
+        artKey: attacker.artKey,
         soundKey: attacker.kind === "player" ? "se.attack" : "se.hit",
         tone: defender.kind === "player" ? "danger" : "combat",
       },
@@ -553,9 +760,9 @@ export class GameEngine {
       this.emit(events, { type: "ScenarioCompleted", scenarioId: this.scenario.id, result: "lost" });
       this.logMessage(
         {
-          text: `${defender.name} has fallen on floor ${this.state.floor}. Press R to delve again.`,
+          text: `${defender.name} has fallen on floor ${this.state.floor}.`,
           speakerName: "Game Over",
-          portraitKey: defender.portraitKey,
+          artKey: defender.artKey,
           soundKey: "se.gameover",
           tone: "danger",
         },
@@ -567,7 +774,7 @@ export class GameEngine {
       {
         text: `${defender.name} is defeated.`,
         speakerName: defender.name,
-        portraitKey: defender.portraitKey,
+        artKey: defender.artKey,
         soundKey: "se.defeat",
         tone: "combat",
       },
@@ -575,10 +782,22 @@ export class GameEngine {
     );
     this.state.entities = this.state.entities.filter((entity) => entity.id !== defender.id);
     this.emit(events, { type: "EntityRemoved", entityId: defender.id, reason: "defeated" });
+    const drop = this.catalog.entities.get(defender.definitionId)?.drop;
+    if (drop) this.leaveDrop(defender, drop, events);
     if (attacker.kind === "player") {
       this.state.progress.kills += 1;
       this.gainExperience(attacker, defender.exp ?? 0, events);
     }
+  }
+
+  /** A defeated enemy may leave its drop item where it fell, unless an item or the goal is already there. */
+  private leaveDrop(enemy: EntityInstance, drop: EnemyDrop, events: GameEvent[]): void {
+    if (this.randomInt(100, `drop:${enemy.id}`, events) >= drop.chance) return;
+    if (this.itemAt(enemy.position) || this.tileAt(enemy.position)?.id === this.scenario.goalTileId) return;
+    const item = this.instantiate(drop.itemId, enemy.position);
+    this.state.entities.push(item);
+    this.emit(events, { type: "ItemDropped", itemId: item.id, definitionId: item.definitionId, at: { ...item.position }, droppedById: enemy.id });
+    this.logMessage({ text: `${enemy.name} left ${item.name} behind.`, speakerName: item.name, artKey: item.artKey, tone: "loot" }, events);
   }
 
   private gainExperience(player: EntityInstance, amount: number, events: GameEvent[]): void {
@@ -607,7 +826,7 @@ export class GameEngine {
         {
           text: `${player.name} reached level ${progress.level}!`,
           speakerName: player.name,
-          portraitKey: player.portraitKey,
+          artKey: player.artKey,
           soundKey: "se.levelup",
           tone: "level",
         },
@@ -632,7 +851,17 @@ export class GameEngine {
   private enemyAct(enemy: EntityInstance, events: GameEvent[]): void {
     const player = this.player();
     if (chebyshevDistance(enemy.position, player.position) === 1 && this.canStep(enemy.position, player.position)) {
-      this.attack(enemy, player, events);
+      const direction = directionToward(enemy.position, player.position) ?? enemy.facing;
+      enemy.facing = direction;
+      this.emit(events, {
+        type: "AttackMade",
+        attackerId: enemy.id,
+        direction,
+        at: { ...player.position },
+        outcome: "hit",
+        defenderId: player.id,
+      });
+      this.strike(enemy, player, events);
       return;
     }
     if (this.canSee(enemy.position, player.position)) enemy.target = { ...player.position };
@@ -662,8 +891,15 @@ export class GameEngine {
 
   private moveEntity(entity: EntityInstance, to: Position, events: GameEvent[]): void {
     const from = { ...entity.position };
+    entity.facing = directionToward(from, to) ?? entity.facing;
     entity.position = { ...to };
-    this.emit(events, { type: "ActorMoved", actorId: entity.id, from, to: { ...to } });
+    this.emit(events, { type: "ActorMoved", actorId: entity.id, from, to: { ...to }, facing: entity.facing });
+  }
+
+  private face(entity: EntityInstance, direction: Direction, events: GameEvent[]): void {
+    if (entity.facing === direction) return;
+    entity.facing = direction;
+    this.emit(events, { type: "ActorTurned", actorId: entity.id, facing: direction });
   }
 
   private writeStat(entity: EntityInstance, stat: GameStat, value: number, reason: string, events: GameEvent[]): void {
@@ -725,6 +961,10 @@ export class GameEngine {
     return this.state.entities.find((entity) => entity.blocks && positionsEqual(entity.position, position));
   }
 
+  private itemAt(position: Position): EntityInstance | undefined {
+    return this.state.entities.find((entity) => entity.kind === "item" && positionsEqual(entity.position, position));
+  }
+
   /** Returns the tile at a position, or undefined outside the map. */
   private tileAt(position: Position): TileDefinition | undefined {
     const { map } = this.state;
@@ -767,13 +1007,26 @@ export class GameEngine {
 }
 
 function assertGameCommand(command: GameCommand): void {
-  if (command?.type === "MovePlayer" && Object.hasOwn(DIRECTION_DELTAS, command.direction)) return;
-  if (command?.type === "Wait") return;
-  if (command?.type === "UseItem" && Number.isInteger(command.slot) && command.slot >= 0 && command.slot < INVENTORY_SIZE) {
-    return;
+  const isDirection = (value: unknown) => typeof value === "string" && Object.hasOwn(DIRECTION_DELTAS, value);
+  const isSlot = (value: unknown) => Number.isInteger(value) && (value as number) >= 0 && (value as number) < INVENTORY_SIZE;
+  switch (command?.type) {
+    case "MovePlayer":
+    case "Turn":
+      if (isDirection(command.direction)) return;
+      break;
+    case "Attack":
+    case "Wait":
+      return;
+    case "UseItem":
+    case "DropItem":
+      if (isSlot(command.slot)) return;
+      break;
+    case "Unequip":
+      if (EQUIPMENT_SLOTS.includes(command.slot)) return;
+      break;
   }
   throw new Error(
-    `Unsupported game command. Expected MovePlayer with a direction, Wait, or UseItem with a slot from 0 to ${INVENTORY_SIZE - 1}.`,
+    `Unsupported game command. Expected MovePlayer or Turn with a direction, Attack, Wait, UseItem or DropItem with a slot from 0 to ${INVENTORY_SIZE - 1}, or Unequip with weapon or armor.`,
   );
 }
 
@@ -791,13 +1044,26 @@ function pickBoardEntry(board: BoardDefinition, roll: number): string {
 }
 
 function cloneCommand(command: GameCommand): GameCommand {
-  if (command.type === "MovePlayer") return { type: "MovePlayer", direction: command.direction };
-  if (command.type === "UseItem") return { type: "UseItem", slot: command.slot };
-  return { type: "Wait" };
+  switch (command.type) {
+    case "MovePlayer":
+    case "Turn":
+      return { type: command.type, direction: command.direction };
+    case "UseItem":
+    case "DropItem":
+      return { type: command.type, slot: command.slot };
+    case "Unequip":
+      return { type: "Unequip", slot: command.slot };
+    default:
+      return { type: command.type };
+  }
 }
 
 function cloneEvent(event: GameEvent): GameEvent {
   return JSON.parse(JSON.stringify(event)) as GameEvent;
+}
+
+function cloneItemProperties<T extends ItemProperties>(item: T): T {
+  return { ...item, ...(item.effect ? { effect: { ...item.effect } } : {}) };
 }
 
 function cloneEntity(entity: EntityInstance): EntityInstance {
@@ -805,13 +1071,20 @@ function cloneEntity(entity: EntityInstance): EntityInstance {
     ...entity,
     position: { ...entity.position },
     stats: entity.stats && { ...entity.stats },
-    effect: entity.effect && { ...entity.effect },
+    item: entity.item && cloneItemProperties(entity.item),
     target: entity.target && { ...entity.target },
   };
 }
 
 function cloneInventoryItem(item: InventoryItem): InventoryItem {
-  return { ...item, effect: { ...item.effect } };
+  return cloneItemProperties(item);
+}
+
+function cloneEquipment(equipment: Equipment): Equipment {
+  return {
+    ...(equipment.weapon ? { weapon: cloneInventoryItem(equipment.weapon) } : {}),
+    ...(equipment.armor ? { armor: cloneInventoryItem(equipment.armor) } : {}),
+  };
 }
 
 function cloneMessage(message: GameMessage): GameMessage {
@@ -829,6 +1102,7 @@ function cloneState(state: SerializableGameState): SerializableGameState {
     explored: [...state.explored],
     entities: state.entities.map(cloneEntity),
     inventory: state.inventory.map(cloneInventoryItem),
+    equipment: cloneEquipment(state.equipment),
     progress: { ...state.progress },
     messages: state.messages.map(cloneMessage),
     nextMessageId: state.nextMessageId,

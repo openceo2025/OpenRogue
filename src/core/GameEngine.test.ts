@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ContentCatalog } from "./content";
 import {
+  armorSheet,
   boardSheet,
   defaultTestSheets,
   enemySheet,
@@ -12,6 +13,7 @@ import {
   scenarioSheet,
   sideRoomSheets,
   type Row,
+  weaponSheet,
   withSheets,
 } from "./fixtures/testWorkbooks";
 import { experienceForLevel, GameEngine } from "./GameEngine";
@@ -47,15 +49,17 @@ describe("GameEngine", () => {
     expect(() => new GameEngine(catalog, "scenario-002")).toThrow(/scenario-002 cannot be played/);
   });
 
-  it("moves in eight directions and does not spend a turn walking into walls", () => {
+  it("moves in eight directions and only turns, without spending a turn, when walking into walls", () => {
     const engine = engineFor([mapSheet({ placements: [] })]);
 
     const blocked = engine.movePlayer("northwest");
-    expect(blocked.events.map((event) => event.type)).toEqual(["MovementBlocked"]);
+    expect(blocked.events.map((event) => event.type)).toEqual(["ActorTurned", "MovementBlocked"]);
     expect(blocked.snapshot.turn).toBe(1);
+    expect(blocked.snapshot.player.facing).toBe("northwest");
 
     const moved = engine.movePlayer("southeast");
     expect(moved.snapshot.player.position).toEqual({ x: 2, y: 2 });
+    expect(moved.snapshot.player.facing).toBe("southeast");
     expect(moved.snapshot.turn).toBe(2);
   });
 
@@ -71,6 +75,52 @@ describe("GameEngine", () => {
     expect(engine.movePlayer("southeast").snapshot.player.position).toEqual({ x: 1, y: 1 });
     engine.movePlayer("south");
     expect(engine.movePlayer("east").snapshot.status).toBe("won");
+  });
+
+  it("only turns toward an enemy that is bumped into, and attacks with the attack command", () => {
+    const engine = engineFor([]);
+
+    const bumped = engine.movePlayer("east");
+    expect(bumped.events.map((event) => event.type)).toEqual(["ActorTurned", "MovementBlocked"]);
+    expect(bumped.snapshot.turn).toBe(1);
+    expect(bumped.snapshot.entities.find((entity) => entity.kind === "enemy")?.stats?.hp).toBe(3);
+
+    const attacked = engine.attack();
+    expect(attacked.events[0]).toMatchObject({ type: "AttackMade", outcome: "hit", direction: "east", at: { x: 2, y: 1 } });
+    expect(attacked.events.map((event) => event.type)).toContain("ActorDefeated");
+    expect(attacked.snapshot.turn).toBe(2);
+  });
+
+  it("spends a turn swinging at empty air, so an approaching enemy steps in without striking first", () => {
+    const engine = engineFor([enemySheet({ maxHp: 20 }), openRoom([["enemy", 1, 3, 1]])]);
+    engine.turn("east");
+
+    const swing = engine.attack();
+    expect(swing.events[0]).toMatchObject({ type: "AttackMade", outcome: "miss", at: { x: 2, y: 1 } });
+    expect(swing.snapshot.turn).toBe(2);
+    expect(swing.snapshot.entities.find((entity) => entity.kind === "enemy")?.position).toEqual({ x: 2, y: 1 });
+    expect(swing.snapshot.player.stats?.hp).toBe(10);
+
+    const hit = engine.attack();
+    expect(hit.events[0]).toMatchObject({ type: "AttackMade", outcome: "hit" });
+    expect(hit.events.find((event) => event.type === "DamageDealt")).toMatchObject({ attackerId: hit.snapshot.player.id });
+  });
+
+  it("cannot attack past a wall corner", () => {
+    const grid = [
+      [2, 2, 2, 2, 2],
+      [2, 1, 2, 1, 2],
+      [2, 1, 1, 1, 2],
+      [2, 1, 1, 3, 2],
+      [2, 2, 2, 2, 2],
+    ];
+    const engine = engineFor([mapSheet({ grid, placements: [["enemy", 1, 2, 2]] })]);
+    engine.turn("southeast");
+
+    const result = engine.attack();
+
+    expect(result.events[0]).toMatchObject({ type: "AttackMade", outcome: "wall" });
+    expect(result.events.some((event) => event.type === "DamageDealt" && event.attackerId === result.snapshot.player.id)).toBe(false);
   });
 
   it("descends through every floor before the scenario is cleared", () => {
@@ -113,7 +163,7 @@ describe("GameEngine", () => {
 
     expect(result.snapshot.status).toBe("lost");
     expect(result.snapshot.player.stats?.hp).toBe(0);
-    expect(result.snapshot.latestMessage.text).toContain("Press R");
+    expect(result.snapshot.latestMessage.text).toContain("has fallen");
   });
 
   it("never lets enemies attack each other", () => {
@@ -162,6 +212,7 @@ describe("GameEngine", () => {
 
     const used = engine.useItem(0);
     expect(used.snapshot.player.stats?.attack).toBe(6);
+    expect(used.snapshot.combat.attack).toBe(6);
     expect(used.snapshot.inventory).toEqual([]);
   });
 
@@ -180,6 +231,102 @@ describe("GameEngine", () => {
     expect(last.entities.filter((entity) => entity.kind === "item")).toHaveLength(1);
   });
 
+  it("drops a bag item where the player stands and picks it up again", () => {
+    const engine = engineFor([mapSheet({ placements: [["item", 1, 1, 2]] })]);
+    engine.movePlayer("south");
+
+    const dropped = engine.dropItem(0);
+    expect(dropped.events.map((event) => event.type)).toContain("ItemDropped");
+    expect(dropped.snapshot.inventory).toEqual([]);
+    expect(dropped.snapshot.entities.find((entity) => entity.kind === "item")?.position).toEqual({ x: 1, y: 2 });
+    expect(dropped.snapshot.turn).toBe(3);
+
+    engine.movePlayer("north");
+    expect(engine.movePlayer("south").snapshot.inventory.map((item) => item.name)).toEqual(["Herb"]);
+  });
+
+  it("equips weapons and armor from the bag, swapping out what was equipped", () => {
+    const engine = engineFor([
+      weaponSheet(2, 3, { critical: 5 }),
+      armorSheet(3, 2),
+      weaponSheet(4, 6),
+      mapSheet({
+        placements: [
+          ["item", 2, 1, 2],
+          ["item", 3, 2, 2],
+          ["item", 4, 2, 1],
+        ],
+      }),
+    ]);
+    engine.movePlayer("south");
+    engine.movePlayer("east");
+    engine.movePlayer("north");
+    expect(engine.snapshot().inventory.map((item) => item.name)).toEqual(["Sword 2", "Shield 3", "Sword 4"]);
+
+    const equipped = engine.useItem(0);
+    expect(equipped.events.map((event) => event.type)).toContain("ItemEquipped");
+    expect(equipped.snapshot.equipment.weapon?.name).toBe("Sword 2");
+    expect(equipped.snapshot.combat).toEqual({ attack: 7, defense: 1, critical: 13 });
+    expect(equipped.snapshot.inventory.map((item) => item.name)).toEqual(["Shield 3", "Sword 4"]);
+
+    expect(engine.useItem(0).snapshot.combat.defense).toBe(3);
+    const swapped = engine.useItem(0);
+    expect(swapped.snapshot.equipment.weapon?.name).toBe("Sword 4");
+    expect(swapped.snapshot.inventory.map((item) => item.name)).toEqual(["Sword 2"]);
+    expect(swapped.snapshot.combat.attack).toBe(10);
+
+    const removed = engine.unequip("weapon");
+    expect(removed.snapshot.equipment.weapon).toBeUndefined();
+    expect(removed.snapshot.combat.attack).toBe(4);
+    expect(removed.snapshot.inventory.map((item) => item.name)).toEqual(["Sword 2", "Sword 4"]);
+  });
+
+  it("starts with the player's equipment and adds it to every hit", () => {
+    const engine = engineFor([weaponSheet(2, 40), armorSheet(3, 5), playerSheet({ weapon: 2, armor: 3 }), enemySheet({ maxHp: 30 })]);
+
+    expect(engine.snapshot().equipment).toMatchObject({ weapon: { name: "Sword 2", plus: 0 }, armor: { name: "Shield 3" } });
+    expect(engine.snapshot().combat).toMatchObject({ attack: 44, defense: 6 });
+    engine.turn("east");
+    const result = engine.attack();
+    expect(result.events.find((event) => event.type === "DamageDealt")).toMatchObject({ remainingHp: 0 });
+  });
+
+  it("upgrades equipped gear with whetstones, which cannot be used without it", () => {
+    const engine = engineFor([
+      itemSheet({ name: "Whetstone", effect: "weaponUp", amount: 2 }),
+      weaponSheet(2, 3),
+      mapSheet({
+        placements: [
+          ["item", 1, 1, 2],
+          ["item", 2, 2, 2],
+        ],
+      }),
+    ]);
+    engine.movePlayer("south");
+    engine.movePlayer("east");
+
+    const refused = engine.useItem(0);
+    expect(refused.events.map((event) => event.type)).toEqual(["CommandIgnored", "MessageAdded"]);
+    expect(refused.snapshot.inventory).toHaveLength(2);
+    expect(refused.snapshot.turn).toBe(3);
+
+    engine.useItem(1);
+    const upgraded = engine.useItem(0);
+    expect(upgraded.events.find((event) => event.type === "ItemUpgraded")).toMatchObject({ slot: "weapon", plus: 2 });
+    expect(upgraded.snapshot.equipment.weapon).toMatchObject({ name: "Sword 2", plus: 2 });
+    expect(upgraded.snapshot.combat.attack).toBe(9);
+  });
+
+  it("lets defeated enemies leave their drop item behind", () => {
+    const engine = engineFor([weaponSheet(2, 3), enemySheet({ drop: 2, dropChance: 100 })]);
+    engine.turn("east");
+
+    const result = engine.attack();
+
+    expect(result.events.find((event) => event.type === "ItemDropped")).toMatchObject({ definitionId: "item-002", at: { x: 2, y: 1 } });
+    expect(result.snapshot.entities.find((entity) => entity.definitionId === "item-002")?.position).toEqual({ x: 2, y: 1 });
+  });
+
   it("teleports, reveals the map, and blasts every enemy in sight", () => {
     const sheets = [
       itemSheet({ name: "Blink", effect: "teleport" }, "item-001"),
@@ -188,10 +335,10 @@ describe("GameEngine", () => {
       mapSheet({
         grid: room(20),
         placements: [
-        ["item", 1, 2, 1],
-        ["item", 2, 3, 1],
-        ["item", 3, 4, 1],
-        ["enemy", 1, 8, 2],
+          ["item", 1, 2, 1],
+          ["item", 2, 3, 1],
+          ["item", 3, 4, 1],
+          ["enemy", 1, 8, 2],
         ],
       }),
     ];
@@ -218,8 +365,9 @@ describe("GameEngine", () => {
 
   it("gains experience from defeated enemies and grows each level", () => {
     const engine = engineFor([enemySheet({ exp: experienceForLevel(1) + 1 })]);
+    engine.turn("east");
 
-    const result = engine.movePlayer("east");
+    const result = engine.attack();
 
     expect(result.events.map((event) => event.type)).toContain("LevelGained");
     expect(result.snapshot.progress).toMatchObject({ level: 2, exp: 1, expToNext: experienceForLevel(2), kills: 1 });

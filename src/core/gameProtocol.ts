@@ -1,6 +1,8 @@
 import type {
   Direction,
   EntityInstance,
+  Equipment,
+  EquipmentSlot,
   FloorMap,
   GameMessage,
   GameSnapshot,
@@ -11,9 +13,9 @@ import type {
   Stats,
 } from "./types";
 
-export const ENGINE_VERSION = "0.3.0";
-export const GAME_SAVE_VERSION = 2;
-export const GAME_REPLAY_VERSION = 2;
+export const ENGINE_VERSION = "0.4.0";
+export const GAME_SAVE_VERSION = 3;
+export const GAME_REPLAY_VERSION = 3;
 export const DEFAULT_GAME_SEED = 0x6d2b79f5;
 export const MAX_SESSION_COMMANDS = 100000;
 export const MAX_SESSION_MESSAGES = 100000;
@@ -23,10 +25,18 @@ export const SIGHT_RADIUS = 8;
 export type GameStatus = "playing" | "won" | "lost";
 export type GameStat = keyof Stats;
 
+/**
+ * Player input. Moving and turning into a wall or an enemy only changes facing and never spends a
+ * turn; attacking always swings in the facing direction and spends a turn, even when nothing is there.
+ */
 export type GameCommand =
   | { type: "MovePlayer"; direction: Direction }
+  | { type: "Turn"; direction: Direction }
+  | { type: "Attack" }
   | { type: "Wait" }
-  | { type: "UseItem"; slot: number };
+  | { type: "UseItem"; slot: number }
+  | { type: "DropItem"; slot: number }
+  | { type: "Unequip"; slot: EquipmentSlot };
 
 interface DomainEventBase {
   id: number;
@@ -37,6 +47,13 @@ export interface ActorMovedEvent extends DomainEventBase {
   actorId: string;
   from: Position;
   to: Position;
+  facing: Direction;
+}
+
+export interface ActorTurnedEvent extends DomainEventBase {
+  type: "ActorTurned";
+  actorId: string;
+  facing: Direction;
 }
 
 export interface MovementBlockedEvent extends DomainEventBase {
@@ -45,6 +62,16 @@ export interface MovementBlockedEvent extends DomainEventBase {
   at: Position;
   reason: "tile" | "entity";
   blockerId?: string;
+}
+
+/** A swing: "hit" reaches an enemy or the player, "miss" cuts empty air, and "wall" strikes a wall. */
+export interface AttackMadeEvent extends DomainEventBase {
+  type: "AttackMade";
+  attackerId: string;
+  direction: Direction;
+  at: Position;
+  outcome: "hit" | "miss" | "wall";
+  defenderId?: string;
 }
 
 export interface DamageDealtEvent extends DomainEventBase {
@@ -82,6 +109,39 @@ export interface ItemUsedEvent extends DomainEventBase {
   itemId: string;
   definitionId: string;
   effect: ItemEffectType;
+}
+
+export interface ItemEquippedEvent extends DomainEventBase {
+  type: "ItemEquipped";
+  actorId: string;
+  itemId: string;
+  definitionId: string;
+  slot: EquipmentSlot;
+  /** The item that was equipped before, now back in the bag. */
+  replacedItemId?: string;
+}
+
+export interface ItemUnequippedEvent extends DomainEventBase {
+  type: "ItemUnequipped";
+  actorId: string;
+  itemId: string;
+  slot: EquipmentSlot;
+}
+
+export interface ItemUpgradedEvent extends DomainEventBase {
+  type: "ItemUpgraded";
+  itemId: string;
+  slot: EquipmentSlot;
+  plus: number;
+}
+
+/** An item placed on the floor, dropped by the player or left behind by a defeated enemy. */
+export interface ItemDroppedEvent extends DomainEventBase {
+  type: "ItemDropped";
+  itemId: string;
+  definitionId: string;
+  at: Position;
+  droppedById: string;
 }
 
 export interface StatChangedEvent extends DomainEventBase {
@@ -159,17 +219,23 @@ export interface ScenarioCompletedEvent extends DomainEventBase {
 export interface CommandIgnoredEvent extends DomainEventBase {
   type: "CommandIgnored";
   command: GameCommand;
-  reason: "scenario-ended" | "no-item";
+  reason: "scenario-ended" | "no-item" | "bag-full" | "cannot-drop" | "nothing-equipped";
 }
 
 export type GameEvent =
   | ActorMovedEvent
+  | ActorTurnedEvent
   | MovementBlockedEvent
+  | AttackMadeEvent
   | DamageDealtEvent
   | ActorDefeatedEvent
   | ItemPickedUpEvent
   | InventoryFullEvent
   | ItemUsedEvent
+  | ItemEquippedEvent
+  | ItemUnequippedEvent
+  | ItemUpgradedEvent
+  | ItemDroppedEvent
   | StatChangedEvent
   | EntityRemovedEvent
   | ExperienceGainedEvent
@@ -198,6 +264,7 @@ export interface SerializableGameState {
   explored: string[];
   entities: EntityInstance[];
   inventory: InventoryItem[];
+  equipment: Equipment;
   progress: Progress;
   messages: GameMessage[];
   nextMessageId: number;
@@ -226,11 +293,11 @@ interface SessionMetadata {
 
 export interface GameSave extends SessionMetadata {
   format: "open-rogue-save";
-  saveVersion: 2;
+  saveVersion: 3;
   state: SerializableGameState;
 }
 
 export interface GameReplay extends SessionMetadata {
   format: "open-rogue-replay";
-  replayVersion: 2;
+  replayVersion: 3;
 }

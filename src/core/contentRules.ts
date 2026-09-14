@@ -1,7 +1,9 @@
 import type {
   ContentPack,
+  EntityDefinition,
   FixedMapDefinition,
   MapDefinition,
+  PixelArt,
   Position,
   ScenarioDefinition,
   TileDefinition,
@@ -17,6 +19,7 @@ export interface RuleIssue {
 export interface ContentLookup {
   tile(id: string): TileDefinition | undefined;
   map(id: string): MapDefinition | undefined;
+  entity(id: string): EntityDefinition | undefined;
 }
 
 export function checkMapRules(map: MapDefinition, lookup: ContentLookup): RuleIssue[] {
@@ -91,6 +94,29 @@ function checkFixedMapRules(map: FixedMapDefinition, lookup: ContentLookup): Rul
   return issues;
 }
 
+/** A player's starting weapon must be a weapon item, and its starting armor an armor item. */
+export function checkPlayerRules(player: EntityDefinition, lookup: ContentLookup): RuleIssue[] {
+  const issues: RuleIssue[] = [];
+  const slots = [
+    ["weapon", player.weaponId, "a weapon"],
+    ["armor", player.armorId, "armor"],
+  ] as const;
+  for (const [field, itemId, label] of slots) {
+    if (!itemId) continue;
+    const item = lookup.entity(itemId);
+    if (!item || item.kind !== "item") {
+      issues.push({ field, message: `Item ${itemId} does not exist.`, suggestion: "Use an existing item number." });
+    } else if (item.item?.category !== field) {
+      issues.push({
+        field,
+        message: `"${item.name}" is not ${label}, so the player cannot start with it equipped.`,
+        suggestion: `Use an item whose category is ${field}, or clear the cell.`,
+      });
+    }
+  }
+  return issues;
+}
+
 export function checkScenarioRules(scenario: ScenarioDefinition, lookup: ContentLookup): RuleIssue[] {
   const goal = lookup.tile(scenario.goalTileId);
   if (!goal) {
@@ -131,13 +157,15 @@ export function checkScenarioRules(scenario: ScenarioDefinition, lookup: Content
   return issues;
 }
 
-/** Problems that would stop a scenario, and the maps its floors use, from being played. */
+/** Problems that would stop a scenario, its player, and the maps its floors use from being played. */
 export function scenarioPlayabilityProblems(scenario: ScenarioDefinition, lookup: ContentLookup): string[] {
   const problems: string[] = [];
   for (const mapId of new Set(scenario.floors.map((floor) => floor.mapId))) {
     const map = lookup.map(mapId);
     if (map) problems.push(...checkMapRules(map, lookup).map((issue) => `Map ${map.id}: ${issue.message}`));
   }
+  const player = lookup.entity(scenario.playerDefinitionId);
+  if (player) problems.push(...checkPlayerRules(player, lookup).map((issue) => `Player ${player.id}: ${issue.message}`));
   problems.push(...checkScenarioRules(scenario, lookup).map((issue) => `Scenario ${scenario.id}: ${issue.message}`));
   return problems;
 }
@@ -158,23 +186,31 @@ export function findContentProblems(pack: ContentPack): string[] {
   const boards = index(pack.boards, "Board");
   const maps = index(pack.maps, "Map");
   const scenarios = index(pack.scenarios, "Scenario");
-  const lookup: ContentLookup = { tile: (id) => tiles.get(id), map: (id) => maps.get(id) };
-  const missingImage = (key: string | undefined) => key !== undefined && pack.assets.images[key] === undefined;
+  const lookup: ContentLookup = { tile: (id) => tiles.get(id), map: (id) => maps.get(id), entity: (id) => entities.get(id) };
   const isPlaceable = (id: string) => {
     const kind = entities.get(id)?.kind;
     return kind === "enemy" || kind === "item";
   };
 
-  for (const tile of pack.tiles) {
-    if (missingImage(tile.assetKey)) problems.push(`Tile ${tile.id} uses the missing image ${tile.assetKey}.`);
-  }
   for (const entity of pack.entities) {
-    if (missingImage(entity.assetKey) || missingImage(entity.portraitKey)) problems.push(`${entity.id} uses a missing image.`);
     if (entity.kind !== "item" && !entity.stats) problems.push(`${entity.id} needs combat stats.`);
     if (entity.stats && (entity.stats.hp < 0 || entity.stats.hp > entity.stats.maxHp)) {
       problems.push(`${entity.id} has hp outside 0 to maxHp.`);
     }
-    if (entity.kind === "item" && !entity.effect) problems.push(`${entity.id} needs an effect.`);
+    if (entity.kind === "item") {
+      const item = entity.item;
+      if (!item) problems.push(`${entity.id} needs item properties.`);
+      else if (item.category === "consumable" && !item.effect) problems.push(`${entity.id} needs an effect.`);
+      else if (item.category === "weapon" && item.attack === undefined) problems.push(`${entity.id} needs an attack bonus.`);
+      else if (item.category === "armor" && item.defense === undefined) problems.push(`${entity.id} needs a defense bonus.`);
+    }
+    if (entity.drop && entities.get(entity.drop.itemId)?.kind !== "item") {
+      problems.push(`${entity.id} drops unknown item ${entity.drop.itemId}.`);
+    }
+  }
+  for (const [key, art] of Object.entries(pack.art)) {
+    const problem = pixelArtProblem(art);
+    if (problem) problems.push(`Art ${key} ${problem}`);
   }
   for (const board of pack.boards) {
     if (board.entries.length === 0) problems.push(`Board ${board.id} has no entries.`);
@@ -211,9 +247,20 @@ export function findContentProblems(pack: ContentPack): string[] {
   const startScenario = scenarios.get(pack.entryScenarioId);
   if (!startScenario) problems.push(`The start scenario ${pack.entryScenarioId} does not exist.`);
   else problems.push(...scenarioPlayabilityProblems(startScenario, lookup));
-  if (missingImage(pack.systemPortraitKey)) problems.push("The system portrait image is missing.");
-  if (pack.bgmKey && !pack.assets.audio[pack.bgmKey]) problems.push("The background music file is missing.");
+  if (pack.bgmKey && !pack.audio[pack.bgmKey]) problems.push("The background music file is missing.");
   return problems;
+}
+
+function pixelArtProblem(art: PixelArt): string | undefined {
+  if (art.frames.length === 0) return "has no frames.";
+  if (!Number.isInteger(art.frameRate) || art.frameRate < 1) return "has a frame rate below 1.";
+  for (const frame of art.frames) {
+    if (frame.length !== art.size || frame.some((row) => row.length !== art.size)) return `has a frame that is not ${art.size}×${art.size}.`;
+    if (frame.some((row) => row.some((pixel) => !Number.isInteger(pixel) || pixel < 0 || pixel > art.palette.length))) {
+      return "has a pixel outside its palette.";
+    }
+  }
+  return undefined;
 }
 
 /** Tile IDs a map uses: every tile in a fixed grid, or the floor and wall tiles of a generated map. */

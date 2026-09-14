@@ -1,0 +1,846 @@
+import Phaser from "phaser";
+import { DIRECTION_DELTAS } from "../core/geometry";
+import type {
+  ActorMovedEvent,
+  AttackMadeEvent,
+  DamageDealtEvent,
+  GameEvent,
+  ItemUpgradedEvent,
+  StatChangedEvent,
+  TeleportedEvent,
+} from "../core/gameProtocol";
+import type { ContentPack, Direction, EntityInstance, GameSnapshot, ItemEffectType, PixelArt, Position } from "../core/types";
+import type { ArtLibrary, ArtRole } from "../ui/art";
+
+/** World pixels per map cell. Pixel art is scaled up to fill a cell. */
+export const TILE = 48;
+const MOVE_MS = 140;
+const ENEMY_PHASE_MS = 120;
+const ENEMY_ATTACK_GAP_MS = 240;
+const FONT = "ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif";
+
+interface ActorView {
+  entity: EntityInstance;
+  sprite: Phaser.GameObjects.Sprite;
+  scale: number;
+  hpBar?: Phaser.GameObjects.Graphics;
+}
+
+export interface SceneHooks {
+  ready(): void;
+  /** Sound files that could not be loaded, for the workbook panel. */
+  assetNotes(notes: string[]): void;
+}
+
+/**
+ * Draws the dungeon and animates domain events. It never decides game rules: every change it shows
+ * comes from the engine's events and snapshots.
+ */
+export class RogueScene extends Phaser.Scene {
+  private snapshot?: GameSnapshot;
+  private tileImages: Phaser.GameObjects.Image[][] = [];
+  private animatedTiles: Array<{ image: Phaser.GameObjects.Image; frames: number; frameRate: number }> = [];
+  private readonly actors = new Map<string, ActorView>();
+  /** Views of removed entities that are still playing a death or pickup animation. */
+  private readonly leaving = new Set<ActorView>();
+  private readonly actorTweens = new Set<Phaser.Tweens.Tween>();
+  private readonly artByTexture = new Map<string, PixelArt>();
+  private timers: Phaser.Time.TimerEvent[] = [];
+  private marker?: Phaser.GameObjects.Graphics;
+  private readonly soundTimes = new Map<string, number>();
+  private bgmStarted = false;
+
+  constructor(
+    private readonly pack: ContentPack,
+    private readonly library: ArtLibrary,
+    private readonly hooks: SceneHooks,
+  ) {
+    super("rogue");
+  }
+
+  preload(): void {
+    for (const [key, source] of Object.entries(this.pack.audio)) this.load.audio(key, source.url);
+  }
+
+  create(): void {
+    for (const [key, art] of Object.entries(this.pack.art)) this.addArtTexture(`art:${key}`, art);
+    for (const role of ["player", "enemy", "item", "tile"] as const) this.addArtTexture(`art:placeholder:${role}`, this.library.placeholder(role));
+    this.cameras.main.setBackgroundColor("#06070b");
+    this.marker = this.add.graphics().setDepth(11);
+    const notes: string[] = [];
+    let queued = false;
+    if (!(this.sound instanceof Phaser.Sound.NoAudioSoundManager)) {
+      for (const [key, source] of Object.entries(this.pack.audio)) {
+        if (this.cache.audio.exists(key)) continue;
+        notes.push(`${source.url} could not be loaded${source.fallbackUrl ? ", so the default sound is used" : ""}.`);
+        if (source.fallbackUrl) {
+          this.load.audio(key, source.fallbackUrl);
+          queued = true;
+        }
+      }
+    }
+    this.hooks.assetNotes(notes);
+    if (queued) {
+      this.load.once(Phaser.Loader.Events.COMPLETE, () => this.hooks.ready());
+      this.load.start();
+    } else {
+      this.hooks.ready();
+    }
+  }
+
+  update(time: number): void {
+    for (const tile of this.animatedTiles) {
+      if (tile.image.visible) tile.image.setFrame(Math.floor((time / 1000) * tile.frameRate) % tile.frames);
+    }
+    for (const view of [...this.actors.values(), ...this.leaving]) view.hpBar?.setPosition(view.sprite.x, view.sprite.y);
+    this.drawFacingMarker();
+  }
+
+  /** Fits the camera to the play area so pixel art stays crisp: every art pixel covers a whole number of screen pixels. */
+  applyViewport(cssWidth: number, cssHeight: number, pixelRatio: number): void {
+    const narrow = cssWidth < 640;
+    const columns = narrow ? 9.5 : 15.5;
+    const rows = narrow ? 9.5 : 11.5;
+    const cssPerTile = Phaser.Math.Clamp(Math.min(cssWidth / columns, cssHeight / rows), 26, 84);
+    const devicePerTile = Math.max(16, Math.round((cssPerTile * pixelRatio) / 16) * 16);
+    this.cameras.main.setZoom(devicePerTile / TILE);
+    const player = this.snapshot && this.actors.get(this.snapshot.player.id);
+    if (player) this.cameras.main.centerOn(player.sprite.x, player.sprite.y);
+  }
+
+  showFloor(snapshot: GameSnapshot): void {
+    this.settle();
+    this.snapshot = snapshot;
+    for (const row of this.tileImages) for (const image of row) image.destroy();
+    for (const view of [...this.actors.values(), ...this.leaving]) this.destroyView(view);
+    this.actors.clear();
+    this.leaving.clear();
+    this.animatedTiles = [];
+    const tiles = new Map(snapshot.tiles.map((tile) => [tile.id, tile]));
+    this.tileImages = snapshot.map.cells.map((row, y) =>
+      row.map((tileId, x) => {
+        const key = this.textureKey(tiles.get(tileId)?.artKey, "tile");
+        const art = this.artByTexture.get(key) as PixelArt;
+        const image = this.add
+          .image(x * TILE + TILE / 2, y * TILE + TILE / 2, key, 0)
+          .setScale(TILE / art.size)
+          .setDepth(0);
+        if (art.frames.length > 1) this.animatedTiles.push({ image, frames: art.frames.length, frameRate: art.frameRate });
+        return image;
+      }),
+    );
+    this.syncActors(snapshot);
+    this.updateFog(snapshot);
+    const player = this.actors.get(snapshot.player.id);
+    if (player) {
+      this.cameras.main.startFollow(player.sprite, true, 0.2, 0.2);
+      this.cameras.main.centerOn(player.sprite.x, player.sprite.y);
+    }
+  }
+
+  /** Animates the events of one command, then leaves every sprite where the snapshot says it is. */
+  present(events: GameEvent[], snapshot: GameSnapshot): void {
+    this.settle();
+    this.snapshot = snapshot;
+    this.startBgm();
+    if (events.some((event) => event.type === "FloorChanged")) {
+      this.playEventSounds(events);
+      const camera = this.cameras.main;
+      camera.fadeOut(220, 0, 0, 0);
+      camera.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => {
+        this.showFloor(snapshot);
+        camera.fadeIn(380, 0, 0, 0);
+      });
+      return;
+    }
+
+    const playerId = snapshot.player.id;
+    const at = (delay: number, action: () => void) => {
+      if (delay <= 0) action();
+      else this.timers.push(this.time.delayedCall(delay, action));
+    };
+    const moved = new Set<string>();
+    let anchor = 0;
+    let enemyAttackAt = ENEMY_PHASE_MS;
+    let blastIndex = 0;
+    let source: "attack" | "item" = "attack";
+    let end = MOVE_MS;
+    this.updateFog(snapshot);
+
+    for (const event of events) {
+      switch (event.type) {
+        case "ActorTurned": {
+          const view = this.actors.get(event.actorId);
+          if (view) this.applyFacing(view, event.facing);
+          break;
+        }
+        case "MovementBlocked":
+          if (event.actorId === playerId && event.reason === "tile") this.nudge(event.at);
+          break;
+        case "ActorMoved": {
+          const isPlayer = event.actorId === playerId;
+          const delay = isPlayer ? 0 : ENEMY_PHASE_MS;
+          moved.add(event.actorId);
+          at(delay, () => this.moveActor(event, snapshot));
+          anchor = delay;
+          end = Math.max(end, delay + MOVE_MS);
+          break;
+        }
+        case "AttackMade": {
+          const isPlayer = event.attackerId === playerId;
+          let delay = 0;
+          if (!isPlayer) {
+            delay = Math.max(enemyAttackAt, moved.has(event.attackerId) ? ENEMY_PHASE_MS + MOVE_MS : 0);
+            enemyAttackAt = delay + ENEMY_ATTACK_GAP_MS;
+          }
+          source = "attack";
+          at(delay, () => this.attackAnimation(event, isPlayer, snapshot));
+          anchor = delay + 80;
+          end = Math.max(end, anchor + 260);
+          break;
+        }
+        case "ItemUsed":
+          source = "item";
+          at(0, () => this.itemUseEffect(event.effect));
+          anchor = 180;
+          end = Math.max(end, 500);
+          break;
+        case "DamageDealt": {
+          const delay = source === "item" ? 180 + blastIndex++ * 110 : anchor;
+          const fromItem = source === "item";
+          at(delay, () => this.hitEffect(event, event.defenderId === playerId, fromItem));
+          anchor = delay;
+          end = Math.max(end, delay + 600);
+          break;
+        }
+        case "ActorDefeated": {
+          if (event.actorId === playerId) {
+            at(anchor + 160, () => this.playerDefeated());
+            break;
+          }
+          const view = this.actors.get(event.actorId);
+          if (!view) break;
+          this.actors.delete(event.actorId);
+          this.leaving.add(view);
+          at(anchor + 120, () => this.deathAnimation(view));
+          anchor += 120;
+          end = Math.max(end, anchor + 420);
+          break;
+        }
+        case "EntityRemoved": {
+          const view = event.reason === "picked-up" ? this.actors.get(event.entityId) : undefined;
+          if (!view) break;
+          this.actors.delete(event.entityId);
+          this.leaving.add(view);
+          at(MOVE_MS - 30, () => this.pickupAnimation(view));
+          break;
+        }
+        case "ItemDropped": {
+          const entity = snapshot.entities.find((candidate) => candidate.id === event.itemId);
+          if (!entity || this.actors.has(entity.id)) break;
+          const view = this.createView(entity);
+          view.sprite.setVisible(false);
+          this.actors.set(entity.id, view);
+          const delay = event.droppedById === playerId ? 60 : anchor + 260;
+          at(delay, () => this.popAnimation(view, snapshot));
+          end = Math.max(end, delay + 420);
+          break;
+        }
+        case "Teleported":
+          at(0, () => this.teleportAnimation(event));
+          end = Math.max(end, 520);
+          break;
+        case "LevelGained":
+          at(anchor + 260, () => this.levelUpEffect(event.level));
+          end = Math.max(end, anchor + 1000);
+          break;
+        case "StatChanged":
+          if (event.actorId === playerId && event.reason.startsWith("item:")) at(160, () => this.statText(event));
+          break;
+        case "ItemEquipped":
+          at(0, () => this.sparkleRing(0xffcd75, "Equipped"));
+          break;
+        case "ItemUnequipped":
+          at(0, () => this.floatAtPlayer("Unequipped", "#94b0c2", 13));
+          break;
+        case "ItemUpgraded":
+          at(180, () => this.upgradeEffect(event));
+          break;
+        case "MapRevealed":
+          at(0, () => this.cameras.main.flash(320, 80, 150, 255));
+          break;
+        case "InventoryFull":
+          at(MOVE_MS, () => this.floatAtPlayer("Bag full", "#ffcd75", 14));
+          break;
+        case "MessageAdded": {
+          const soundKey = event.message.soundKey;
+          if (soundKey) at(anchor, () => this.playSound(soundKey));
+          break;
+        }
+        default:
+          break;
+      }
+    }
+    at(end + 60, () => {
+      if (this.snapshot === snapshot) this.syncActors(snapshot);
+    });
+  }
+
+  private settle(): void {
+    for (const timer of this.timers) timer.remove(false);
+    this.timers = [];
+    for (const tween of this.actorTweens) tween.stop();
+    this.actorTweens.clear();
+    for (const view of this.leaving) this.destroyView(view);
+    this.leaving.clear();
+    if (this.snapshot) this.syncActors(this.snapshot);
+  }
+
+  private addArtTexture(key: string, art: PixelArt): void {
+    const texture = this.textures.addCanvas(key, this.library.strip(art));
+    if (!texture) return;
+    art.frames.forEach((_, index) => texture.add(index, 0, index * art.size, 0, art.size, art.size));
+    this.artByTexture.set(key, art);
+    if (art.frames.length > 1) {
+      this.anims.create({
+        key,
+        frames: art.frames.map((_, index) => ({ key, frame: index })),
+        frameRate: art.frameRate,
+        repeat: -1,
+      });
+    }
+  }
+
+  private textureKey(artKey: string | undefined, role: ArtRole): string {
+    return artKey !== undefined && this.artByTexture.has(`art:${artKey}`) ? `art:${artKey}` : `art:placeholder:${role}`;
+  }
+
+  private createView(entity: EntityInstance): ActorView {
+    const key = this.textureKey(entity.artKey, entity.kind);
+    const art = this.artByTexture.get(key) as PixelArt;
+    const { x, y } = center(entity.position);
+    const scale = TILE / art.size;
+    const sprite = this.add
+      .sprite(x, y, key, 0)
+      .setScale(scale)
+      .setDepth(entity.kind === "item" ? 4 : entity.kind === "player" ? 12 : 10);
+    if (art.frames.length > 1) sprite.play({ key, startFrame: Math.floor(Math.random() * art.frames.length) });
+    const view: ActorView = { entity, sprite, scale };
+    if (entity.kind === "enemy") view.hpBar = this.add.graphics().setDepth(13);
+    this.applyFacing(view, entity.facing);
+    return view;
+  }
+
+  private destroyView(view: ActorView): void {
+    this.tweens.killTweensOf(view.sprite);
+    view.sprite.destroy();
+    view.hpBar?.destroy();
+  }
+
+  private syncActors(snapshot: GameSnapshot): void {
+    const present = new Set(snapshot.entities.map((entity) => entity.id));
+    for (const [id, view] of this.actors) {
+      if (present.has(id)) continue;
+      this.destroyView(view);
+      this.actors.delete(id);
+    }
+    for (const entity of snapshot.entities) {
+      let view = this.actors.get(entity.id);
+      if (!view) {
+        view = this.createView(entity);
+        this.actors.set(entity.id, view);
+      }
+      view.entity = entity;
+      const { x, y } = center(entity.position);
+      view.sprite.setPosition(x, y).setScale(view.scale).setAlpha(1).setAngle(0).clearTint();
+      view.sprite.anims.timeScale = 1;
+      this.applyFacing(view, entity.facing);
+      this.applyVisibility(view, snapshot);
+      this.drawHpBar(view, snapshot);
+    }
+  }
+
+  private applyFacing(view: ActorView, facing: Direction): void {
+    const dx = DIRECTION_DELTAS[facing].x;
+    if (view.entity.kind !== "item" && dx !== 0) view.sprite.setFlipX(dx < 0);
+  }
+
+  private applyVisibility(view: ActorView, snapshot: GameSnapshot): void {
+    const { x, y } = view.entity.position;
+    const visible = snapshot.visible[y]?.[x] === "1";
+    if (view.entity.kind === "player") view.sprite.setVisible(true);
+    else if (view.entity.kind === "item") view.sprite.setVisible(snapshot.explored[y]?.[x] === "1").setAlpha(visible ? 1 : 0.5);
+    else view.sprite.setVisible(visible);
+  }
+
+  private drawHpBar(view: ActorView, snapshot?: GameSnapshot): void {
+    const bar = view.hpBar;
+    const stats = view.entity.stats;
+    if (!bar || !stats) return;
+    bar.clear();
+    const { x, y } = view.entity.position;
+    if (stats.hp >= stats.maxHp || stats.hp <= 0 || (snapshot && snapshot.visible[y]?.[x] !== "1")) return;
+    const width = TILE * 0.72;
+    const ratio = stats.hp / stats.maxHp;
+    bar.fillStyle(0x06070b, 0.85).fillRect(-width / 2 - 1, -TILE / 2 - 5, width + 2, 6);
+    bar.fillStyle(ratio > 0.5 ? 0x38b764 : ratio > 0.25 ? 0xffcd75 : 0xff5f5f, 1).fillRect(-width / 2, -TILE / 2 - 4, width * ratio, 4);
+    bar.setPosition(view.sprite.x, view.sprite.y);
+  }
+
+  private updateFog(snapshot: GameSnapshot): void {
+    this.tileImages.forEach((row, y) =>
+      row.forEach((image, x) => {
+        if (snapshot.visible[y][x] === "1") image.setVisible(true).clearTint();
+        else if (snapshot.explored[y][x] === "1") image.setVisible(true).setTint(0x3a4260);
+        else image.setVisible(false);
+      }),
+    );
+  }
+
+  private drawFacingMarker(): void {
+    const marker = this.marker;
+    if (!marker) return;
+    marker.clear();
+    const snapshot = this.snapshot;
+    const player = snapshot && this.actors.get(snapshot.player.id);
+    if (!snapshot || !player || snapshot.status !== "playing") return;
+    const delta = DIRECTION_DELTAS[snapshot.player.facing];
+    const { x, y } = player.sprite;
+    const target = { x: snapshot.player.position.x + delta.x, y: snapshot.player.position.y + delta.y };
+    const enemy = snapshot.entities.some(
+      (entity) => entity.kind === "enemy" && entity.position.x === target.x && entity.position.y === target.y,
+    );
+    const pulse = 0.55 + Math.sin(this.time.now / 180) * 0.25;
+    const angle = Math.atan2(delta.y, delta.x);
+    const tipX = x + Math.cos(angle) * TILE * 0.5;
+    const tipY = y + Math.sin(angle) * TILE * 0.5;
+    const baseX = x + Math.cos(angle) * TILE * 0.34;
+    const baseY = y + Math.sin(angle) * TILE * 0.34;
+    const side = TILE * 0.11;
+    marker.fillStyle(enemy ? 0xff5f5f : 0xffcd75, 0.9);
+    marker.fillTriangle(
+      tipX,
+      tipY,
+      baseX + Math.cos(angle + Math.PI / 2) * side,
+      baseY + Math.sin(angle + Math.PI / 2) * side,
+      baseX + Math.cos(angle - Math.PI / 2) * side,
+      baseY + Math.sin(angle - Math.PI / 2) * side,
+    );
+    const cx = x + delta.x * TILE;
+    const cy = y + delta.y * TILE;
+    const half = TILE / 2 - 3;
+    const arm = TILE * 0.18;
+    marker.lineStyle(3, enemy ? 0xff5f5f : 0xffffff, enemy ? pulse : 0.28);
+    for (const [sx, sy] of [
+      [-1, -1],
+      [1, -1],
+      [-1, 1],
+      [1, 1],
+    ]) {
+      const px = cx + sx * half;
+      const py = cy + sy * half;
+      marker.strokePoints([
+        { x: px, y: py - sy * arm },
+        { x: px, y: py },
+        { x: px - sx * arm, y: py },
+      ]);
+    }
+  }
+
+  private moveActor(event: ActorMovedEvent, snapshot: GameSnapshot): void {
+    const view = this.actors.get(event.actorId);
+    if (!view) return;
+    this.applyFacing(view, event.facing);
+    const entity = snapshot.entities.find((candidate) => candidate.id === event.actorId);
+    const visibleAfter = entity ? snapshot.visible[entity.position.y]?.[entity.position.x] === "1" : false;
+    if (visibleAfter) view.sprite.setVisible(true);
+    const from = { x: view.sprite.x, y: view.sprite.y };
+    const to = center(event.to);
+    const state = { t: 0 };
+    view.sprite.anims.timeScale = 2.4;
+    const tween = this.tweens.add({
+      targets: state,
+      t: 1,
+      duration: MOVE_MS,
+      ease: "Sine.easeInOut",
+      onUpdate: () => {
+        view.sprite.setPosition(from.x + (to.x - from.x) * state.t, from.y + (to.y - from.y) * state.t - Math.sin(state.t * Math.PI) * TILE * 0.12);
+      },
+      onComplete: () => {
+        this.actorTweens.delete(tween);
+        view.sprite.setPosition(to.x, to.y);
+        view.sprite.anims.timeScale = 1;
+        if (entity) {
+          view.entity = entity;
+          this.applyVisibility(view, snapshot);
+          this.drawHpBar(view, snapshot);
+        }
+      },
+    });
+    this.actorTweens.add(tween);
+  }
+
+  private attackAnimation(event: AttackMadeEvent, isPlayer: boolean, snapshot: GameSnapshot): void {
+    const view = this.actors.get(event.attackerId);
+    if (!view) return;
+    this.applyFacing(view, event.direction);
+    const delta = DIRECTION_DELTAS[event.direction];
+    const entity = snapshot.entities.find((candidate) => candidate.id === event.attackerId);
+    const base = entity ? center(entity.position) : { x: view.sprite.x, y: view.sprite.y };
+    view.sprite.setPosition(base.x, base.y);
+    const tween = this.tweens.add({
+      targets: view.sprite,
+      x: base.x + delta.x * TILE * 0.34,
+      y: base.y + delta.y * TILE * 0.34,
+      duration: 75,
+      yoyo: true,
+      ease: "Quad.easeOut",
+      onComplete: () => {
+        this.actorTweens.delete(tween);
+        view.sprite.setPosition(base.x, base.y);
+      },
+    });
+    this.actorTweens.add(tween);
+    const target = center(event.at);
+    if (event.outcome === "hit") {
+      this.slash(target.x, target.y, event.direction, isPlayer ? 0xffffff : 0xff7070, 1);
+      return;
+    }
+    this.slash(target.x, target.y, event.direction, 0xaab4d4, 0.5);
+    if (isPlayer) this.playSound("se.swing");
+    if (event.outcome === "wall") this.burst(target.x - delta.x * TILE * 0.45, target.y - delta.y * TILE * 0.45, 0xffcd75, 6, 14);
+  }
+
+  private slash(x: number, y: number, direction: Direction, color: number, alpha: number): void {
+    const delta = DIRECTION_DELTAS[direction];
+    const angle = Math.atan2(delta.y, delta.x);
+    const graphics = this.add.graphics({ x: x - delta.x * TILE * 0.5, y: y - delta.y * TILE * 0.5 }).setDepth(30);
+    graphics.lineStyle(5, color, alpha);
+    graphics.beginPath();
+    graphics.arc(0, 0, TILE * 0.62, angle - 0.95, angle + 0.95);
+    graphics.strokePath();
+    graphics.lineStyle(2, 0xffffff, alpha * 0.8);
+    graphics.beginPath();
+    graphics.arc(0, 0, TILE * 0.5, angle - 0.7, angle + 0.7);
+    graphics.strokePath();
+    graphics.setScale(0.7);
+    this.tweens.add({ targets: graphics, scale: 1.15, alpha: 0, duration: 200, ease: "Quad.easeOut", onComplete: () => graphics.destroy() });
+  }
+
+  private hitEffect(event: DamageDealtEvent, playerHit: boolean, fromItem: boolean): void {
+    const view = this.actors.get(event.defenderId) ?? [...this.leaving].find((candidate) => candidate.entity.id === event.defenderId);
+    if (!view) return;
+    if (fromItem) this.lightning(view.sprite.x, view.sprite.y);
+    view.sprite.setTintFill(playerHit ? 0xff5050 : 0xffffff);
+    this.time.delayedCall(90, () => {
+      if (view.sprite.active) view.sprite.clearTint();
+    });
+    const shakeFrom = view.sprite.x;
+    this.tweens.add({
+      targets: view.sprite,
+      x: shakeFrom + 4,
+      duration: 40,
+      yoyo: true,
+      repeat: 1,
+      onComplete: () => {
+        if (view.sprite.active) view.sprite.x = shakeFrom;
+      },
+    });
+    if (view.entity.stats) {
+      view.entity = { ...view.entity, stats: { ...view.entity.stats, hp: event.remainingHp } };
+      this.drawHpBar(view);
+    }
+    this.burst(view.sprite.x, view.sprite.y, playerHit ? 0xff6b6b : 0xffe2a8, event.critical ? 12 : 7, event.critical ? 30 : 20);
+    if (event.critical) {
+      this.floatText(view.sprite.x, view.sprite.y - TILE * 0.38, "CRITICAL", "#ffcd75", 12);
+      this.floatText(view.sprite.x, view.sprite.y, `${event.amount}`, "#ffcd75", 28);
+      this.cameras.main.shake(140, 0.008);
+    } else {
+      this.floatText(view.sprite.x, view.sprite.y, `${event.amount}`, playerHit ? "#ff7b72" : "#f4f4f4", 21);
+    }
+    if (playerHit) this.cameras.main.shake(120, 0.005);
+  }
+
+  private deathAnimation(view: ActorView): void {
+    view.hpBar?.clear();
+    view.sprite.setTintFill(0xffffff);
+    this.burst(view.sprite.x, view.sprite.y, 0xffffff, 14, 34);
+    this.tweens.add({
+      targets: view.sprite,
+      scaleX: view.scale * 1.35,
+      scaleY: view.scale * 0.2,
+      alpha: 0,
+      duration: 300,
+      ease: "Quad.easeIn",
+      onComplete: () => {
+        this.leaving.delete(view);
+        this.destroyView(view);
+      },
+    });
+  }
+
+  private playerDefeated(): void {
+    const view = this.snapshot && this.actors.get(this.snapshot.player.id);
+    if (!view) return;
+    view.sprite.setTint(0xff6060);
+    view.sprite.anims.pause();
+    this.tweens.add({ targets: view.sprite, angle: 90, alpha: 0.7, duration: 420, ease: "Bounce.easeOut" });
+    this.cameras.main.shake(260, 0.012);
+  }
+
+  private pickupAnimation(view: ActorView): void {
+    const player = this.snapshot && this.actors.get(this.snapshot.player.id);
+    const target = player ? { x: player.sprite.x, y: player.sprite.y - TILE * 0.3 } : { x: view.sprite.x, y: view.sprite.y - 20 };
+    this.tweens.add({
+      targets: view.sprite,
+      x: target.x,
+      y: target.y,
+      scale: view.scale * 0.35,
+      alpha: 0,
+      duration: 220,
+      ease: "Quad.easeIn",
+      onComplete: () => {
+        this.leaving.delete(view);
+        this.destroyView(view);
+      },
+    });
+    this.burst(target.x, target.y, 0x73eff7, 6, 16);
+  }
+
+  private popAnimation(view: ActorView, snapshot: GameSnapshot): void {
+    this.applyVisibility(view, snapshot);
+    const { x, y } = center(view.entity.position);
+    view.sprite.setPosition(x, y - TILE * 0.5).setScale(0);
+    this.tweens.add({ targets: view.sprite, y, scale: view.scale, duration: 320, ease: "Back.easeOut" });
+    this.burst(x, y, 0xffcd75, 8, 20);
+  }
+
+  private teleportAnimation(event: TeleportedEvent): void {
+    const view = this.actors.get(event.actorId);
+    if (!view) return;
+    const from = center(event.from);
+    const to = center(event.to);
+    view.sprite.setPosition(from.x, from.y);
+    this.ring(from.x, from.y, 0x9b59d0);
+    const tween = this.tweens.add({
+      targets: view.sprite,
+      scaleX: 0,
+      scaleY: view.scale * 1.6,
+      alpha: 0,
+      duration: 180,
+      ease: "Quad.easeIn",
+      onComplete: () => {
+        view.sprite.setPosition(to.x, to.y);
+        this.cameras.main.centerOn(to.x, to.y);
+        this.ring(to.x, to.y, 0x9b59d0);
+        this.tweens.add({
+          targets: view.sprite,
+          scaleX: view.scale,
+          scaleY: view.scale,
+          alpha: 1,
+          duration: 220,
+          ease: "Back.easeOut",
+          onComplete: () => this.actorTweens.delete(tween),
+        });
+      },
+    });
+    this.actorTweens.add(tween);
+  }
+
+  private itemUseEffect(effect: ItemEffectType): void {
+    const player = this.playerView();
+    if (!player) return;
+    const { x, y } = player.sprite;
+    switch (effect) {
+      case "heal":
+        this.rise(x, y, 0x38b764, 12);
+        break;
+      case "maxHpUp":
+        this.rise(x, y, 0xff8fb1, 12);
+        this.ring(x, y, 0xff8fb1);
+        break;
+      case "attackUp":
+      case "weaponUp":
+        this.rise(x, y, 0xef7d57, 10);
+        break;
+      case "defenseUp":
+      case "armorUp":
+        this.rise(x, y, 0x41a6f6, 10);
+        break;
+      case "blast":
+        this.cameras.main.flash(180, 255, 240, 170);
+        break;
+      case "reveal":
+        this.ring(x, y, 0x41a6f6);
+        break;
+      case "teleport":
+        break;
+    }
+  }
+
+  private statText(event: StatChangedEvent): void {
+    const change = event.value - event.previousValue;
+    if (change <= 0) return;
+    const labels: Record<string, [string, string]> = {
+      hp: [`+${change} HP`, "#56d364"],
+      maxHp: [`MAX HP +${change}`, "#ff8fb1"],
+      attack: [`ATK +${change}`, "#ef7d57"],
+      defense: [`DEF +${change}`, "#41a6f6"],
+    };
+    const [text, color] = labels[event.stat];
+    if (event.stat === "hp" && this.snapshot?.player.stats && event.value === this.snapshot.player.stats.maxHp && change < 1) return;
+    this.floatAtPlayer(text, color, 18);
+  }
+
+  private upgradeEffect(event: ItemUpgradedEvent): void {
+    this.sparkleRing(event.slot === "weapon" ? 0xef7d57 : 0x41a6f6, `${event.slot === "weapon" ? "Weapon" : "Armor"} +${event.plus}`);
+  }
+
+  private levelUpEffect(level: number): void {
+    const player = this.playerView();
+    if (!player) return;
+    const { x, y } = player.sprite;
+    this.ring(x, y, 0xffcd75);
+    this.time.delayedCall(120, () => this.ring(x, y, 0xffffff));
+    this.rise(x, y, 0xffcd75, 16);
+    this.floatText(x, y - TILE * 0.3, `LEVEL ${level}!`, "#ffcd75", 26, 1300);
+    this.cameras.main.flash(260, 255, 214, 120);
+  }
+
+  private sparkleRing(color: number, label: string): void {
+    const player = this.playerView();
+    if (!player) return;
+    this.ring(player.sprite.x, player.sprite.y, color);
+    this.burst(player.sprite.x, player.sprite.y, color, 10, 26);
+    this.floatAtPlayer(label, `#${color.toString(16).padStart(6, "0")}`, 15);
+  }
+
+  private nudge(at: Position): void {
+    const player = this.playerView();
+    if (!player || this.snapshot === undefined) return;
+    const base = center(this.snapshot.player.position);
+    const toward = center(at);
+    const tween = this.tweens.add({
+      targets: player.sprite,
+      x: base.x + (toward.x - base.x) * 0.12,
+      y: base.y + (toward.y - base.y) * 0.12,
+      duration: 55,
+      yoyo: true,
+      onComplete: () => {
+        this.actorTweens.delete(tween);
+        player.sprite.setPosition(base.x, base.y);
+      },
+    });
+    this.actorTweens.add(tween);
+  }
+
+  private lightning(x: number, y: number): void {
+    const points = [{ x: x + Phaser.Math.Between(-20, 20), y: y - TILE * 4 }];
+    for (let step = 1; step < 6; step += 1) {
+      points.push({ x: x + Phaser.Math.Between(-14, 14), y: y - TILE * 4 + (TILE * 4 * step) / 6 });
+    }
+    points.push({ x, y });
+    const bolt = this.add.graphics().setDepth(35);
+    bolt.lineStyle(6, 0xffcd75, 0.55).strokePoints(points);
+    bolt.lineStyle(2, 0xffffff, 1).strokePoints(points);
+    this.tweens.add({ targets: bolt, alpha: 0, duration: 260, delay: 60, onComplete: () => bolt.destroy() });
+    this.ring(x, y, 0xffcd75);
+  }
+
+  private floatAtPlayer(text: string, color: string, size: number): void {
+    const player = this.playerView();
+    if (player) this.floatText(player.sprite.x, player.sprite.y - TILE * 0.2, text, color, size);
+  }
+
+  private floatText(x: number, y: number, text: string, color: string, size: number, duration = 900): void {
+    const label = this.add
+      .text(x, y - TILE * 0.45, text, {
+        fontFamily: FONT,
+        fontSize: `${size}px`,
+        fontStyle: "bold",
+        color,
+        stroke: "#06070b",
+        strokeThickness: Math.max(3, Math.round(size / 4)),
+        resolution: Math.min(4, Math.max(1, Math.ceil(this.cameras.main.zoom))),
+      })
+      .setOrigin(0.5)
+      .setDepth(40)
+      .setScale(0.6);
+    this.tweens.add({ targets: label, scale: 1, duration: 120, ease: "Back.easeOut" });
+    this.tweens.add({
+      targets: label,
+      y: label.y - 34,
+      alpha: 0,
+      delay: duration * 0.35,
+      duration: duration * 0.65,
+      ease: "Cubic.easeIn",
+      onComplete: () => label.destroy(),
+    });
+  }
+
+  private burst(x: number, y: number, color: number, count: number, distance: number): void {
+    for (let index = 0; index < count; index += 1) {
+      const angle = (index / count) * Math.PI * 2 + Math.random() * 0.5;
+      const size = 3 + Math.floor(Math.random() * 3);
+      const dot = this.add.rectangle(x, y, size, size, color).setDepth(30);
+      this.tweens.add({
+        targets: dot,
+        x: x + Math.cos(angle) * distance * (0.6 + Math.random() * 0.6),
+        y: y + Math.sin(angle) * distance * (0.6 + Math.random() * 0.6),
+        alpha: 0,
+        duration: 320 + Math.random() * 160,
+        ease: "Quad.easeOut",
+        onComplete: () => dot.destroy(),
+      });
+    }
+  }
+
+  private rise(x: number, y: number, color: number, count: number): void {
+    for (let index = 0; index < count; index += 1) {
+      const dot = this.add.rectangle(x + Phaser.Math.Between(-18, 18), y + Phaser.Math.Between(0, 18), 4, 4, color).setDepth(30);
+      this.tweens.add({
+        targets: dot,
+        y: dot.y - Phaser.Math.Between(30, 56),
+        alpha: 0,
+        delay: index * 35,
+        duration: 600,
+        ease: "Sine.easeOut",
+        onComplete: () => dot.destroy(),
+      });
+    }
+  }
+
+  private ring(x: number, y: number, color: number): void {
+    const circle = this.add.circle(x, y, 10).setStrokeStyle(3, color).setDepth(30);
+    this.tweens.add({ targets: circle, scale: 4, alpha: 0, duration: 480, ease: "Quad.easeOut", onComplete: () => circle.destroy() });
+  }
+
+  private playerView(): ActorView | undefined {
+    return this.snapshot && this.actors.get(this.snapshot.player.id);
+  }
+
+  private playEventSounds(events: GameEvent[]): void {
+    for (const event of events) {
+      if (event.type === "MessageAdded" && event.message.soundKey) this.playSound(event.message.soundKey);
+    }
+  }
+
+  playSound(soundKey: string): void {
+    if (!this.cache.audio.exists(soundKey)) return;
+    const now = this.time.now;
+    if (now - (this.soundTimes.get(soundKey) ?? Number.NEGATIVE_INFINITY) < 60) return;
+    this.soundTimes.set(soundKey, now);
+    this.sound.play(soundKey, { volume: soundKey === "se.swing" ? 0.35 : 0.5 });
+  }
+
+  startBgm(): void {
+    const bgmKey = this.pack.bgmKey;
+    if (this.bgmStarted || this.sound.locked || !bgmKey || !this.cache.audio.exists(bgmKey)) return;
+    this.bgmStarted = true;
+    this.sound.play(bgmKey, { loop: true, volume: 0.28 });
+  }
+}
+
+function center(position: Position): Position {
+  return { x: position.x * TILE + TILE / 2, y: position.y * TILE + TILE / 2 };
+}

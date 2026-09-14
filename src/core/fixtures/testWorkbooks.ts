@@ -16,6 +16,15 @@ export const SMALL_GRID = [
   [2, 2, 2, 2, 2],
 ];
 
+/** Colors for TEST_FRAMES. */
+export const TEST_PALETTE: Record<string, string> = { k: "#000000", g: "#33cc55" };
+
+/** Two 4×4 frames; each string is a pixel row with one palette key per character and "." for transparent. */
+export const TEST_FRAMES = [
+  ["kggk", "g..g", "gggg", ".kk."],
+  ["....", "kggk", "gggg", "k..k"],
+];
+
 export function sheet(name: string, rows: Row[]): Sheet {
   return { name, rows };
 }
@@ -25,12 +34,11 @@ export function defaultTestSheets(): Sheet[] {
   return [
     sheet("workbook", [
       ["format", "open-rogue-workbook"],
-      ["version", 2],
+      ["version", 3],
     ]),
     sheet("game-001", [
       ["title", "Test Game"],
       ["startScenario", 1],
-      ["systemPortrait", "system.svg"],
       ["seItem", "item.wav"],
     ]),
     tileSheet(1, "Floor", false),
@@ -46,10 +54,9 @@ export function defaultTestSheets(): Sheet[] {
   ];
 }
 
-export function tileSheet(number: number, name: string, blocks: boolean, image = `${name.toLowerCase()}.svg`): Sheet {
+export function tileSheet(number: number, name: string, blocks: boolean): Sheet {
   return sheet(`tile-00${number}`, [
     ["name", name],
-    ["image", image],
     ["blocks", blocks],
   ]);
 }
@@ -61,13 +68,12 @@ function recordSheet(name: string, base: Record<string, CellValue>, fields: Reco
   );
 }
 
-/** player-001 with fields in the order name, image, maxHp, attack, defense, then growth and regen. */
+/** player-001 with fields in the order name, maxHp, attack, defense, then growth and regen (rows 1–8). */
 export function playerSheet(fields: Record<string, CellValue> = {}): Sheet {
   return recordSheet(
     "player-001",
     {
       name: "Hero",
-      image: "hero.svg",
       maxHp: 10,
       attack: 4,
       defense: 1,
@@ -80,17 +86,42 @@ export function playerSheet(fields: Record<string, CellValue> = {}): Sheet {
   );
 }
 
-/** enemy-001 with fields in the order name, image, maxHp, attack, defense, ai, speed, exp (rows 1–8). */
+/** enemy-001 with fields in the order name, maxHp, attack, defense, ai, speed, exp (rows 1–7). */
 export function enemySheet(fields: Record<string, CellValue> = {}, name = "enemy-001"): Sheet {
-  return recordSheet(
-    name,
-    { name: "Slime", image: "slime.svg", maxHp: 3, attack: 2, defense: 0, ai: "chaser", speed: 1, exp: 5 },
-    fields,
-  );
+  return recordSheet(name, { name: "Slime", maxHp: 3, attack: 2, defense: 0, ai: "chaser", speed: 1, exp: 5 }, fields);
 }
 
+/** item-001, a consumable herb, with fields in the order name, effect, amount. */
 export function itemSheet(fields: Record<string, CellValue> = {}, name = "item-001"): Sheet {
-  return recordSheet(name, { name: "Herb", image: "herb.svg", effect: "heal", amount: 4 }, fields);
+  return recordSheet(name, { name: "Herb", effect: "heal", amount: 4 }, fields);
+}
+
+/** A weapon item sheet: name, category, attack, and optional critical. */
+export function weaponSheet(number: number, attack: number, fields: Record<string, CellValue> = {}): Sheet {
+  return recordSheet(`item-00${number}`, { name: `Sword ${number}`, category: "weapon", attack }, fields);
+}
+
+/** An armor item sheet: name, category, defense. */
+export function armorSheet(number: number, defense: number): Sheet {
+  return recordSheet(`item-00${number}`, { name: `Shield ${number}`, category: "armor", defense }, {});
+}
+
+/**
+ * Appends pixel art to a record sheet: optional extra fields, then a [palette] table and one
+ * [frame] section per frame. Frame rows put a row label in column A and pixels from column C.
+ */
+export function withArt(target: Sheet, frames: string[][] = TEST_FRAMES, fields: Row[] = [["size", 4]], palette = TEST_PALETTE): Sheet {
+  return sheet(target.name, [
+    ...target.rows,
+    ...fields,
+    ["[palette]"],
+    ["key", "color"],
+    ...Object.entries(palette).map(([key, color]): Row => [key, color]),
+    ...frames.flatMap((frame): Row[] => [
+      ["[frame]"],
+      ...frame.map((line, y): Row => [y, undefined, ...[...line].map((key) => (key === "." ? undefined : key))]),
+    ]),
+  ]);
 }
 
 /** map-001 with fields name, startX, startY on rows 1–3 and the grid starting on row 5. */
@@ -179,6 +210,21 @@ export function sideRoomSheets(options: { startX?: number } = {}): Sheet[] {
     ]),
     scenarioSheet([[2, 1, 0, 2, 0]], "scenario-002"),
   ];
+}
+
+/** The sheets saved through LibreOffice Calc as src/core/workbook/fixtures/libreoffice-saved.fods. */
+export function libreOfficeFixtureSheets(): Sheet[] {
+  return withSheets(
+    [sheet("README", [["Unit test workbook re-saved by LibreOffice Calc."]]), ...defaultTestSheets()],
+    withArt(enemySheet()),
+    weaponSheet(2, 3, { critical: 5 }),
+    playerSheet({ weapon: 2 }),
+    roomsMapSheet(2),
+    scenarioSheet([
+      [1, 1, 1, 2, 1],
+      [2, 1, 2, 2, 1],
+    ]),
+  );
 }
 
 /** Loads content through the real .fods writer, reader, and resolver. */

@@ -5,14 +5,19 @@ import { loadGameContent } from "../content";
 import {
   defaultTestSheets,
   enemySheet,
+  itemSheet,
+  libreOfficeFixtureSheets,
   loadTestContent,
   mapSheet,
+  playerSheet,
   roomsMapSheet,
   scenarioSheet,
   sheet,
   sideRoomSheets,
   SMALL_GRID,
   tileSheet,
+  weaponSheet,
+  withArt,
   withSheets,
   workbookSource,
 } from "../fixtures/testWorkbooks";
@@ -20,23 +25,17 @@ import { DefaultWorkbookError, formatWorkbookIssue, resolveWorkbooks } from "./r
 
 describe("default and override workbooks", () => {
   it("reads a workbook re-saved by LibreOffice Calc the same as the original", () => {
-    const sheets = withSheets(
-      [sheet("README", [["Unit test workbook re-saved by LibreOffice Calc."]]), ...defaultTestSheets()],
-      roomsMapSheet(2),
-      scenarioSheet([
-        [1, 1, 1, 2, 1],
-        [2, 1, 2, 2, 1],
-      ]),
-    );
+    const sheets = libreOfficeFixtureSheets();
     const saved = readFileSync(resolve("src/core/workbook/fixtures/libreoffice-saved.fods"), "utf8");
 
     const fromLibreOffice = resolveWorkbooks({ text: saved, source: "default.fods", baseUrl: "/default/" });
 
     expect(saved).toContain("LibreOffice");
     expect(fromLibreOffice).toEqual(resolveWorkbooks(workbookSource(sheets)));
+    expect(fromLibreOffice.pack.art["enemy-001"]?.frames).toHaveLength(2);
   });
 
-  it("loads the shipped workbooks without problems and every referenced file exists", () => {
+  it("loads the shipped workbooks without problems, with art for everything the game shows", () => {
     const read = (path: string) => readFileSync(resolve(path), "utf8");
     const { catalog, report } = loadGameContent(
       { text: read("public/content/default/default.fods"), source: "default.fods", baseUrl: "/content/default/" },
@@ -51,23 +50,82 @@ describe("default and override workbooks", () => {
       expect(ids.filter((id) => id.startsWith(`${kind}-`))).toHaveLength(100);
     }
     expect(catalog.scenarios.get("scenario-001")?.floors.length).toBeGreaterThanOrEqual(3);
-    const sceneKeys = catalog.sceneImageKeys("scenario-001");
+    const sceneKeys = catalog.sceneArtKeys("scenario-001");
     expect(sceneKeys).toContain("player-001");
     expect(sceneKeys.filter((key) => key.startsWith("enemy-")).length).toBeGreaterThanOrEqual(4);
-    expect(sceneKeys.every((key) => !pack.assets.images[key].url.includes("placeholders"))).toBe(true);
-    const sources = [...Object.values(pack.assets.images), ...Object.values(pack.assets.audio)];
-    for (const source of sources) expect(existsSync(resolve("public", source.url.slice(1)))).toBe(true);
+    expect(sceneKeys.filter((key) => !pack.art[key])).toEqual([]);
+    expect(pack.art["player-001"].frames.length).toBeGreaterThan(1);
+    expect(pack.entities.filter((entity) => entity.item?.category === "weapon").length).toBeGreaterThanOrEqual(3);
+    for (const source of Object.values(pack.audio)) expect(existsSync(resolve("public", source.url.slice(1)))).toBe(true);
   });
 
-  it("replaces a default record with a valid override sheet of the same number", () => {
-    const { catalog, report } = loadTestContent({ override: [enemySheet({ attack: 9, image: "art/my slime.png" })] });
+  it("replaces a default record with a valid override sheet of the same number, art included", () => {
+    const { catalog, report } = loadTestContent({ override: [withArt(enemySheet({ attack: 9 }))] });
 
     expect(report).toEqual({ overrides: ["enemy-001"], fallbacks: [], warnings: [] });
     expect(catalog.entities.get("enemy-001")?.stats?.attack).toBe(9);
-    expect(catalog.pack.assets.images["enemy-001"]).toEqual({
-      url: "/override/art/my%20slime.png",
-      fallbackUrl: "/default/slime.svg",
+    expect(catalog.pack.art["enemy-001"]).toEqual({
+      size: 4,
+      frameRate: 2,
+      palette: ["#000000", "#33cc55"],
+      frames: [
+        [
+          [1, 2, 2, 1],
+          [2, 0, 0, 2],
+          [2, 2, 2, 2],
+          [0, 1, 1, 0],
+        ],
+        [
+          [0, 0, 0, 0],
+          [1, 2, 2, 1],
+          [2, 2, 2, 2],
+          [1, 0, 0, 1],
+        ],
+      ],
     });
+  });
+
+  it("animates art at one loop per second unless frameRate is set, and keeps single frames still", () => {
+    const { catalog } = loadTestContent({
+      override: [
+        withArt(enemySheet(), [TEST_FRAME_A]),
+        withArt(itemSheet(), [TEST_FRAME_A, TEST_FRAME_A, TEST_FRAME_A], [["size", 4], ["frameRate", 8]]),
+        withArt(tileSheet(1, "Floor", false), [TEST_FRAME_A, TEST_FRAME_A], []),
+      ],
+    });
+
+    expect(catalog.pack.art["enemy-001"]).toMatchObject({ size: 4, frameRate: 1 });
+    expect(catalog.pack.art["enemy-001"].frames).toHaveLength(1);
+    expect(catalog.pack.art["item-001"]).toMatchObject({ frameRate: 8 });
+    expect(catalog.pack.art["tile-001"]).toMatchObject({ size: 16, frameRate: 2 });
+    expect(catalog.pack.art["tile-001"].frames[0][0]).toEqual([1, 2, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    expect(catalog.pack.art["player-001"]).toBeUndefined();
+  });
+
+  it("uses the whole default record, art included, when override art has a mistake", () => {
+    const defaults = withSheets(defaultTestSheets(), withArt(enemySheet()));
+    const broken = withArt(enemySheet({ name: "Angry Slime" }), [["kgxk"]]);
+
+    const { catalog, report } = loadTestContent({ defaults, override: [broken] });
+
+    expect(report.overrides).toEqual([]);
+    expect(report.fallbacks[0].issues).toEqual([
+      expect.objectContaining({ cell: "E14", message: '"x" is not a key in the [palette] section.' }),
+    ]);
+    expect(catalog.entities.get("enemy-001")?.name).toBe("Slime");
+    expect(catalog.pack.art["enemy-001"].frames).toHaveLength(2);
+  });
+
+  it("reports pixels outside the frame size and in column B", () => {
+    const override = withArt(enemySheet(), [["kggkg"]]);
+    override.rows.push([1, "k"]);
+
+    const { report } = loadTestContent({ override: [override] });
+
+    expect(report.fallbacks[0].issues.map((issue) => `${issue.cell} ${issue.message}`)).toEqual([
+      "G14 Frame 1 has a pixel outside its 4×4 area.",
+      "B15 Column B of frame 1 must be empty, because pixels start in column C.",
+    ]);
   });
 
   it("uses the whole default record when an override sheet has a mistake, pointing at the cell", () => {
@@ -77,10 +135,10 @@ describe("default and override workbooks", () => {
     expect(report.fallbacks).toHaveLength(1);
     expect(report.fallbacks[0]).toMatchObject({ id: "enemy-001", sheet: "enemy-001" });
     expect(report.fallbacks[0].issues).toEqual([
-      expect.objectContaining({ workbook: "override.fods", sheet: "enemy-001", cell: "B4" }),
+      expect.objectContaining({ workbook: "override.fods", sheet: "enemy-001", cell: "B3" }),
     ]);
     expect(formatWorkbookIssue(report.fallbacks[0].issues[0])).toBe(
-      'override.fods › enemy-001!B4: "attack" must be a whole number from 0 to 999 (found "strong"). Enter a whole number from 0 to 999.',
+      'override.fods › enemy-001!B3: "attack" must be a whole number from 0 to 999 (found "strong"). Enter a whole number from 0 to 999.',
     );
     expect(catalog.entities.get("enemy-001")).toMatchObject({ name: "Slime", stats: { attack: 2 } });
   });
@@ -94,8 +152,36 @@ describe("default and override workbooks", () => {
     const { report } = loadTestContent({ override: [override] });
 
     const messages = report.fallbacks[0].issues.map((issue) => `${issue.cell ?? "-"} ${issue.message} ${issue.suggestion}`);
-    expect(messages).toContain('A4 "atack" is not a field of this sheet. Did you mean "attack"? Rows starting with # are ignored.');
+    expect(messages).toContain('A3 "atack" is not a field of this sheet. Did you mean "attack"? Rows starting with # are ignored.');
     expect(messages.some((message) => message.includes('The field "attack" is missing'))).toBe(true);
+  });
+
+  it("reads weapons and armor, and rejects fields that belong to another item category", () => {
+    const { catalog, report } = loadTestContent({
+      defaults: [...defaultTestSheets(), weaponSheet(2, 3, { critical: 10, description: "A trusty blade." })],
+      override: [weaponSheet(2, 5, { effect: "heal" })],
+    });
+
+    expect(catalog.entities.get("item-002")?.item).toEqual({ category: "weapon", attack: 3, critical: 10, description: "A trusty blade." });
+    expect(report.fallbacks[0].issues.map((issue) => issue.message)).toEqual(['"effect" is only used by consumable items.']);
+  });
+
+  it("does not use a player override whose starting weapon is not a weapon", () => {
+    const { catalog, report } = loadTestContent({
+      defaults: [...defaultTestSheets(), weaponSheet(2, 3)],
+      override: [playerSheet({ name: "Clumsy", weapon: 1 })],
+    });
+
+    expect(report.fallbacks[0]).toMatchObject({ id: "player-001" });
+    expect(report.fallbacks[0].issues[0]).toMatchObject({ cell: "B9", message: '"Herb" is not a weapon, so the player cannot start with it equipped.' });
+    expect(catalog.entities.get("player-001")?.name).toBe("Hero");
+
+    const recategorized = loadTestContent({
+      defaults: withSheets(defaultTestSheets(), weaponSheet(2, 3), playerSheet({ weapon: 2 })),
+      override: [itemSheet({ name: "Soft Sword" }, "item-002")],
+    });
+    expect(recategorized.report.fallbacks.map((fallback) => fallback.id)).toEqual(["item-002"]);
+    expect(recategorized.report.fallbacks[0].issues[0].message).toContain("makes player-001 unplayable");
   });
 
   it("ignores override sheets that add new numbers or are not record sheets", () => {
@@ -150,7 +236,6 @@ describe("default and override workbooks", () => {
     const startInSideRoom = sheet("game-001", [
       ["title", "Test Game"],
       ["startScenario", 2],
-      ["systemPortrait", "system.svg"],
     ]);
     const used = loadTestContent({ defaults, override: [startInSideRoom, blockingMoss] });
     expect(used.report.overrides).toEqual(["game-001"]);
@@ -228,7 +313,7 @@ describe("default and override workbooks", () => {
   it("keeps override records that work together", () => {
     const openGrid = SMALL_GRID.map((line, y) => line.map((tile, x) => (y === 2 && x === 4 ? 1 : tile)));
     const { report } = loadTestContent({
-      override: [tileSheet(1, "Moss", false, "moss.png"), mapSheet({ grid: openGrid, placements: [] })],
+      override: [withArt(tileSheet(1, "Moss", false)), mapSheet({ grid: openGrid, placements: [] })],
     });
 
     expect(report).toEqual({ overrides: ["map-001", "tile-001"], fallbacks: [], warnings: [] });
@@ -248,11 +333,11 @@ describe("default and override workbooks", () => {
 
   it("ignores an override workbook made for another format version", () => {
     const { report } = loadTestContent({
-      override: [sheet("workbook", [["format", "open-rogue-workbook"], ["version", 3]]), enemySheet({ attack: 9 })],
+      override: [sheet("workbook", [["format", "open-rogue-workbook"], ["version", 2]]), enemySheet({ attack: 9 })],
     });
 
     expect(report.overrides).toEqual([]);
-    expect(report.warnings[0].message).toContain("format version 3");
+    expect(report.warnings[0].message).toContain("format version 2");
   });
 
   it("refuses to start from a default workbook with problems and names the sheet and cell", () => {
@@ -264,8 +349,10 @@ describe("default and override workbooks", () => {
     } catch (error) {
       expect(error).toBeInstanceOf(DefaultWorkbookError);
       expect((error as DefaultWorkbookError).issues).toEqual([
-        expect.objectContaining({ workbook: "default.fods", sheet: "enemy-001", cell: "B3" }),
+        expect.objectContaining({ workbook: "default.fods", sheet: "enemy-001", cell: "B2" }),
       ]);
     }
   });
 });
+
+const TEST_FRAME_A = ["kggk"];

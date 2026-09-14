@@ -14,6 +14,13 @@ export const DIRECTION_DELTAS: Readonly<Record<Direction, Position>> = {
 /** Orthogonal directions first, so paths prefer straight steps when lengths tie. */
 export const DIRECTIONS = Object.keys(DIRECTION_DELTAS) as Direction[];
 
+/** The one-step direction that points from one cell toward another, or undefined for the same cell. */
+export function directionToward(from: Position, to: Position): Direction | undefined {
+  const dx = Math.sign(to.x - from.x);
+  const dy = Math.sign(to.y - from.y);
+  return DIRECTIONS.find((direction) => DIRECTION_DELTAS[direction].x === dx && DIRECTION_DELTAS[direction].y === dy);
+}
+
 export function positionsEqual(a: Position, b: Position): boolean {
   return a.x === b.x && a.y === b.y;
 }

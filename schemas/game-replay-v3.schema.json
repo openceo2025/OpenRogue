@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://open-rogue.local/schemas/game-replay-v2.schema.json",
-  "title": "Open Rogue Game Replay v2",
+  "$id": "https://open-rogue.local/schemas/game-replay-v3.schema.json",
+  "title": "Open Rogue Game Replay v3",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -17,7 +17,7 @@
   ],
   "properties": {
     "format": { "const": "open-rogue-replay" },
-    "replayVersion": { "const": 2 },
+    "replayVersion": { "const": 3 },
     "engineVersion": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$" },
     "contentPackId": {
       "type": "string",
@@ -41,6 +41,7 @@
     }
   },
   "$defs": {
+    "direction": { "enum": ["north", "south", "west", "east", "northwest", "northeast", "southwest", "southeast"] },
     "command": {
       "oneOf": [
         {
@@ -48,8 +49,8 @@
           "additionalProperties": false,
           "required": ["type", "direction"],
           "properties": {
-            "type": { "const": "MovePlayer" },
-            "direction": { "enum": ["north", "south", "west", "east", "northwest", "northeast", "southwest", "southeast"] }
+            "type": { "enum": ["MovePlayer", "Turn"] },
+            "direction": { "$ref": "#/$defs/direction" }
           }
         },
         {
@@ -57,7 +58,7 @@
           "additionalProperties": false,
           "required": ["type"],
           "properties": {
-            "type": { "const": "Wait" }
+            "type": { "enum": ["Attack", "Wait"] }
           }
         },
         {
@@ -65,8 +66,17 @@
           "additionalProperties": false,
           "required": ["type", "slot"],
           "properties": {
-            "type": { "const": "UseItem" },
+            "type": { "enum": ["UseItem", "DropItem"] },
             "slot": { "type": "integer", "minimum": 0, "maximum": 7 }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "slot"],
+          "properties": {
+            "type": { "const": "Unequip" },
+            "slot": { "enum": ["weapon", "armor"] }
           }
         }
       ]

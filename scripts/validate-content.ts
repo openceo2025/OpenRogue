@@ -1,7 +1,7 @@
 import { access, readFile } from "node:fs/promises";
 import { dirname, join, relative, resolve } from "node:path";
 import { loadGameContent } from "../src/core/content";
-import type { AssetManifest } from "../src/core/types";
+import type { AssetSource } from "../src/core/types";
 import { WorkbookParseError } from "../src/core/workbook/fods";
 import { DefaultWorkbookError, formatWorkbookIssue, type WorkbookSource } from "../src/core/workbook/resolve";
 
@@ -41,6 +41,12 @@ try {
   } else if (overridePath) {
     console.log(`Override workbook ${display(overridePath)}: not found, so only default data is used.`);
   }
+  const sceneKeys = catalog.sceneArtKeys(pack.entryScenarioId);
+  const undrawn = sceneKeys.filter((key) => !pack.art[key]);
+  console.log(`Pixel art: ${count(Object.keys(pack.art).length, "record")} drawn.`);
+  if (undrawn.length > 0) {
+    console.log(`Note: the start scenario shows ${undrawn.join(", ")} with placeholder art because those sheets have no [frame] sections.`);
+  }
 
   let problems = 0;
   for (const fallback of report.fallbacks) {
@@ -54,7 +60,7 @@ try {
     console.log(`\nIGNORED ${formatWorkbookIssue(issue)}`);
     problems += 1;
   }
-  for (const file of await findMissingFiles(pack.assets)) {
+  for (const file of await findMissingFiles(pack.audio)) {
     console.log(`\nMISSING FILE ${file}`);
     problems += 1;
   }
@@ -70,9 +76,9 @@ try {
   process.exitCode = 1;
 }
 
-async function findMissingFiles(assets: AssetManifest): Promise<string[]> {
+async function findMissingFiles(audio: Record<string, AssetSource>): Promise<string[]> {
   const missing = new Set<string>();
-  for (const source of [...Object.values(assets.images), ...Object.values(assets.audio)]) {
+  for (const source of Object.values(audio)) {
     for (const url of [source.url, source.fallbackUrl]) {
       const file = url ? urlToFile(url) : undefined;
       if (file && !(await exists(file))) missing.add(display(file));

@@ -9,9 +9,14 @@ describe("deterministic game sessions", () => {
   it("routes commands through ordered, numbered domain events", () => {
     const engine = new GameEngine(createCatalog(), "scenario-001", { seed: 42 });
 
-    const result = engine.dispatch({ type: "MovePlayer", direction: "east" });
+    const turned = engine.dispatch({ type: "Turn", direction: "east" });
+    expect(turned.events).toEqual([{ id: 1, type: "ActorTurned", actorId: turned.snapshot.player.id, facing: "east" }]);
+    expect(turned.snapshot.turn).toBe(1);
+
+    const result = engine.dispatch({ type: "Attack" });
 
     expect(result.events.map((event) => event.type)).toEqual([
+      "AttackMade",
       "RandomDrawn",
       "RandomDrawn",
       "DamageDealt",
@@ -22,8 +27,8 @@ describe("deterministic game sessions", () => {
       "ExperienceGained",
       "TurnAdvanced",
     ]);
-    expect(result.events.map((event) => event.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
-    expect(result.events[2]).toMatchObject({ type: "DamageDealt", remainingHp: 0 });
+    expect(result.events.map((event) => event.id)).toEqual([2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+    expect(result.events[3]).toMatchObject({ type: "DamageDealt", remainingHp: 0 });
     expect(result.snapshot.turn).toBe(2);
   });
 
@@ -54,7 +59,14 @@ describe("deterministic game sessions", () => {
     const { catalog } = loadTestContent({ defaults: withSheets(defaultTestSheets(), enemySheet({ ai: "wander", maxHp: 50 })) });
     const first = new GameEngine(catalog, "scenario-001", { seed: 123456 });
     const second = new GameEngine(catalog, "scenario-001", { seed: 123456 });
-    const commands: GameCommand[] = [{ type: "Wait" }, { type: "Wait" }, { type: "MovePlayer", direction: "north" }, { type: "Wait" }];
+    const commands: GameCommand[] = [
+      { type: "Wait" },
+      { type: "Attack" },
+      { type: "MovePlayer", direction: "north" },
+      { type: "Turn", direction: "east" },
+      { type: "Attack" },
+      { type: "Wait" },
+    ];
 
     const firstResults = commands.map((command) => first.dispatch(command));
     const secondResults = commands.map((command) => second.dispatch(command));
@@ -86,9 +98,11 @@ describe("deterministic game sessions", () => {
   it("restores a save and remains deterministic after play continues", () => {
     const catalog = createCatalog();
     const original = new GameEngine(catalog, "scenario-001", { seed: 987 });
-    original.dispatch({ type: "MovePlayer", direction: "east" });
+    original.dispatch({ type: "Turn", direction: "east" });
+    original.dispatch({ type: "Attack" });
     original.dispatch({ type: "MovePlayer", direction: "south" });
-    original.dispatch({ type: "UseItem", slot: 0 });
+    original.dispatch({ type: "DropItem", slot: 0 });
+    original.dispatch({ type: "Unequip", slot: "weapon" });
     original.dispatch({ type: "Wait" });
 
     const restored = GameEngine.restore(catalog, original.serialize(), "round-trip save");
@@ -105,7 +119,9 @@ describe("deterministic game sessions", () => {
     const original = new GameEngine(catalog, "scenario-001", { seed: 314159 });
     const originalResults = [
       original.dispatch({ type: "MovePlayer", direction: "east" }),
+      original.dispatch({ type: "Attack" }),
       original.dispatch({ type: "MovePlayer", direction: "south" }),
+      original.dispatch({ type: "UseItem", slot: 0 }),
       original.dispatch({ type: "Wait" }),
     ];
 
@@ -132,7 +148,6 @@ describe("deterministic game sessions", () => {
         sheet("game-001", [
           ["title", "Changed Test Game"],
           ["startScenario", 1],
-          ["systemPortrait", "system.svg"],
         ]),
       ),
     });
@@ -141,6 +156,10 @@ describe("deterministic game sessions", () => {
     const invalidReplay = engine.toReplay() as unknown as { commands: Array<Record<string, unknown>> };
     invalidReplay.commands[0].direction = "up";
     expect(() => GameEngine.replay(catalog, invalidReplay, "invalid replay")).toThrow(SessionValidationError);
+
+    const unknownSlot = engine.toReplay() as unknown as { commands: Array<Record<string, unknown>> };
+    unknownSlot.commands[0] = { type: "Unequip", slot: "ring" };
+    expect(() => GameEngine.replay(catalog, unknownSlot, "invalid replay")).toThrow(SessionValidationError);
   });
 
   it("does not let callers mutate a save object back into the live engine", () => {

@@ -103,6 +103,7 @@ describe("flat OpenDocument spreadsheets", () => {
             [],
             ["maxHp", 12, true, undefined, false],
             [undefined, undefined, "late", -3.5],
+            ["k", "k", "k", "g", 1, 1, true, true],
           ],
         },
         { name: "empty", rows: [] },

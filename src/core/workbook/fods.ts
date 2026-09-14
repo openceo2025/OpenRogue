@@ -290,8 +290,17 @@ function writeSheet(sheet: Sheet, options: FodsWriteOptions, columnStyles: Map<s
         column += repeat;
         continue;
       }
-      lines.push(`     ${writeCell(value as CellValue, options.cellStyle?.(sheet, rowIndex, column))}`);
-      column += 1;
+      const style = options.cellStyle?.(sheet, rowIndex, column);
+      let repeat = 1;
+      while (
+        column + repeat < cells.length &&
+        cells[column + repeat] === value &&
+        options.cellStyle?.(sheet, rowIndex, column + repeat) === style
+      ) {
+        repeat += 1;
+      }
+      lines.push(`     ${writeCell(value as CellValue, style, repeat)}`);
+      column += repeat;
     }
     lines.push("    </table:table-row>");
     rowIndex += 1;
@@ -300,8 +309,8 @@ function writeSheet(sheet: Sheet, options: FodsWriteOptions, columnStyles: Map<s
   return lines.join("\n");
 }
 
-function writeCell(value: CellValue, styleName: string | undefined): string {
-  const style = styleName ? ` table:style-name="${escapeXml(styleName)}"` : "";
+function writeCell(value: CellValue, styleName: string | undefined, repeat: number): string {
+  const style = `${styleName ? ` table:style-name="${escapeXml(styleName)}"` : ""}${repeatAttribute("columns", repeat)}`;
   if (typeof value === "number") {
     return `<table:table-cell${style} office:value-type="float" office:value="${value}"><text:p>${value}</text:p></table:table-cell>`;
   }

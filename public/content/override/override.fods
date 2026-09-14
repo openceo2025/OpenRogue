@@ -12,7 +12,7 @@
    <table:table table:name="README">
     <table:table-column table:style-name="co1"/>
     <table:table-row>
-     <table:table-cell office:value-type="string"><text:p>Open Rogue override workbook (format version 2)</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>Open Rogue override workbook (format version 3)</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell office:value-type="string"><text:p>Sheets in this workbook replace the sheets with the same name in default.fods.</text:p></table:table-cell>
@@ -33,7 +33,10 @@
      <table:table-cell office:value-type="string"><text:p>Every record type has numbers 001 to 100 in default.fods, including placeholder slots you can fill. Other numbers are ignored.</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
-     <table:table-cell office:value-type="string"><text:p>Put your own images and sounds in the assets folder next to this file and write paths such as assets/my-enemy.png.</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>Draw characters, items, and tiles in the sheet: a [palette] of keys and colors, then one [frame] per animation frame. One frame stays still.</text:p></table:table-cell>
+    </table:table-row>
+    <table:table-row>
+     <table:table-cell office:value-type="string"><text:p>Put your own sounds in the assets folder next to this file and write paths such as assets/my-sound.wav.</text:p></table:table-cell>
     </table:table-row>
    </table:table>
    <table:table table:name="workbook">
@@ -45,7 +48,7 @@
     </table:table-row>
     <table:table-row>
      <table:table-cell office:value-type="string"><text:p>version</text:p></table:table-cell>
-     <table:table-cell office:value-type="float" office:value="2"><text:p>2</text:p></table:table-cell>
+     <table:table-cell office:value-type="float" office:value="3"><text:p>3</text:p></table:table-cell>
     </table:table-row>
    </table:table>
   </office:spreadsheet>

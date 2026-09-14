@@ -6,8 +6,11 @@ import type {
   EntityDefinition,
   FixedMapDefinition,
   FloorDefinition,
+  ItemCategory,
   ItemEffectType,
+  ItemProperties,
   MapDefinition,
+  PixelArt,
   Placement,
   RoomsMapDefinition,
   ScenarioDefinition,
@@ -15,27 +18,46 @@ import type {
 } from "../types";
 
 export const WORKBOOK_FORMAT = "open-rogue-workbook";
-export const WORKBOOK_FORMAT_VERSION = 2;
+export const WORKBOOK_FORMAT_VERSION = 3;
 /** Every record type is numbered from 1 to this value. */
 export const MAX_RECORD_NUMBER = 100;
 export const MAX_MAP_SIZE = 200;
 export const MAX_FLOORS = 20;
-export const SYSTEM_PORTRAIT_KEY = "portrait.system";
 export const BGM_KEY = "bgm";
+export const DEFAULT_ART_SIZE = 16;
+export const MIN_ART_SIZE = 4;
+export const MAX_ART_SIZE = 32;
+export const MAX_ART_FRAMES = 16;
+export const MAX_FRAME_RATE = 30;
+/** Pixel grids start in this column (C); columns A and B of a frame row are free for labels. */
+export const ART_FIRST_COLUMN = 2;
 
 export const RECORD_KINDS = ["game", "tile", "player", "enemy", "item", "board", "map", "scenario"] as const;
 export type RecordKind = (typeof RECORD_KINDS)[number];
 
 const ENEMY_AI: readonly EnemyAi[] = ["chaser", "wander", "guard"];
-const ITEM_EFFECTS: readonly ItemEffectType[] = ["heal", "attackUp", "defenseUp", "maxHpUp", "teleport", "blast", "reveal"];
-const EFFECTS_WITH_AMOUNT: readonly ItemEffectType[] = ["heal", "attackUp", "defenseUp", "maxHpUp", "blast"];
+const ITEM_CATEGORIES: readonly ItemCategory[] = ["consumable", "weapon", "armor"];
+const ITEM_EFFECTS: readonly ItemEffectType[] = [
+  "heal",
+  "attackUp",
+  "defenseUp",
+  "maxHpUp",
+  "weaponUp",
+  "armorUp",
+  "teleport",
+  "blast",
+  "reveal",
+];
+const EFFECTS_WITHOUT_AMOUNT: readonly ItemEffectType[] = ["teleport", "reveal"];
 const MAP_GENERATORS = ["fixed", "rooms"] as const;
 const PLACEABLE_KINDS = ["enemy", "item"] as const;
 const SOUND_FIELDS = [
   ["seMessage", "se.message"],
   ["seAttack", "se.attack"],
+  ["seSwing", "se.swing"],
   ["seHit", "se.hit"],
   ["seItem", "se.item"],
+  ["seEquip", "se.equip"],
   ["sePickup", "se.pickup"],
   ["seDefeat", "se.defeat"],
   ["seLevelUp", "se.levelup"],
@@ -43,24 +65,25 @@ const SOUND_FIELDS = [
   ["seClear", "se.clear"],
   ["seGameOver", "se.gameover"],
 ] as const;
+const ART_SECTIONS = ["palette", "frame"] as const;
 const SECTIONS: Record<RecordKind, readonly string[]> = {
   game: [],
-  tile: [],
-  player: [],
-  enemy: [],
-  item: [],
+  tile: ART_SECTIONS,
+  player: ART_SECTIONS,
+  enemy: ART_SECTIONS,
+  item: ART_SECTIONS,
   board: ["entries"],
   map: ["grid", "placements"],
   scenario: ["floors"],
 };
-const IMAGE_EXTENSIONS = [".svg", ".png", ".jpg", ".jpeg", ".webp", ".gif"];
+/** Sections that may appear more than once, in order. */
+const REPEATED_SECTIONS = new Set(["frame"]);
 const AUDIO_EXTENSIONS = [".wav", ".ogg", ".mp3"];
 const MAX_GRID_ISSUES = 5;
 
 export interface GameDefinition {
   title: string;
   startScenarioId: string;
-  systemPortraitKey: string;
   bgmKey?: string;
 }
 
@@ -88,7 +111,7 @@ export interface RecordRef {
 export interface AssetRef {
   key: string;
   path: string;
-  type: "image" | "audio";
+  type: "audio";
 }
 
 export interface ParsedRecord {
@@ -99,6 +122,8 @@ export interface ParsedRecord {
   issues: SheetIssue[];
   refs: RecordRef[];
   assets: AssetRef[];
+  /** Pixel art drawn in the sheet, when it has [frame] sections and no issues. */
+  art?: PixelArt;
   /** Cell addresses of fields, used to point diagnostics at the cell to fix. */
   cells: Record<string, string>;
   /** Present only when the sheet has no issues of its own. */
@@ -136,7 +161,9 @@ export function parseRecordSheet(sheet: Sheet, kind: RecordKind, number: number)
   const id = recordId(kind, number);
   const reader = new RecordReader(readLayout(sheet));
   const definition = readDefinition(kind, reader, id);
+  const art = SECTIONS[kind] === ART_SECTIONS ? reader.art() : undefined;
   reader.finish(SECTIONS[kind]);
+  const valid = reader.issues.length === 0;
   return {
     kind,
     number,
@@ -145,8 +172,9 @@ export function parseRecordSheet(sheet: Sheet, kind: RecordKind, number: number)
     issues: reader.issues,
     refs: reader.refs,
     assets: reader.assets,
+    ...(valid && art ? { art } : {}),
     cells: reader.cells,
-    definition: reader.issues.length === 0 ? definition : undefined,
+    definition: valid ? definition : undefined,
   };
 }
 
@@ -167,7 +195,7 @@ export function readWorkbookInfo(sheet: Sheet): SheetIssue[] {
     reader.issues.push({
       cell: reader.cells.version,
       message: `This workbook uses format version ${version}, but this version of Open Rogue reads version ${WORKBOOK_FORMAT_VERSION}.`,
-      suggestion: `Use a workbook made for format version ${WORKBOOK_FORMAT_VERSION}.`,
+      suggestion: `Use a workbook made for format version ${WORKBOOK_FORMAT_VERSION}. docs/workbook-format.md lists what changed.`,
     });
   }
   return reader.issues;
@@ -197,30 +225,25 @@ function readDefinition(kind: RecordKind, reader: RecordReader, id: string): Rec
 function readGame(reader: RecordReader): GameDefinition | undefined {
   const title = reader.text("title", 80);
   const startScenario = reader.reference("startScenario", "scenario");
-  const hasPortrait = reader.asset("systemPortrait", "image", SYSTEM_PORTRAIT_KEY, true);
-  const hasBgm = reader.asset("bgm", "audio", BGM_KEY, false);
-  for (const [field, key] of SOUND_FIELDS) reader.asset(field, "audio", key, false);
-  if (title === undefined || startScenario === undefined || !hasPortrait) return undefined;
+  const hasBgm = reader.asset("bgm", BGM_KEY);
+  for (const [field, key] of SOUND_FIELDS) reader.asset(field, key);
+  if (title === undefined || startScenario === undefined) return undefined;
   return {
     title,
     startScenarioId: recordId("scenario", startScenario),
-    systemPortraitKey: SYSTEM_PORTRAIT_KEY,
     ...(hasBgm ? { bgmKey: BGM_KEY } : {}),
   };
 }
 
 function readTile(reader: RecordReader, id: string): TileDefinition | undefined {
   const name = reader.text("name", 60);
-  const hasImage = reader.asset("image", "image", id, true);
   const blocks = reader.boolean("blocks");
-  if (name === undefined || !hasImage || blocks === undefined) return undefined;
-  return { id, name, blocks, assetKey: id };
+  if (name === undefined || blocks === undefined) return undefined;
+  return { id, name, blocks, artKey: id };
 }
 
 function readPlayer(reader: RecordReader, id: string): EntityDefinition | undefined {
   const name = reader.text("name", 60);
-  const hasImage = reader.asset("image", "image", id, true);
-  const hasPortrait = reader.asset("portrait", "image", `${id}.portrait`, false);
   const maxHp = reader.integer("maxHp", 1, 9999);
   const attack = reader.integer("attack", 0, 999);
   const defense = reader.integer("defense", 0, 999);
@@ -228,9 +251,10 @@ function readPlayer(reader: RecordReader, id: string): EntityDefinition | undefi
   const attackPerLevel = reader.integer("attackPerLevel", 0, 99);
   const defensePerLevel = reader.integer("defensePerLevel", 0, 99);
   const regen = reader.integer("regen", 0, 100);
+  const weapon = reader.reference("weapon", "item", false);
+  const armor = reader.reference("armor", "item", false);
   if (
     name === undefined ||
-    !hasImage ||
     maxHp === undefined ||
     attack === undefined ||
     defense === undefined ||
@@ -245,34 +269,38 @@ function readPlayer(reader: RecordReader, id: string): EntityDefinition | undefi
     id,
     kind: "player",
     name,
-    assetKey: id,
-    ...(hasPortrait ? { portraitKey: `${id}.portrait` } : {}),
+    artKey: id,
     stats: { hp: maxHp, maxHp, attack, defense },
     growth: { hp: hpPerLevel, attack: attackPerLevel, defense: defensePerLevel },
     regen,
+    ...(weapon !== undefined ? { weaponId: recordId("item", weapon) } : {}),
+    ...(armor !== undefined ? { armorId: recordId("item", armor) } : {}),
     blocks: true,
   };
 }
 
 function readEnemy(reader: RecordReader, id: string): EntityDefinition | undefined {
   const name = reader.text("name", 60);
-  const hasImage = reader.asset("image", "image", id, true);
-  const hasPortrait = reader.asset("portrait", "image", `${id}.portrait`, false);
   const maxHp = reader.integer("maxHp", 1, 9999);
   const attack = reader.integer("attack", 0, 999);
   const defense = reader.integer("defense", 0, 999);
   const ai = reader.choice("ai", ENEMY_AI);
   const speed = reader.integer("speed", 1, 2);
   const exp = reader.integer("exp", 0, 9999);
+  const drop = reader.reference("drop", "item", false);
+  const dropChance = reader.integer("dropChance", 1, 100, drop !== undefined);
+  if (drop === undefined && dropChance !== undefined) {
+    reader.invalid("dropChance", "is only used together with drop", "Enter the item number in drop, or clear dropChance.");
+  }
   if (
     name === undefined ||
-    !hasImage ||
     maxHp === undefined ||
     attack === undefined ||
     defense === undefined ||
     ai === undefined ||
     speed === undefined ||
-    exp === undefined
+    exp === undefined ||
+    (drop !== undefined && dropChance === undefined)
   ) {
     return undefined;
   }
@@ -280,31 +308,55 @@ function readEnemy(reader: RecordReader, id: string): EntityDefinition | undefin
     id,
     kind: "enemy",
     name,
-    assetKey: id,
-    ...(hasPortrait ? { portraitKey: `${id}.portrait` } : {}),
+    artKey: id,
     stats: { hp: maxHp, maxHp, attack, defense },
     ai,
     speed,
     exp,
+    ...(drop !== undefined && dropChance !== undefined ? { drop: { itemId: recordId("item", drop), chance: dropChance } } : {}),
     blocks: true,
   };
 }
 
 function readItem(reader: RecordReader, id: string): EntityDefinition | undefined {
   const name = reader.text("name", 60);
-  const hasImage = reader.asset("image", "image", id, true);
-  const hasPortrait = reader.asset("portrait", "image", `${id}.portrait`, false);
-  const effect = reader.choice("effect", ITEM_EFFECTS);
-  const needsAmount = effect !== undefined && EFFECTS_WITH_AMOUNT.includes(effect);
-  const amount = reader.integer("amount", needsAmount ? 1 : 0, 999, needsAmount);
-  if (name === undefined || !hasImage || effect === undefined || (needsAmount && amount === undefined)) return undefined;
+  const description = reader.text("description", 200, false);
+  const category = reader.choice("category", ITEM_CATEGORIES, false) ?? "consumable";
+  const onlyFor = (field: string, owner: string) =>
+    reader.unused(field, `is only used by ${owner} items`, `Clear the cell, or set category to ${owner}.`);
+  let item: ItemProperties | undefined;
+  if (category === "consumable") {
+    const effect = reader.choice("effect", ITEM_EFFECTS);
+    const needsAmount = effect !== undefined && !EFFECTS_WITHOUT_AMOUNT.includes(effect);
+    const amount = reader.integer("amount", needsAmount ? 1 : 0, 999, needsAmount);
+    onlyFor("attack", "weapon");
+    onlyFor("critical", "weapon");
+    onlyFor("defense", "armor");
+    if (effect !== undefined && (!needsAmount || amount !== undefined)) {
+      item = { category, effect: { type: effect, amount: needsAmount ? (amount ?? 0) : 0 } };
+    }
+  } else if (category === "weapon") {
+    const attack = reader.integer("attack", 0, 99);
+    const critical = reader.integer("critical", 0, 50, false);
+    onlyFor("effect", "consumable");
+    onlyFor("amount", "consumable");
+    onlyFor("defense", "armor");
+    if (attack !== undefined) item = { category, attack, critical: critical ?? 0 };
+  } else {
+    const defense = reader.integer("defense", 0, 99);
+    onlyFor("effect", "consumable");
+    onlyFor("amount", "consumable");
+    onlyFor("attack", "weapon");
+    onlyFor("critical", "weapon");
+    if (defense !== undefined) item = { category, defense };
+  }
+  if (name === undefined || !item) return undefined;
   return {
     id,
     kind: "item",
     name,
-    assetKey: id,
-    ...(hasPortrait ? { portraitKey: `${id}.portrait` } : {}),
-    effect: { type: effect, amount: needsAmount ? (amount ?? 0) : 0 },
+    artKey: id,
+    item: description !== undefined ? { ...item, description } : item,
     blocks: false,
   };
 }
@@ -494,6 +546,8 @@ interface Section {
 interface SheetLayout {
   keys: Map<string, KeyEntry>;
   sections: Map<string, Section>;
+  /** Sections that may repeat, such as [frame], in sheet order. */
+  repeated: Map<string, Section[]>;
   issues: SheetIssue[];
 }
 
@@ -507,7 +561,7 @@ interface TableRow {
  * [section] tables below them. Rows whose first cell starts with # are comments.
  */
 function readLayout(sheet: Sheet): SheetLayout {
-  const layout: SheetLayout = { keys: new Map(), sections: new Map(), issues: [] };
+  const layout: SheetLayout = { keys: new Map(), sections: new Map(), repeated: new Map(), issues: [] };
   let section: Section | undefined;
   for (let row = 0; row < sheet.rows.length; row += 1) {
     const cells = sheet.rows[row] ?? [];
@@ -520,7 +574,9 @@ function readLayout(sheet: Sheet): SheetLayout {
     if (marker) {
       const name = marker[1].toLowerCase();
       section = { row, rows: [] };
-      if (layout.sections.has(name)) {
+      if (REPEATED_SECTIONS.has(name)) {
+        layout.repeated.set(name, [...(layout.repeated.get(name) ?? []), section]);
+      } else if (layout.sections.has(name)) {
         layout.issues.push({
           cell: cellAddress(row, 0),
           message: `The [${name}] section appears more than once.`,
@@ -628,26 +684,27 @@ class RecordReader {
     return match;
   }
 
-  reference(field: string, kind: RecordKind): number | undefined {
-    const number = this.integer(field, 1, MAX_RECORD_NUMBER);
+  reference(field: string, kind: RecordKind, required = true): number | undefined {
+    const number = this.integer(field, 1, MAX_RECORD_NUMBER, required);
     if (number !== undefined) this.refs.push({ kind, number, field });
     return number;
   }
 
-  asset(field: string, type: "image" | "audio", key: string, required: boolean): boolean {
+  /** Marks a field this record does not use; reports it when the cell has a value. */
+  unused(field: string, problem: string, suggestion: string): void {
+    if (!isBlank(this.value(field))) this.invalid(field, problem, suggestion);
+  }
+
+  asset(field: string, key: string): boolean {
     const value = this.value(field);
-    if (isBlank(value)) {
-      if (required) this.missing(field, `a relative ${type} file path`);
-      return false;
-    }
+    if (isBlank(value)) return false;
     const path = String(value).trim().replace(/\\/g, "/");
-    const problem = assetPathProblem(path, type);
+    const problem = assetPathProblem(path);
     if (problem) {
-      const example = type === "image" ? "assets/characters/hero.svg" : "assets/audio/se-hit.wav";
-      this.invalid(field, problem, `Use a path relative to the workbook's folder, such as ${example}.`);
+      this.invalid(field, problem, "Use a path relative to the workbook's folder, such as assets/audio/se-hit.wav.");
       return false;
     }
-    this.assets.push({ key, path, type });
+    this.assets.push({ key, path, type: "audio" });
     return true;
   }
 
@@ -744,6 +801,125 @@ class RecordReader {
       });
     }
     return match;
+  }
+
+  /**
+   * Reads pixel art: a [palette] table of keys and colors, and one [frame] section per animation
+   * frame. Each frame row is a row of pixels, with palette keys from column C rightward; empty cells
+   * are transparent. Returns undefined when the sheet has no frames or the art has problems.
+   */
+  art(): PixelArt | undefined {
+    const size = this.integer("size", MIN_ART_SIZE, MAX_ART_SIZE, false) ?? DEFAULT_ART_SIZE;
+    const frameRate = this.integer("frameRate", 1, MAX_FRAME_RATE, false);
+    const frames = this.layout.repeated.get("frame") ?? [];
+    const paletteRows = this.table("palette", ["key", "color"], frames.length > 0);
+    if (frames.length === 0) {
+      const paletteCell = this.sectionCell("palette");
+      if (paletteCell && paletteRows && paletteRows.length > 0) {
+        this.issues.push({
+          cell: paletteCell,
+          message: "The sheet has a [palette] but no [frame] to draw with it.",
+          suggestion: "Add a [frame] section with pixels, or delete the [palette] section.",
+        });
+      }
+      return undefined;
+    }
+    const issueCount = this.issues.length;
+    if (frames.length > MAX_ART_FRAMES) {
+      this.issues.push({
+        cell: cellAddress(frames[MAX_ART_FRAMES].row, 0),
+        message: `Art can have at most ${MAX_ART_FRAMES} frames (found ${frames.length}).`,
+        suggestion: "Delete the extra [frame] sections.",
+      });
+    }
+    const keys = new Map<string, number>();
+    const palette: string[] = [];
+    paletteRows?.forEach((row) => {
+      const key = isBlank(row.values.key) ? "" : String(row.values.key).trim();
+      const colorText = isBlank(row.values.color) ? "" : String(row.values.color).trim();
+      const color = /^#?([0-9a-f]{6}|[0-9a-f]{3})$/i.exec(colorText)?.[1];
+      if (key === "" || key.length > 3) {
+        this.issues.push({
+          cell: row.cell("key"),
+          message: `A palette key must be 1 to 3 characters (found ${describeValue(row.values.key)}).`,
+          suggestion: "Use a short key such as k or g, and draw pixels with it.",
+        });
+      } else if (keys.has(key)) {
+        this.issues.push({
+          cell: row.cell("key"),
+          message: `The palette key "${key}" appears more than once.`,
+          suggestion: "Give every color its own key.",
+        });
+      } else if (!color) {
+        this.issues.push({
+          cell: row.cell("color"),
+          message: `"color" must be a color such as #3b5dc9 (found ${describeValue(row.values.color)}).`,
+          suggestion: "Enter # followed by six hexadecimal digits for red, green, and blue.",
+        });
+      } else {
+        const hex = color.length === 3 ? [...color].map((digit) => digit + digit).join("") : color;
+        palette.push(`#${hex.toLowerCase()}`);
+        keys.set(key, palette.length);
+      }
+    });
+    let problems = 0;
+    const report = (issue: SheetIssue) => {
+      problems += 1;
+      if (problems <= MAX_GRID_ISSUES) this.issues.push(issue);
+    };
+    const pixels = frames.slice(0, MAX_ART_FRAMES).map((section, index) => {
+      const frame = Array.from({ length: size }, () => new Array<number>(size).fill(0));
+      for (const row of section.rows) {
+        const y = row.row - section.row - 1;
+        if (!isBlank(row.cells[1])) {
+          report({
+            cell: cellAddress(row.row, 1),
+            message: `Column B of frame ${index + 1} must be empty, because pixels start in column C.`,
+            suggestion: "Move the pixels one column to the right, or clear the cell.",
+          });
+        }
+        for (let column = ART_FIRST_COLUMN; column < row.cells.length; column += 1) {
+          const value = row.cells[column];
+          if (isBlank(value)) continue;
+          const x = column - ART_FIRST_COLUMN;
+          if (x >= size || y >= size) {
+            report({
+              cell: cellAddress(row.row, column),
+              message: `Frame ${index + 1} has a pixel outside its ${size}×${size} area.`,
+              suggestion: `Keep pixels within ${size} rows below [frame] and ${size} columns from column C, or change size.`,
+            });
+            continue;
+          }
+          const key = String(value).trim();
+          const colorIndex = keys.get(key);
+          if (colorIndex === undefined) {
+            const closest = closestMatch(key, [...keys.keys()]);
+            report({
+              cell: cellAddress(row.row, column),
+              message: `"${key}" is not a key in the [palette] section.`,
+              suggestion:
+                closest && key.length > 1 ? `Did you mean "${closest}"?` : "Add the key to [palette], or clear the cell.",
+            });
+            continue;
+          }
+          frame[y][x] = colorIndex;
+        }
+      }
+      return frame;
+    });
+    if (problems > MAX_GRID_ISSUES) {
+      this.issues.push({
+        cell: cellAddress(frames[0].row, 0),
+        message: `The frames have ${problems - MAX_GRID_ISSUES} more problems like the ones above.`,
+      });
+    }
+    if (this.issues.length > issueCount || !paletteRows) return undefined;
+    return {
+      size,
+      frameRate: pixels.length === 1 ? 1 : (frameRate ?? pixels.length),
+      palette,
+      frames: pixels,
+    };
   }
 
   /** Reads the [grid] section: one map row per sheet row, tile numbers from column B rightward. */
@@ -843,10 +1019,14 @@ class RecordReader {
         message: `"${entry.key}" is not a field of this sheet.`,
         suggestion: closest
           ? `Did you mean "${closest}"? Rows starting with # are ignored.`
-          : `Use one of: ${this.fieldNames.join(", ")}. Rows starting with # are ignored.`,
+          : `Use one of: ${[...new Set(this.fieldNames)].join(", ")}. Rows starting with # are ignored.`,
       });
     }
-    for (const [name, section] of this.layout.sections) {
+    const sections = [
+      ...this.layout.sections,
+      ...[...this.layout.repeated].flatMap(([name, list]) => list.map((section): [string, Section] => [name, section])),
+    ];
+    for (const [name, section] of sections) {
       if (allowedSections.includes(name)) continue;
       this.issues.push({
         cell: cellAddress(section.row, 0),
@@ -854,6 +1034,10 @@ class RecordReader {
         suggestion: allowedSections.length > 0 ? `Use ${allowedSections.map((s) => `[${s}]`).join(" or ")}.` : "Remove the section.",
       });
     }
+  }
+
+  invalid(field: string, problem: string, suggestion: string): void {
+    this.issues.push({ cell: this.cells[field], message: `"${field}" ${problem}.`, suggestion });
   }
 
   private value(field: string): CellValue | undefined {
@@ -870,10 +1054,6 @@ class RecordReader {
       message: `The field "${field}" is missing or empty.`,
       suggestion: `Put "${field}" in column A and ${expected} in column B.`,
     });
-  }
-
-  private invalid(field: string, problem: string, suggestion: string): void {
-    this.issues.push({ cell: this.cells[field], message: `"${field}" ${problem}.`, suggestion });
   }
 }
 
@@ -913,7 +1093,7 @@ function describeValue(value: CellValue | undefined): string {
   return typeof value === "string" ? JSON.stringify(value) : String(value);
 }
 
-function assetPathProblem(path: string, type: "image" | "audio"): string | undefined {
+function assetPathProblem(path: string): string | undefined {
   const shown = JSON.stringify(path);
   if (path.length > 200) return "is longer than 200 characters";
   if (/^[a-z][a-z0-9+.-]*:/i.test(path) || path.startsWith("/")) {
@@ -923,9 +1103,8 @@ function assetPathProblem(path: string, type: "image" | "audio"): string | undef
     return `must not contain empty, "." or ".." folder names (found ${shown})`;
   }
   if (/[?#%]/.test(path)) return `must not contain ?, #, or % (found ${shown})`;
-  const extensions = type === "image" ? IMAGE_EXTENSIONS : AUDIO_EXTENSIONS;
-  if (!extensions.some((extension) => path.toLowerCase().endsWith(extension))) {
-    return `must be a ${extensions.join(", ")} file (found ${shown})`;
+  if (!AUDIO_EXTENSIONS.some((extension) => path.toLowerCase().endsWith(extension))) {
+    return `must be a ${AUDIO_EXTENSIONS.join(", ")} file (found ${shown})`;
   }
   return undefined;
 }

@@ -33,15 +33,22 @@ export class ContentCatalog {
     for (const scenario of pack.scenarios) this.scenarios.set(scenario.id, scenario);
   }
 
-  /** Problems that would stop a scenario, and the maps its floors use, from being played. */
+  /** Problems that would stop a scenario, its player, and the maps its floors use from being played. */
   playabilityProblems(scenarioId: string): string[] {
     const scenario = this.scenarios.get(scenarioId);
     if (!scenario) return [`Scenario ${scenarioId} does not exist.`];
-    return scenarioPlayabilityProblems(scenario, { tile: (id) => this.tiles.get(id), map: (id) => this.maps.get(id) });
+    return scenarioPlayabilityProblems(scenario, {
+      tile: (id) => this.tiles.get(id),
+      map: (id) => this.maps.get(id),
+      entity: (id) => this.entities.get(id),
+    });
   }
 
-  /** Image keys the play surface needs for a scenario: every tile and entity its floors can show. */
-  sceneImageKeys(scenarioId: string): string[] {
+  /**
+   * Art keys a scenario can show: every tile of its maps, its player and starting equipment, and
+   * every enemy and item its floors can place, including items enemies leave behind.
+   */
+  sceneArtKeys(scenarioId: string): string[] {
     const scenario = this.scenarios.get(scenarioId);
     if (!scenario) return [];
     const tileIds = new Set([scenario.goalTileId]);
@@ -56,14 +63,18 @@ export class ContentCatalog {
         for (const entry of this.boards.get(boardId)?.entries ?? []) entityIds.add(entry.definitionId);
       }
     }
+    for (const id of [...entityIds]) {
+      const entity = this.entities.get(id);
+      for (const related of [entity?.weaponId, entity?.armorId, entity?.drop?.itemId]) if (related) entityIds.add(related);
+    }
     const keys = new Set<string>();
     for (const tileId of tileIds) {
       const tile = this.tiles.get(tileId);
-      if (tile) keys.add(tile.assetKey);
+      if (tile) keys.add(tile.artKey);
     }
     for (const id of entityIds) {
       const entity = this.entities.get(id);
-      if (entity) keys.add(entity.assetKey);
+      if (entity) keys.add(entity.artKey);
     }
     return [...keys].sort();
   }

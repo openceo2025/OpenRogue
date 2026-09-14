@@ -1,7 +1,18 @@
 export type EntityKind = "player" | "enemy" | "item";
 export type Direction = "north" | "south" | "west" | "east" | "northwest" | "northeast" | "southwest" | "southeast";
 export type EnemyAi = "chaser" | "wander" | "guard";
-export type ItemEffectType = "heal" | "attackUp" | "defenseUp" | "maxHpUp" | "teleport" | "blast" | "reveal";
+export type ItemCategory = "consumable" | "weapon" | "armor";
+export type EquipmentSlot = "weapon" | "armor";
+export type ItemEffectType =
+  | "heal"
+  | "attackUp"
+  | "defenseUp"
+  | "maxHpUp"
+  | "weaponUp"
+  | "armorUp"
+  | "teleport"
+  | "blast"
+  | "reveal";
 export type MessageTone = "info" | "combat" | "danger" | "loot" | "level" | "floor" | "victory";
 
 export interface Position {
@@ -16,10 +27,37 @@ export interface Stats {
   defense: number;
 }
 
+/** Pixel art drawn in a record sheet, one or more frames of the same size. */
+export interface PixelArt {
+  /** Width and height of every frame, in pixels. */
+  size: number;
+  /** Frames shown per second. Art with a single frame does not animate. */
+  frameRate: number;
+  /** Colors as #rrggbb. */
+  palette: string[];
+  /** Pixels addressed as frames[frame][y][x]: 0 is transparent, n is palette[n - 1]. */
+  frames: number[][][];
+}
+
 export interface ItemEffect {
   type: ItemEffectType;
   /** Effect strength; 0 for effects that do not use one, such as teleport. */
   amount: number;
+}
+
+/** What an item is and does, shared by item definitions, items on the floor, and items in the bag. */
+export interface ItemProperties {
+  category: ItemCategory;
+  /** Flavor text shown when the item is inspected. */
+  description?: string;
+  /** Consumables: what using the item does. */
+  effect?: ItemEffect;
+  /** Weapons: attack added while equipped. */
+  attack?: number;
+  /** Weapons: extra chance of a critical hit, in percent. */
+  critical?: number;
+  /** Armor: defense added while equipped. */
+  defense?: number;
 }
 
 /** Stats a player gains each level. */
@@ -29,22 +67,31 @@ export interface Growth {
   defense: number;
 }
 
+export interface EnemyDrop {
+  itemId: string;
+  /** Chance in percent that the item is left behind when the enemy is defeated. */
+  chance: number;
+}
+
 export interface EntityDefinition {
   id: string;
   kind: EntityKind;
   name: string;
-  assetKey: string;
-  portraitKey?: string;
+  /** Key of the record's pixel art in the content pack. */
+  artKey: string;
   stats?: Stats;
-  /** Enemies: behavior, actions per turn, and experience awarded when defeated. */
+  /** Enemies: behavior, actions per turn, experience awarded when defeated, and an item they may leave. */
   ai?: EnemyAi;
   speed?: number;
   exp?: number;
-  /** Players: stats gained per level, and turns per regenerated HP (0 for none). */
+  drop?: EnemyDrop;
+  /** Players: stats gained per level, turns per regenerated HP (0 for none), and starting equipment. */
   growth?: Growth;
   regen?: number;
-  /** Items: what using the item does. */
-  effect?: ItemEffect;
+  weaponId?: string;
+  armorId?: string;
+  /** Items: what the item is and does. */
+  item?: ItemProperties;
   blocks: boolean;
 }
 
@@ -53,14 +100,17 @@ export interface EntityInstance {
   definitionId: string;
   kind: EntityKind;
   name: string;
-  assetKey: string;
-  portraitKey?: string;
+  artKey: string;
   position: Position;
+  /** The direction the actor last moved, turned, or attacked in. */
+  facing: Direction;
   stats?: Stats;
   ai?: EnemyAi;
   speed?: number;
   exp?: number;
-  effect?: ItemEffect;
+  item?: ItemProperties;
+  /** Items: upgrades added by items such as whetstones. */
+  plus?: number;
   blocks: boolean;
   /** Enemies: where they last saw the player. */
   target?: Position;
@@ -70,7 +120,7 @@ export interface TileDefinition {
   id: string;
   name: string;
   blocks: boolean;
-  assetKey: string;
+  artKey: string;
 }
 
 export interface Placement {
@@ -142,20 +192,17 @@ export interface AssetSource {
   fallbackUrl?: string;
 }
 
-export interface AssetManifest {
-  images: Record<string, AssetSource>;
-  audio: Record<string, AssetSource>;
-}
-
 /** Game content resolved from the default and override workbooks. */
 export interface ContentPack {
   id: string;
   formatVersion: number;
   title: string;
   entryScenarioId: string;
-  systemPortraitKey: string;
   bgmKey?: string;
-  assets: AssetManifest;
+  /** Sound files by sound key, such as se.hit. */
+  audio: Record<string, AssetSource>;
+  /** Pixel art by art key. Records drawn without art have no entry and use placeholder art. */
+  art: Record<string, PixelArt>;
   tiles: TileDefinition[];
   entities: EntityDefinition[];
   boards: BoardDefinition[];
@@ -173,13 +220,25 @@ export interface FloorMap {
   playerStart: Position;
 }
 
-export interface InventoryItem {
+export interface InventoryItem extends ItemProperties {
   id: string;
   definitionId: string;
   name: string;
-  assetKey: string;
-  portraitKey?: string;
-  effect: ItemEffect;
+  artKey: string;
+  /** Upgrades added by items such as whetstones. */
+  plus: number;
+}
+
+export interface Equipment {
+  weapon?: InventoryItem;
+  armor?: InventoryItem;
+}
+
+/** The player's attack, defense, and critical-hit chance with equipment applied. */
+export interface CombatPower {
+  attack: number;
+  defense: number;
+  critical: number;
 }
 
 export interface Progress {
@@ -193,7 +252,8 @@ export interface GameMessage {
   id: number;
   text: string;
   speakerName: string;
-  portraitKey?: string;
+  /** Art of the speaker, when the speaker is a record with art. */
+  artKey?: string;
   soundKey?: string;
   tone?: MessageTone;
 }
@@ -212,6 +272,8 @@ export interface GameSnapshot {
   entities: EntityInstance[];
   player: EntityInstance;
   inventory: InventoryItem[];
+  equipment: Equipment;
+  combat: CombatPower;
   progress: Progress;
   messages: GameMessage[];
   latestMessage: GameMessage;

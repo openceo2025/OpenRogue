@@ -1,10 +1,18 @@
-import { checkMapRules, checkScenarioRules, mapTileIds, type ContentLookup, type RuleIssue } from "../contentRules";
+import {
+  checkMapRules,
+  checkPlayerRules,
+  checkScenarioRules,
+  mapTileIds,
+  type ContentLookup,
+  type RuleIssue,
+} from "../contentRules";
 import type {
   AssetSource,
   BoardDefinition,
   ContentPack,
   EntityDefinition,
   MapDefinition,
+  PixelArt,
   ScenarioDefinition,
   TileDefinition,
 } from "../types";
@@ -80,7 +88,7 @@ export function formatWorkbookIssue(issue: WorkbookIssue): string {
  * Combines the default workbook with an optional override workbook.
  *
  * The default workbook must be completely valid. An override sheet replaces the default record
- * with the same number only when the sheet is valid and keeps every map and scenario playable;
+ * with the same number only when the sheet is valid and keeps the start scenario playable;
  * otherwise the default record is used and the reason is reported.
  */
 export function resolveWorkbooks(defaults: WorkbookSource, override?: WorkbookSource): ResolvedWorkbooks {
@@ -97,13 +105,13 @@ export function resolveWorkbooks(defaults: WorkbookSource, override?: WorkbookSo
     fatal.push({
       workbook: defaults.source,
       message: "The game-001 sheet is missing.",
-      suggestion: "Add a game-001 sheet with title, startScenario, and systemPortrait.",
+      suggestion: "Add a game-001 sheet with title and startScenario.",
     });
   }
   const numbers = numberSets(defaultSet.records);
   for (const record of defaultSet.records.values()) fatal.push(...recordIssues(record, numbers, defaults.source));
   if (fatal.length > 0) throw new DefaultWorkbookError(fatal);
-  // Every default map and scenario must be playable on its own, including ones the game does not use yet.
+  // Every default map, player, and scenario must be playable on its own, including ones the game does not use yet.
   const defaultLookup = recordLookup(defaultSet.records);
   for (const record of [...defaultSet.records.values()].sort((left, right) => left.id.localeCompare(right.id))) {
     fatal.push(...playabilityIssues(record, defaultLookup).map((problem) => ruleIssue(record, problem, defaults.source)));
@@ -274,9 +282,9 @@ function recordIssues(record: ParsedRecord, numbers: Map<RecordKind, Set<number>
 }
 
 /**
- * Checks that the scenario the game starts with, and the map it is played on, are playable with the
- * overrides applied. Maps and scenarios the game does not use are not checked here, so placeholder
- * records never block overrides of the tiles they happen to use.
+ * Checks that the scenario the game starts with, its player, and the maps it is played on are
+ * playable with the overrides applied. Records the game does not use are not checked here, so
+ * placeholder records never block overrides of the records they happen to use.
  *
  * A failing override falls back to its default. If a default record fails, the override sheets it
  * depends on caused the problem; those are returned so the caller can disable them and try again.
@@ -320,19 +328,20 @@ function applyPlayabilityRules(
   };
 
   const scenarioId = (selection.get(recordId("game", 1))?.definition as GameDefinition).startScenarioId;
-  const mapIdsOfScenario = () => [
-    ...new Set((selection.get(scenarioId)?.definition as ScenarioDefinition).floors.map((floor) => floor.mapId)),
-  ];
+  const dependenciesOfScenario = () => {
+    const scenario = selection.get(scenarioId)?.definition as ScenarioDefinition;
+    return [...new Set(scenario.floors.map((floor) => floor.mapId)), scenario.playerDefinitionId];
+  };
   for (;;) {
-    const mapIds = mapIdsOfScenario();
-    for (const mapId of mapIds) {
-      const conflicts = resolveRecord(mapId);
+    const ids = dependenciesOfScenario();
+    for (const id of ids) {
+      const conflicts = resolveRecord(id);
       if (conflicts) return conflicts;
     }
     const conflicts = resolveRecord(scenarioId);
     if (conflicts) return conflicts;
-    // A scenario that fell back to its default may use other maps, which need checking too.
-    if (mapIdsOfScenario().join() === mapIds.join()) return undefined;
+    // A scenario that fell back to its default may use other maps or another player, which need checking too.
+    if (dependenciesOfScenario().join() === ids.join()) return undefined;
   }
 }
 
@@ -340,11 +349,13 @@ function recordLookup(records: Map<string, ParsedRecord>): ContentLookup {
   return {
     tile: (id) => records.get(id)?.definition as TileDefinition | undefined,
     map: (id) => records.get(id)?.definition as MapDefinition | undefined,
+    entity: (id) => records.get(id)?.definition as EntityDefinition | undefined,
   };
 }
 
 function playabilityIssues(record: ParsedRecord, lookup: ContentLookup): RuleIssue[] {
   if (record.kind === "map") return checkMapRules(record.definition as MapDefinition, lookup);
+  if (record.kind === "player") return checkPlayerRules(record.definition as EntityDefinition, lookup);
   if (record.kind === "scenario") return checkScenarioRules(record.definition as ScenarioDefinition, lookup);
   return [];
 }
@@ -357,6 +368,10 @@ function overriddenDependencies(
   const ids = new Set<string>();
   if (record.kind === "map") {
     for (const tileId of mapTileIds(record.definition as MapDefinition)) ids.add(tileId);
+  } else if (record.kind === "player") {
+    const player = record.definition as EntityDefinition;
+    if (player.weaponId) ids.add(player.weaponId);
+    if (player.armorId) ids.add(player.armorId);
   } else if (record.kind === "scenario") {
     const scenario = record.definition as ScenarioDefinition;
     ids.add(scenario.goalTileId);
@@ -394,18 +409,17 @@ function buildPack(
   overrideBaseUrl: string,
 ): ContentPack {
   const records = [...selection.values()].sort((left, right) => left.id.localeCompare(right.id));
-  const images: Record<string, AssetSource> = {};
   const audio: Record<string, AssetSource> = {};
+  const art: Record<string, PixelArt> = {};
   for (const record of records) {
     const defaultRecord = defaults.get(record.id);
     const isOverride = record !== defaultRecord;
     for (const asset of record.assets) {
       const url = assetUrl(isOverride ? overrideBaseUrl : defaultBaseUrl, asset.path);
       const fallback = isOverride ? defaultRecord?.assets.find((candidate) => candidate.key === asset.key) : undefined;
-      (asset.type === "image" ? images : audio)[asset.key] = fallback
-        ? { url, fallbackUrl: assetUrl(defaultBaseUrl, fallback.path) }
-        : { url };
+      audio[asset.key] = fallback ? { url, fallbackUrl: assetUrl(defaultBaseUrl, fallback.path) } : { url };
     }
+    if (record.art) art[record.id] = record.art;
   }
   const definitions = <T>(kind: RecordKind): T[] =>
     records.filter((record) => record.kind === kind).map((record) => record.definition as T);
@@ -415,9 +429,9 @@ function buildPack(
     formatVersion: WORKBOOK_FORMAT_VERSION,
     title: game.title,
     entryScenarioId: game.startScenarioId,
-    systemPortraitKey: game.systemPortraitKey,
     ...(game.bgmKey ? { bgmKey: game.bgmKey } : {}),
-    assets: { images, audio },
+    audio,
+    art,
     tiles: definitions<TileDefinition>("tile"),
     entities: [
       ...definitions<EntityDefinition>("player"),
