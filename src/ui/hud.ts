@@ -50,9 +50,9 @@ const DPAD: Array<[string, string, string]> = [
 /** The HTML around the play area: status, equipment, bag, map, log, touch controls, dialogs, and title and result screens. */
 export class Hud {
   private readonly elements = {} as Record<
-    "statusBar" | "stage" | "gameRoot" | "sidebar" | "strip" | "overlay" | "banner" | "toast" | "modal" | "turnButton" | "mapToggle",
+    "statusBar" | "stage" | "gameRoot" | "sidebar" | "strip" | "overlay" | "banner" | "toast" | "modal" | "turnButton",
     HTMLElement
-  > & { minimapFloat: HTMLCanvasElement };
+  > & { minimapPanel: HTMLCanvasElement };
   private workbookHtml = "";
   private workbookProblems = 0;
   private toastTimer: number | undefined;
@@ -63,6 +63,12 @@ export class Hud {
     private readonly options: HudOptions,
   ) {}
 
+  /** The area the play view is fitted into. */
+  get stage(): HTMLElement {
+    return this.elements.stage;
+  }
+
+  /** The element holding the game canvas, sized to the fixed view. */
   get gameRoot(): HTMLElement {
     return this.elements.gameRoot;
   }
@@ -72,14 +78,15 @@ export class Hud {
       <header id="status-bar"></header>
       <main id="stage">
         <div id="game-root"></div>
-        <canvas id="minimap-float" width="240" height="160" aria-label="Map of the explored floor"></canvas>
-        <button id="map-toggle" type="button" data-action="toggle-map">Map</button>
         <div id="banner" aria-live="polite"></div>
         <div id="toast" role="status"></div>
-        <div id="overlay" hidden></div>
       </main>
+      <div id="overlay" hidden></div>
       <aside id="sidebar"></aside>
-      <section id="message-strip" data-action="menu" aria-live="polite"></section>
+      <section id="info-panel">
+        <canvas id="minimap-panel" width="240" height="160" aria-label="Map of the explored floor"></canvas>
+        <div id="message-strip" data-action="menu" aria-live="polite"></div>
+      </section>
       <nav id="pad" aria-label="Touch controls">
         <div id="dpad">${DPAD.map(([direction, arrow, label]) =>
           direction
@@ -106,8 +113,7 @@ export class Hud {
       toast: find("#toast"),
       modal: find("#modal"),
       turnButton: find('#pad [data-pad="turn"]'),
-      mapToggle: find("#map-toggle"),
-      minimapFloat: find("#minimap-float") as HTMLCanvasElement,
+      minimapPanel: find("#minimap-panel") as HTMLCanvasElement,
     });
   }
 
@@ -130,16 +136,15 @@ export class Hud {
 
   render(view: HudView): void {
     const { snapshot } = view;
-    this.elements.statusBar.innerHTML = this.statusBarHtml(snapshot);
+    this.elements.statusBar.innerHTML = this.statusBarHtml(snapshot, view.mapOpen);
     this.elements.sidebar.innerHTML = this.sidebarHtml(view);
-    this.elements.strip.innerHTML = `<ol>${snapshot.messages.slice(-2).map(messageItem).join("")}</ol>`;
+    this.elements.strip.innerHTML = `<ol>${snapshot.messages.slice(-6).map(messageItem).join("")}</ol>`;
     this.elements.turnButton.classList.toggle("active", view.turnMode);
     this.elements.turnButton.setAttribute("aria-pressed", String(view.turnMode));
-    this.elements.stage.classList.toggle("map-open", view.mapOpen);
-    this.elements.mapToggle.textContent = view.mapOpen ? "Hide map" : "Map";
+    this.root.classList.toggle("map-open", view.mapOpen);
     const sideMap = this.elements.sidebar.querySelector<HTMLCanvasElement>("canvas.minimap");
     if (sideMap) this.drawMinimap(sideMap, snapshot);
-    if (view.mapOpen) this.drawMinimap(this.elements.minimapFloat, snapshot);
+    if (view.mapOpen) this.drawMinimap(this.elements.minimapPanel, snapshot);
     this.renderModal(view);
   }
 
@@ -156,6 +161,7 @@ export class Hud {
           <li><b>Face, then strike.</b> Walking into an enemy only turns you toward it. Press <kbd>F</kbd> or tap <b>Attack</b> to swing.</li>
           <li><b>Time your swings.</b> Swinging at empty air passes a turn, so an enemy steps next to you and you strike first.</li>
           <li><b>Gear up.</b> Use a weapon or armor from the bag to equip it. Every item explains what it does when you inspect it.</li>
+          <li class="touch-tip"><b>Tap the map.</b> Touch to face that way, slide to aim, and let go to take one step.</li>
         </ul>
         <button type="button" class="primary-button" data-action="start">Start <kbd>Enter</kbd></button>
         ${best ? `<p class="best">Best run: floor ${best.deepestFloor} · level ${best.highestLevel}${best.clears > 0 ? ` · ${best.clears} escape${best.clears === 1 ? "" : "s"}` : ""}</p>` : ""}
@@ -207,7 +213,7 @@ export class Hud {
     this.toastTimer = window.setTimeout(() => toast.classList.remove("show"), 2200);
   }
 
-  private statusBarHtml(snapshot: GameSnapshot): string {
+  private statusBarHtml(snapshot: GameSnapshot, mapOpen: boolean): string {
     const stats = snapshot.player.stats ?? { hp: 0, maxHp: 1, attack: 0, defense: 0 };
     const hp = percent(stats.hp, stats.maxHp);
     const xp = percent(snapshot.progress.exp, snapshot.progress.expToNext);
@@ -220,6 +226,7 @@ export class Hud {
       </div>
       <span class="sb-stat">ATK<b>${snapshot.combat.attack}</b></span>
       <span class="sb-stat">DEF<b>${snapshot.combat.defense}</b></span>
+      <button type="button" class="icon-button map-button${mapOpen ? " active" : ""}" data-action="toggle-map" aria-pressed="${mapOpen}" aria-label="Map">MAP</button>
       <button type="button" class="icon-button${this.workbookProblems > 0 ? " alert" : ""}" data-action="menu" aria-label="Menu">☰</button>`;
   }
 
@@ -270,7 +277,7 @@ export class Hud {
         <ol>${[...snapshot.messages].reverse().map(messageItem).join("")}</ol>
       </section>
       <section class="panel keys">
-        <p><kbd>WASD</kbd>/<kbd>↑↓←→</kbd> move · <kbd>QEZC</kbd> diagonal · <kbd>Shift</kbd>+dir turn · <kbd>F</kbd> attack · <kbd>Space</kbd> wait · <kbd>1</kbd>–<kbd>8</kbd> items</p>
+        <p><kbd>WASD</kbd>/<kbd>↑↓←→</kbd> move · two at once or <kbd>QEZC</kbd> diagonal · <kbd>Shift</kbd>+dir turn · <kbd>F</kbd> attack · <kbd>Space</kbd> wait · <kbd>1</kbd>–<kbd>8</kbd> items</p>
       </section>`;
   }
 
@@ -473,13 +480,15 @@ function helpHtml(): string {
     <ul class="effects">
       <li>Walking into an enemy or a wall only turns you to face it and does not use a turn.</li>
       <li>Attack swings at the tile you face. A swing always uses a turn, even when nothing is there.</li>
+      <li>When an enemy attacks you, you turn to face it, so your next Attack strikes back.</li>
       <li>Let an approaching enemy step next to you by swinging or waiting, then strike first.</li>
       <li>Enemies with speed 2 act twice per turn; you cannot outrun them.</li>
+      <li>Every screen shows the same 17 × 11 tiles around you, so the dungeon is just as hard on a phone as on a computer.</li>
     </ul>
     <h3>Keyboard</h3>
     <table class="controls">
       <tr><th>Move</th><td><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>, arrows, or numpad</td></tr>
-      <tr><th>Diagonal</th><td><kbd>Q</kbd><kbd>E</kbd><kbd>Z</kbd><kbd>C</kbd> or numpad</td></tr>
+      <tr><th>Diagonal</th><td>Two direction keys at once, such as <kbd>↑</kbd>+<kbd>→</kbd>, or hold one and press the other · <kbd>Q</kbd><kbd>E</kbd><kbd>Z</kbd><kbd>C</kbd> or numpad</td></tr>
       <tr><th>Turn only</th><td><kbd>Shift</kbd> + direction, or <kbd>T</kbd> to lock turning</td></tr>
       <tr><th>Attack</th><td><kbd>F</kbd> or <kbd>Enter</kbd></td></tr>
       <tr><th>Wait</th><td><kbd>Space</kbd> or numpad <kbd>5</kbd></td></tr>
@@ -488,7 +497,8 @@ function helpHtml(): string {
     </table>
     <h3>Touch</h3>
     <ul class="effects">
-      <li>The pad moves you. TURN in its center locks turning, so the pad turns you without moving.</li>
+      <li>Touch the map to face toward that spot, slide your finger to change direction, and let go to take one step that way.</li>
+      <li>The pad moves you too. TURN in its center locks turning, so the pad turns you without moving.</li>
       <li>ATTACK swings, WAIT passes a turn, and BAG shows your equipment and items. Hold a button to repeat it.</li>
     </ul>`;
 }

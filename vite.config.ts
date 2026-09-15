@@ -18,9 +18,22 @@ function reloadOnContentChange(): Plugin {
   };
 }
 
-export default defineConfig({
-  plugins: [reloadOnContentChange()],
-  server: {
-    port: 5173,
-  },
-});
+export default defineConfig(({ mode }) =>
+  mode === "standalone"
+    ? {
+        // One script with the workbooks and sounds inside, for hosts that serve the page but do not let it fetch files.
+        base: "./",
+        publicDir: false,
+        build: {
+          outDir: "dist-standalone",
+          chunkSizeWarningLimit: 8000,
+          rollupOptions: { output: { inlineDynamicImports: true } },
+        },
+      }
+    : {
+        plugins: [reloadOnContentChange()],
+        server: {
+          port: 5173,
+        },
+      },
+);

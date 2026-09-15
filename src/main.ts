@@ -4,12 +4,16 @@ import { GameEngine } from "./core/GameEngine";
 import type { GameCommand, GameCommandResult } from "./core/gameProtocol";
 import type { Direction, EquipmentSlot, GameSnapshot } from "./core/types";
 import { formatWorkbookIssue, type WorkbookReport, type WorkbookSource } from "./core/workbook/resolve";
-import { RogueScene } from "./scene/RogueScene";
+import { RogueScene, VIEW_COLUMNS, VIEW_ROWS } from "./scene/RogueScene";
 import { ArtLibrary } from "./ui/art";
+import { DirectionKeys } from "./ui/directionKeys";
 import { Hud, type BestRecord, type ItemSource, type ModalState } from "./ui/hud";
 import "./styles.css";
 
 const KEY_REPEAT_MS = 110;
+/** Arrow and WASD keys wait this long for a second key that would make the step diagonal. */
+const KEY_CHORD_MS = 100;
+const KEY_HOLD_DELAY_MS = 240;
 const PAD_REPEAT_DELAY_MS = 260;
 const PAD_REPEAT_MS = 150;
 const RESTART_CONFIRM_MS = 2200;
@@ -30,15 +34,8 @@ const NUMPAD_DIRECTIONS: Record<string, Direction> = {
   Numpad3: "southeast",
 };
 
-const KEY_DIRECTIONS: Record<string, Direction> = {
-  arrowup: "north",
-  w: "north",
-  arrowdown: "south",
-  s: "south",
-  arrowleft: "west",
-  a: "west",
-  arrowright: "east",
-  d: "east",
+/** Arrow keys and WASD go through DirectionKeys, which combines them into diagonals. */
+const DIAGONAL_KEYS: Record<string, Direction> = {
   q: "northwest",
   e: "northeast",
   z: "southwest",
@@ -58,6 +55,11 @@ class GameApp {
   private mapOpen = true;
   private restartArmedAt = Number.NEGATIVE_INFINITY;
   private lastKeyAt = Number.NEGATIVE_INFINITY;
+  private shiftHeld = false;
+  private readonly directionKeys = new DirectionKeys(
+    { chordMs: KEY_CHORD_MS, repeatDelayMs: KEY_HOLD_DELAY_MS, repeatMs: KEY_REPEAT_MS },
+    (direction) => this.keyStep(direction),
+  );
   private readonly hud: Hud;
   private readonly scene: RogueScene;
   private game?: Phaser.Game;
@@ -84,27 +86,34 @@ class GameApp {
   start(): void {
     this.hud.mount();
     this.hud.setWorkbook(this.content.report, []);
-    const root = this.hud.gameRoot;
-    const { width, height } = cssSize(root);
-    const ratio = pixelRatio();
+    // The phone layout reserves exactly the view's shape for the play area.
+    document.documentElement.style.setProperty("--view-columns", String(VIEW_COLUMNS));
+    document.documentElement.style.setProperty("--view-rows", String(VIEW_ROWS));
+    const view = this.fitView();
     this.game = new Phaser.Game({
       type: Phaser.AUTO,
-      parent: root,
+      parent: this.hud.gameRoot,
       backgroundColor: "#06070b",
       pixelArt: true,
       scale: {
         mode: Phaser.Scale.NONE,
-        width: Math.max(1, Math.round(width * ratio)),
-        height: Math.max(1, Math.round(height * ratio)),
-        zoom: 1 / ratio,
+        width: view?.deviceWidth ?? 1,
+        height: view?.deviceHeight ?? 1,
+        zoom: 1 / (view?.ratio ?? 1),
       },
       input: { keyboard: false, mouse: false, touch: false, gamepad: false },
       scene: this.scene,
     });
-    new ResizeObserver(() => this.resize()).observe(root);
+    new ResizeObserver(() => this.resize()).observe(this.hud.stage);
     window.addEventListener("keydown", (event) => this.onKey(event));
+    window.addEventListener("keyup", (event) => {
+      this.shiftHeld = event.shiftKey;
+      this.directionKeys.release(event.code);
+    });
+    window.addEventListener("blur", () => this.directionKeys.reset());
     document.addEventListener("click", (event) => this.onClick(event));
     this.bindPad();
+    this.bindMapTouch();
   }
 
   private onSceneReady(): void {
@@ -114,12 +123,31 @@ class GameApp {
 
   private resize(): void {
     if (!this.game) return;
-    const { width, height } = cssSize(this.hud.gameRoot);
-    if (width === 0 || height === 0) return;
+    const view = this.fitView();
+    if (!view) return;
+    // Resize first: Phaser only restyles the canvas to the new size when the zoom is set.
+    this.game.scale.resize(view.deviceWidth, view.deviceHeight);
+    this.game.scale.setZoom(1 / view.ratio);
+    if (this.phase !== "loading") this.scene.applyViewport(view.tilePixels);
+  }
+
+  /**
+   * Sizes the play view to exactly VIEW_COLUMNS × VIEW_ROWS tiles, as large as the stage allows, so the
+   * screen size changes only how big the dungeon looks, never how much of it is visible.
+   */
+  private fitView(): ViewSize | undefined {
+    const { width, height } = cssSize(this.hud.stage);
+    if (width === 0 || height === 0) return undefined;
     const ratio = pixelRatio();
-    this.game.scale.setZoom(1 / ratio);
-    this.game.scale.resize(Math.round(width * ratio), Math.round(height * ratio));
-    if (this.phase !== "loading") this.scene.applyViewport(width, height, ratio);
+    const fit = Math.max(1, Math.floor(Math.min((width * ratio) / VIEW_COLUMNS, (height * ratio) / VIEW_ROWS)));
+    // Whole multiples of 16 device pixels draw every art pixel the same size; give that up when it would waste much of the screen.
+    const snapped = Math.floor(fit / 16) * 16;
+    const tilePixels = snapped >= fit * 0.85 ? snapped : fit;
+    const view: ViewSize = { ratio, tilePixels, deviceWidth: tilePixels * VIEW_COLUMNS, deviceHeight: tilePixels * VIEW_ROWS };
+    const root = this.hud.gameRoot;
+    root.style.width = `${view.deviceWidth / ratio}px`;
+    root.style.height = `${view.deviceHeight / ratio}px`;
+    return view;
   }
 
   /** The first run uses the seed from a ?seed= URL parameter when there is one, so a dungeon can be replayed. */
@@ -140,8 +168,7 @@ class GameApp {
     this.turnMode = false;
     this.phase = "title";
     this.scene.showFloor(this.snapshot);
-    const { width, height } = cssSize(this.hud.gameRoot);
-    if (width > 0 && height > 0) this.scene.applyViewport(width, height, pixelRatio());
+    this.resize();
     this.render();
     if (skipTitle) this.beginRun();
     else this.hud.showTitle(this.snapshot, readBestRecord());
@@ -194,7 +221,15 @@ class GameApp {
     this.play(turnOnly || this.turnMode ? { type: "Turn", direction } : { type: "MovePlayer", direction });
   }
 
+  /** A step from the arrow or WASD keys; returns whether holding the keys should keep stepping. */
+  private keyStep(direction: Direction): boolean {
+    if (this.phase !== "playing" || this.modal) return false;
+    this.step(direction, this.shiftHeld);
+    return !this.shiftHeld && !this.turnMode;
+  }
+
   private onKey(event: KeyboardEvent): void {
+    this.shiftHeld = event.shiftKey;
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     const key = event.key.toLowerCase();
     if (this.phase === "title") {
@@ -216,12 +251,17 @@ class GameApp {
       this.onModalKey(event, key);
       return;
     }
+    if (DirectionKeys.handles(event.code)) {
+      event.preventDefault();
+      if (!event.repeat) this.directionKeys.press(event.code);
+      return;
+    }
     const now = performance.now();
     if (event.repeat && now - this.lastKeyAt < KEY_REPEAT_MS) {
       event.preventDefault();
       return;
     }
-    const direction = NUMPAD_DIRECTIONS[event.code] ?? KEY_DIRECTIONS[key];
+    const direction = NUMPAD_DIRECTIONS[event.code] ?? DIAGONAL_KEYS[key];
     const digit = /^Digit([1-8])$/.exec(event.code);
     let handled = true;
     if (direction) this.step(direction, event.shiftKey);
@@ -313,6 +353,55 @@ class GameApp {
     }
   }
 
+  /**
+   * Touching the map faces the player toward the touch without using a turn, sliding the finger re-aims, and
+   * lifting it steps one tile that way. Sliding back onto the player cancels the step. Mouse clicks are ignored.
+   */
+  private bindMapTouch(): void {
+    const root = this.hud.gameRoot;
+    let pointerId: number | undefined;
+    let aim: Direction | undefined;
+    const aimAt = (event: PointerEvent): Direction | undefined => {
+      const canvas = root.querySelector("canvas");
+      const rect = canvas?.getBoundingClientRect();
+      if (!canvas || !rect || rect.width === 0 || rect.height === 0) return undefined;
+      return this.scene.directionAt(
+        ((event.clientX - rect.left) * canvas.width) / rect.width,
+        ((event.clientY - rect.top) * canvas.height) / rect.height,
+      );
+    };
+    const face = (direction: Direction | undefined) => {
+      aim = direction;
+      if (direction && this.snapshot?.player.facing !== direction) this.play({ type: "Turn", direction });
+    };
+    const release = (event: Event) => {
+      if ((event as PointerEvent).pointerId !== pointerId) return;
+      pointerId = undefined;
+      aim = undefined;
+    };
+    root.addEventListener("pointerdown", (event) => {
+      if (event.pointerType === "mouse" || pointerId !== undefined || this.phase !== "playing" || this.modal) return;
+      event.preventDefault();
+      pointerId = event.pointerId;
+      root.setPointerCapture(event.pointerId);
+      face(aimAt(event));
+    });
+    root.addEventListener("pointermove", (event) => {
+      if (event.pointerId !== pointerId) return;
+      const direction = aimAt(event);
+      if (direction !== aim) face(direction);
+    });
+    root.addEventListener("pointerup", (event) => {
+      if (event.pointerId !== pointerId) return;
+      const direction = aim;
+      release(event);
+      if (direction && this.phase === "playing" && !this.modal) this.step(direction, false);
+    });
+    root.addEventListener("pointercancel", release);
+    root.addEventListener("lostpointercapture", release);
+    root.addEventListener("contextmenu", (event) => event.preventDefault());
+  }
+
   /** Runs a touch control; returns whether holding it down should repeat it. */
   private onPad(button: HTMLButtonElement): boolean {
     if (this.modal) return false;
@@ -399,6 +488,14 @@ class GameApp {
   }
 }
 
+interface ViewSize {
+  ratio: number;
+  /** Canvas pixels per tile. */
+  tilePixels: number;
+  deviceWidth: number;
+  deviceHeight: number;
+}
+
 function cssSize(element: HTMLElement): { width: number; height: number } {
   const rect = element.getBoundingClientRect();
   return { width: Math.floor(rect.width), height: Math.floor(rect.height) };
@@ -435,6 +532,11 @@ function updateBestRecord(snapshot: GameSnapshot): BestRecord {
 }
 
 async function loadContent(): Promise<LoadedGameContent> {
+  if (import.meta.env.MODE === "standalone") {
+    // The standalone build carries its workbooks and sounds in the script instead of fetching them.
+    const { loadEmbeddedContent } = await import("./embedded");
+    return loadEmbeddedContent();
+  }
   const [defaultText, overrideText] = await Promise.all([fetchText(defaultWorkbook.url, true), fetchText(overrideWorkbook.url, false)]);
   const defaults: WorkbookSource = { text: defaultText ?? "", source: defaultWorkbook.source, baseUrl: defaultWorkbook.baseUrl };
   const override: WorkbookSource | undefined =

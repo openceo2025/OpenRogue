@@ -72,6 +72,7 @@ This restates the owner's original concept. The original specification document 
 ### 2026-09-14: Attacks Use An Attack Command, On Every Screen
 
 - Walking into an enemy or a wall only turns the player to face it and spends no turn. An explicit attack command swings at the faced tile and always spends a turn, so swinging at empty air lets the player time an approaching enemy.
+- An enemy's attack turns the player to face that enemy (the last attacker, when several strike in one turn), so the attack command strikes back without a manual turn.
 - The game must be playable in desktop browsers, on tablets, and on phones in portrait and landscape. Touch controls are adapters over the same commands as the keyboard.
 
 ### 2026-09-15: Records Are Rows In List Sheets
@@ -83,6 +84,11 @@ This supersedes "Each record occupies exactly one sheet" and the spawn boards of
 - Data that is two-dimensional gets its own sheet: a hand-drawn map layout (`map-NNN`) and an animated drawing (such as `enemy-art-004`, frames side by side). Still drawings, such as items and most tiles, are stacked in one sheet per record type. All drawings share the palette sheet.
 - Different records never sit side by side, so an inserted or deleted row or column can break at most one record. Whatever cannot be read falls back to the default, part by part: a row, the floors of a scenario, a layout, a drawing, or a palette key.
 - Spreadsheet protection is a guard, not a guarantee. The shipped workbooks lock headers, block inserting and deleting rows and columns, and offer lists for choice columns, but the game validates every workbook as if it were unprotected.
+
+### 2026-09-15: Every Screen Shows The Same View
+
+- The play view always shows 17 × 11 tiles around the player (`VIEW_COLUMNS` and `VIEW_ROWS` in `src/scene/RogueScene.ts`): 17 columns cover the sight radius on both sides, and 11 rows match what computer screens showed before. Screen size changes how large the tiles are drawn, never how much of the dungeon is visible, so a run is equally hard on a phone and a computer. Spare space goes to the interface, not to more map.
+- On touch screens, touching the map faces the player toward the touch without spending a turn, sliding re-aims, and lifting the finger steps one tile that way. The touch pad remains.
 
 ## Commercial Thesis
 
@@ -111,7 +117,7 @@ As of September 2026, the useful foundation is:
 - The Vite dev server reloads the page when a workbook or content file is saved.
 - `src/core/GameEngine.ts` contains renderer-independent turn-based rules: eight-direction movement with facing, an attack command whose swings always spend a turn, field of view with explored memory, enemy AI with pathfinding (chaser, wander, guard, and two-action speed), combat with variance and critical hits, experience and levels, weapon and armor equipment with upgrades, enemy drops, dropping items, an eight-slot bag with declarative item effects, and multi-floor scenarios with seeded rooms-and-corridors generation (`src/core/mapGenerator.ts`). `src/core/itemText.ts` explains items in plain sentences.
 - The Phaser scene (`src/scene/RogueScene.ts`) turns workbook pixel art into textures and animations and animates domain events: walking with a bob, swings, hits and critical hits, deaths, drops, pickups, item effects, level-ups, and floor transitions, with fog of war, enemy HP bars, and a facing marker.
-- The HTML interface (`src/ui/`, wired up in `src/main.ts`) adapts to desktop, tablet, and phone portrait and landscape layouts: a sidebar or status bar, a touch pad whose buttons send the same commands as the keyboard, a bag with item details and equipment comparisons, a minimap, a log, a menu, and title and result screens.
+- The HTML interface (`src/ui/`, wired up in `src/main.ts`) adapts to desktop, tablet, and phone portrait and landscape layouts around a fixed 17 × 11 tile view: a sidebar or status bar, a touch pad and touch-to-step on the map that send the same commands as the keyboard, a bag with item details and equipment comparisons, a minimap, a log, a menu, and title and result screens.
 - `npm run playtest` plays the start scenario headlessly with a simple bot over many seeds and reports how often it escapes and where it falls.
 - `GameEngine` accepts typed commands, emits ordered domain events, records seeded randomness, and supports versioned save/restore and replay documents.
 - Save restoration verifies engine and content compatibility and reproduces the saved state from its command history before accepting it.

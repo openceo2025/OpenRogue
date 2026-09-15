@@ -14,6 +14,14 @@ import type { ArtLibrary, ArtRole } from "../ui/art";
 
 /** World pixels per map cell. Pixel art is scaled up to fill a cell. */
 export const TILE = 48;
+/**
+ * Every screen shows exactly this many tiles around the player, so a phone sees as much of the dungeon as a
+ * computer. 17 columns cover the sight radius on both sides; 11 rows match what a computer screen showed before.
+ */
+export const VIEW_COLUMNS = 17;
+export const VIEW_ROWS = 11;
+/** The eight 45° sectors counted clockwise from east, with screen y pointing down. */
+const SECTOR_DIRECTIONS: Direction[] = ["east", "southeast", "south", "southwest", "west", "northwest", "north", "northeast"];
 const MOVE_MS = 140;
 const ENEMY_PHASE_MS = 120;
 const ENEMY_ATTACK_GAP_MS = 240;
@@ -59,7 +67,9 @@ export class RogueScene extends Phaser.Scene {
   }
 
   preload(): void {
-    for (const [key, source] of Object.entries(this.pack.audio)) this.load.audio(key, source.url);
+    for (const [key, source] of Object.entries(this.pack.audio)) {
+      if (!source.url.startsWith("data:")) this.load.audio(key, source.url);
+    }
   }
 
   create(): void {
@@ -67,11 +77,12 @@ export class RogueScene extends Phaser.Scene {
     for (const role of ["player", "enemy", "item", "tile"] as const) this.addArtTexture(`art:placeholder:${role}`, this.library.placeholder(role));
     this.cameras.main.setBackgroundColor("#06070b");
     this.marker = this.add.graphics().setDepth(11);
+    this.decodeEmbeddedSounds();
     const notes: string[] = [];
     let queued = false;
     if (!(this.sound instanceof Phaser.Sound.NoAudioSoundManager)) {
       for (const [key, source] of Object.entries(this.pack.audio)) {
-        if (this.cache.audio.exists(key)) continue;
+        if (this.cache.audio.exists(key) || source.url.startsWith("data:")) continue;
         notes.push(`${source.url} could not be loaded${source.fallbackUrl ? ", so the default sound is used" : ""}.`);
         if (source.fallbackUrl) {
           this.load.audio(key, source.fallbackUrl);
@@ -88,6 +99,21 @@ export class RogueScene extends Phaser.Scene {
     }
   }
 
+  /** Decodes sounds given as data URLs, as in the standalone build, straight into the audio cache without the loader fetching them. */
+  private decodeEmbeddedSounds(): void {
+    if (!(this.sound instanceof Phaser.Sound.WebAudioSoundManager)) return;
+    const context = this.sound.context;
+    for (const [key, source] of Object.entries(this.pack.audio)) {
+      if (!source.url.startsWith("data:")) continue;
+      const binary = atob(source.url.slice(source.url.indexOf(",") + 1));
+      const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
+      context.decodeAudioData(bytes.buffer).then(
+        (buffer) => this.cache.audio.add(key, buffer),
+        () => undefined,
+      );
+    }
+  }
+
   update(time: number): void {
     for (const tile of this.animatedTiles) {
       if (tile.image.visible) tile.image.setFrame(Math.floor((time / 1000) * tile.frameRate) % tile.frames);
@@ -96,16 +122,27 @@ export class RogueScene extends Phaser.Scene {
     this.drawFacingMarker();
   }
 
-  /** Fits the camera to the play area so pixel art stays crisp: every art pixel covers a whole number of screen pixels. */
-  applyViewport(cssWidth: number, cssHeight: number, pixelRatio: number): void {
-    const narrow = cssWidth < 640;
-    const columns = narrow ? 9.5 : 15.5;
-    const rows = narrow ? 9.5 : 11.5;
-    const cssPerTile = Phaser.Math.Clamp(Math.min(cssWidth / columns, cssHeight / rows), 26, 84);
-    const devicePerTile = Math.max(16, Math.round((cssPerTile * pixelRatio) / 16) * 16);
-    this.cameras.main.setZoom(devicePerTile / TILE);
+  /**
+   * Zooms the camera so one tile covers the given number of canvas pixels. The canvas is always
+   * VIEW_COLUMNS × VIEW_ROWS tiles, so every screen shows the same part of the dungeon.
+   */
+  applyViewport(canvasPixelsPerTile: number): void {
+    this.cameras.main.setZoom(canvasPixelsPerTile / TILE);
     const player = this.snapshot && this.actors.get(this.snapshot.player.id);
     if (player) this.cameras.main.centerOn(player.sprite.x, player.sprite.y);
+  }
+
+  /** The direction from the player toward a canvas pixel, or undefined when the pixel is on the player's own tile. */
+  directionAt(canvasX: number, canvasY: number): Direction | undefined {
+    const snapshot = this.snapshot;
+    if (!snapshot || snapshot.status !== "playing") return undefined;
+    const point = this.cameras.main.getWorldPoint(canvasX, canvasY);
+    const player = center(snapshot.player.position);
+    const dx = point.x - player.x;
+    const dy = point.y - player.y;
+    if (Math.abs(dx) < TILE / 2 && Math.abs(dy) < TILE / 2) return undefined;
+    const sector = ((Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) % 8) + 8) % 8;
+    return SECTOR_DIRECTIONS[sector];
   }
 
   showFloor(snapshot: GameSnapshot): void {
@@ -170,8 +207,9 @@ export class RogueScene extends Phaser.Scene {
     for (const event of events) {
       switch (event.type) {
         case "ActorTurned": {
+          // A turn caused by an enemy's attack shows when that attack lands.
           const view = this.actors.get(event.actorId);
-          if (view) this.applyFacing(view, event.facing);
+          if (view) at(anchor, () => this.applyFacing(view, event.facing));
           break;
         }
         case "MovementBlocked":

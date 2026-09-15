@@ -111,6 +111,26 @@ describe("GameEngine", () => {
     expect(hit.events.find((event) => event.type === "DamageDealt")).toMatchObject({ attackerId: hit.snapshot.player.id });
   });
 
+  it("turns the player toward an enemy that attacks, so the next attack strikes back", () => {
+    const engine = engineFor((book) => {
+      book.enemies.set(1, enemy({ maxHp: 20 }));
+      layout(book, { grid: LONG_ROOM, placements: [["enemy", 1, 2, 2]] });
+    });
+    engine.turn("north");
+
+    const waited = engine.wait();
+    const types = waited.events.map((event) => event.type);
+    expect(types.indexOf("ActorTurned")).toBeGreaterThan(types.indexOf("AttackMade"));
+    expect(waited.events.find((event) => event.type === "ActorTurned")).toMatchObject({
+      actorId: waited.snapshot.player.id,
+      facing: "southeast",
+    });
+    expect(waited.snapshot.player.facing).toBe("southeast");
+
+    const struck = engine.attack();
+    expect(struck.events[0]).toMatchObject({ type: "AttackMade", outcome: "hit", at: { x: 2, y: 2 } });
+  });
+
   it("cannot attack past a wall corner", () => {
     const grid = [
       [2, 2, 2, 2, 2],

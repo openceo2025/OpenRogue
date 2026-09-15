@@ -16,7 +16,7 @@ try {
   const input = parseFods(await readFile(resolve(options.input), "utf8"), options.input);
   const boards = options.boards ? parseFods(await readFile(resolve(options.boards), "utf8"), options.boards) : undefined;
   const { workbook, palette, notes } = migrateVersion3Workbook(input, { boards });
-  await writeFile(resolve(options.output), writeFods(workbook, workbookPresentation({ role: options.role, palette })));
+  await writeFile(resolve(options.output), writeFods(workbook, workbookPresentation({ role: options.role, sheets: workbook.sheets, palette })));
   console.log(`Wrote ${options.output} (format version 4, ${workbook.sheets.length} sheets).`);
   for (const note of notes) console.log(`NOTE ${note}`);
   console.log(`Check it with: npm run validate:content -- ${options.role === "default" ? `--default ${options.output} --no-override` : `--override ${options.output}`}`);

@@ -13,7 +13,7 @@ import type {
   Stats,
 } from "./types";
 
-export const ENGINE_VERSION = "0.4.0";
+export const ENGINE_VERSION = "0.5.0";
 export const GAME_SAVE_VERSION = 3;
 export const GAME_REPLAY_VERSION = 3;
 export const DEFAULT_GAME_SEED = 0x6d2b79f5;
@@ -28,6 +28,7 @@ export type GameStat = keyof Stats;
 /**
  * Player input. Moving and turning into a wall or an enemy only changes facing and never spends a
  * turn; attacking always swings in the facing direction and spends a turn, even when nothing is there.
+ * An enemy that attacks the player turns the player toward it.
  */
 export type GameCommand =
   | { type: "MovePlayer"; direction: Direction }

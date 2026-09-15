@@ -80,7 +80,7 @@ code {
 }
 
 #status-bar,
-#message-strip,
+#info-panel,
 #pad {
   display: none;
 }
@@ -96,9 +96,16 @@ code {
   background: var(--bg);
 }
 
+/* Sized from script to the fixed tile count and centered in the stage. */
 #game-root {
   position: absolute;
   inset: 0;
+  margin: auto;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
 #game-root canvas {
@@ -487,12 +494,109 @@ code {
   line-height: 1.9;
 }
 
-/* Floating layers over the play area. */
-#minimap-float,
-#map-toggle {
-  display: none;
+/* The compact status bar, map, and messages used when the sidebar is hidden. */
+.chip {
+  flex: none;
+  border-radius: 6px;
+  background: var(--panel-raised);
+  padding: 3px 7px;
+  font-weight: 900;
 }
 
+.chip small {
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.sb-bars {
+  flex: 1;
+  min-width: 60px;
+}
+
+.sb-bars .gauge {
+  height: 16px;
+  margin-bottom: 3px;
+}
+
+.sb-bars .gauge b {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  text-shadow: 0 1px 2px #000;
+}
+
+.sb-bars .gauge.thin {
+  height: 4px;
+  margin: 0;
+  border: 0;
+}
+
+.sb-stat {
+  flex: none;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 800;
+}
+
+.sb-stat b {
+  margin-left: 3px;
+  color: var(--text);
+  font-size: 14px;
+}
+
+#status-bar .map-button {
+  width: auto;
+  padding: 0 8px;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+}
+
+#status-bar .map-button.active {
+  border-color: #9ecbff;
+  color: #9ecbff;
+}
+
+#minimap-panel {
+  display: none;
+  border-radius: 6px;
+  image-rendering: pixelated;
+}
+
+#app.map-open #minimap-panel {
+  display: block;
+}
+
+#message-strip {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+#message-strip ol {
+  display: grid;
+  gap: 2px;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+  line-height: 1.3;
+}
+
+#message-strip li {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+#message-strip li:not(:last-child) {
+  opacity: 0.6;
+}
+
+/* Floating layers over the play area. */
 #banner {
   position: absolute;
   top: 12%;
@@ -642,6 +746,12 @@ code {
 
 .tips b {
   color: var(--gold);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .tips .touch-tip {
+    display: none;
+  }
 }
 
 .primary-button,
@@ -1088,15 +1198,18 @@ table.controls td {
   }
 }
 
-/* Phones and narrow windows in portrait. */
+/*
+ * Phones and narrow windows in portrait. The play area takes the full width at the view's fixed shape, and the
+ * map and messages take the height left above the touch controls instead of showing more of the dungeon.
+ */
 @media (max-width: 899px) {
   #app {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr) auto auto;
+    grid-template-rows: auto minmax(0, calc(100vw * var(--view-rows) / var(--view-columns))) minmax(64px, 1fr) auto;
     grid-template-areas:
       "status"
       "stage"
-      "strip"
+      "info"
       "pad";
     gap: 0;
     padding: 0;
@@ -1122,83 +1235,28 @@ table.controls td {
     font-size: 13px;
   }
 
-  .chip {
-    flex: none;
-    border-radius: 6px;
-    background: var(--panel-raised);
-    padding: 3px 7px;
-    font-weight: 900;
+  #info-panel {
+    grid-area: info;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-height: 0;
+    border-top: 1px solid var(--line);
+    background: #0a0c13;
+    padding: 8px 12px;
   }
 
-  .chip small {
-    color: var(--muted);
-    font-size: 10px;
-  }
-
-  .sb-bars {
-    flex: 1;
-    min-width: 60px;
-  }
-
-  .sb-bars .gauge {
-    height: 16px;
-    margin-bottom: 3px;
-  }
-
-  .sb-bars .gauge b {
-    position: absolute;
-    inset: 0;
-    display: grid;
-    place-items: center;
-    font-size: 11px;
-    text-shadow: 0 1px 2px #000;
-  }
-
-  .sb-bars .gauge.thin {
-    height: 4px;
-    margin: 0;
-    border: 0;
-  }
-
-  .sb-stat {
-    flex: none;
-    color: var(--muted);
-    font-size: 10px;
-    font-weight: 800;
-  }
-
-  .sb-stat b {
-    margin-left: 3px;
-    color: var(--text);
-    font-size: 14px;
+  #minimap-panel {
+    flex: 0 1 auto;
+    width: 100%;
+    height: auto;
+    min-height: 0;
+    max-height: 62%;
+    object-fit: contain;
   }
 
   #message-strip {
-    grid-area: strip;
-    display: block;
-    min-height: 46px;
-    border-top: 1px solid var(--line);
-    background: #0a0c13;
-    padding: 5px 12px;
-  }
-
-  #message-strip ol {
-    display: grid;
-    gap: 2px;
-    padding: 0;
-    list-style: none;
-    font-size: 13px;
-    line-height: 1.3;
-  }
-
-  #message-strip li {
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-  }
-
-  #message-strip li:first-child:not(:last-child) {
-    opacity: 0.6;
+    flex: 1 1 0;
   }
 
   #pad {
@@ -1210,38 +1268,6 @@ table.controls td {
     border-top: 1px solid var(--line);
     background: var(--panel);
     padding: 10px 14px calc(10px + env(safe-area-inset-bottom));
-  }
-
-  #minimap-float {
-    position: absolute;
-    top: 8px;
-    right: 8px;
-    z-index: 3;
-    width: min(38%, 200px);
-    height: auto;
-    border: 1px solid var(--line-strong);
-    border-radius: 8px;
-    opacity: 0.9;
-    pointer-events: none;
-    image-rendering: pixelated;
-  }
-
-  #stage.map-open #minimap-float {
-    display: block;
-  }
-
-  #map-toggle {
-    position: absolute;
-    top: 8px;
-    left: 8px;
-    z-index: 3;
-    display: block;
-    border: 1px solid var(--line-strong);
-    border-radius: 8px;
-    background: rgb(16 19 28 / 88%);
-    padding: 5px 10px;
-    font-size: 12px;
-    font-weight: 800;
   }
 
   .modal-backdrop {
@@ -1265,7 +1291,7 @@ table.controls td {
   }
 }
 
-/* Phones in landscape: touch controls on both sides of the play area. */
+/* Phones in landscape: touch controls on both sides of the play area, and the map above the action buttons. */
 @media (max-height: 540px) and (orientation: landscape) {
   #app {
     grid-template-columns: auto minmax(0, 1fr) auto;
@@ -1293,31 +1319,44 @@ table.controls td {
     display: flex;
     align-items: center;
     gap: 8px;
+    border-bottom: 0;
     background: var(--panel);
     padding: 4px 10px;
     font-size: 12px;
   }
 
-  #status-bar .gauge {
+  #status-bar .gauge:not(.thin) {
     height: 13px;
+  }
+
+  #info-panel {
+    display: contents;
   }
 
   #message-strip {
     grid-area: strip;
-    display: block;
-    min-height: 0;
     background: #0a0c13;
     padding: 3px 10px;
   }
 
   #message-strip ol {
-    padding: 0;
-    list-style: none;
     font-size: 12px;
   }
 
   #message-strip li:not(:last-child) {
     display: none;
+  }
+
+  #minimap-panel {
+    position: absolute;
+    top: calc(8px + env(safe-area-inset-top));
+    right: calc(10px + env(safe-area-inset-right));
+    width: calc(var(--pad-size) * 2.9);
+    height: auto;
+    max-height: none;
+    border: 1px solid var(--line-strong);
+    opacity: 0.92;
+    pointer-events: none;
   }
 
   #pad {
@@ -1334,36 +1373,5 @@ table.controls td {
     grid-area: actions;
     align-self: end;
     padding: 10px calc(10px + env(safe-area-inset-right)) 12px 10px;
-  }
-
-  #minimap-float {
-    position: absolute;
-    top: 6px;
-    right: 6px;
-    z-index: 3;
-    width: min(30%, 170px);
-    height: auto;
-    border: 1px solid var(--line-strong);
-    border-radius: 8px;
-    opacity: 0.9;
-    pointer-events: none;
-  }
-
-  #stage.map-open #minimap-float {
-    display: block;
-  }
-
-  #map-toggle {
-    position: absolute;
-    top: 6px;
-    left: 6px;
-    z-index: 3;
-    display: block;
-    border: 1px solid var(--line-strong);
-    border-radius: 8px;
-    background: rgb(16 19 28 / 88%);
-    padding: 4px 9px;
-    font-size: 11px;
-    font-weight: 800;
   }
 }

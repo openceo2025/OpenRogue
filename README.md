@@ -16,14 +16,15 @@ The built-in scenario, First Delving, is a five-floor descent:
 
 ## Play
 
-1. Run `npm run dev -- --port 5180 --strictPort` and open the printed URL. The layout adapts to desktop windows, tablets, and phones in portrait or landscape.
+1. Run `npm run dev -- --port 5180 --strictPort` and open the printed URL. The layout adapts to desktop windows, tablets, and phones in portrait or landscape. Every screen shows the same 17 × 11 tiles around you, so a phone sees exactly as much of the dungeon as a computer.
 2. Press Enter or tap Start.
 3. Use these controls:
 
 | Action | Keyboard | Touch |
 | --- | --- | --- |
 | Move | Arrow keys, WASD, or the numeric keypad | Pad |
-| Move diagonally | Q, E, Z, C, or the numeric keypad | Diagonal pad buttons |
+| Move diagonally | Two direction keys pressed together (such as ↑ and →) or one pressed while the other is held; Q, E, Z, C; or the numeric keypad | Diagonal pad buttons |
+| Face a spot, then step toward it | — | Touch the map to face that way, slide to aim, and let go to step |
 | Turn without moving | Shift + direction, or T to lock turning | TURN in the center of the pad locks turning |
 | Attack the tile you face | F or Enter | ATTACK |
 | Wait a turn | Space or Numpad 5 | WAIT |
@@ -31,7 +32,7 @@ The built-in scenario, First Delving, is a five-floor descent:
 | Map, menu, controls | M, Esc, ? | Map and ☰ buttons |
 | New dungeon | R twice | Menu |
 
-Find the stairs on each floor to go down. Your best run is remembered in the browser.
+An enemy that attacks you turns you toward it, so your next attack strikes back. Find the stairs on each floor to go down. Your best run is remembered in the browser.
 
 Every run shows its seed in the menu. Open the game with `?seed=<number>` in the URL, such as `http://127.0.0.1:5180/?seed=12345`, to play that same dungeon again.
 

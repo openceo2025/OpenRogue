@@ -17,6 +17,8 @@ import {
 export interface PresentationOptions {
   /** The default workbook also keeps sheets from being added, deleted, or renamed. */
   role: "default" | "override";
+  /** Every sheet that will be written, in order; drawing and layout sheets each get their own color styles. */
+  sheets: Sheet[];
   /** Palette colors by key, so pixel cells show their color in a spreadsheet application. */
   palette: Map<string, string>;
   /** Colors of tile numbers, so map layout cells show their tile. */
@@ -49,11 +51,14 @@ const LISTED_VALUES: Record<string, Record<string, readonly string[]>> = {
  * names are locked, every other cell can be edited, rows and columns cannot be inserted or deleted,
  * pixel and map cells show their colors, choice columns offer lists, and list sheets keep their
  * header row in view. The game reads none of this; it only makes accidents less likely.
+ *
+ * LibreOffice turns the color rules of a cell style into conditional formatting only on the first
+ * sheet that uses the style, so every drawing and layout sheet gets color styles of its own.
  */
 export function workbookPresentation(options: PresentationOptions): FodsWriteOptions {
   const keys = [...options.palette.keys()];
   const tiles = [...(options.tileColors ?? new Map<number, string>())];
-  const layouts = new WeakMap<Sheet, SheetLayout>();
+  const layouts = new Map(options.sheets.map((sheet) => [sheet, readLayout(sheet)]));
   const layoutOf = (sheet: Sheet) => {
     let layout = layouts.get(sheet);
     if (!layout) {
@@ -62,6 +67,18 @@ export function workbookPresentation(options: PresentationOptions): FodsWriteOpt
     }
     return layout;
   };
+  const colorStyleNames = new Map<Sheet, string>();
+  options.sheets.forEach((sheet, index) => {
+    const type = layoutOf(sheet).type;
+    if (type === "art") colorStyleNames.set(sheet, `cePixel_${index}`);
+    if (type === "grid") colorStyleNames.set(sheet, `ceTile_${index}`);
+  });
+  const colorStyleOf = (sheet: Sheet) => colorStyleNames.get(sheet) ?? (layoutOf(sheet).type === "grid" ? "ceTile" : "cePixel");
+  const pixelMaps = keys.map((key, index) => `<style:map style:condition="${escapeXml(`cell-content()="${key}"`)}" style:apply-style-name="Pixel_${index}"/>`).join("");
+  const tileMaps = tiles.map(([number]) => `<style:map style:condition="cell-content()=${number}" style:apply-style-name="Tile_${number}"/>`).join("");
+  const colorStyle = (name: string, maps: string) =>
+    `<style:style style:name="${name}" style:family="table-cell"><style:table-cell-properties style:cell-protect="none"/><style:paragraph-properties fo:text-align="center"/>${maps}</style:style>`;
+
   const swatchOf = new Map<string, number>(keys.map((key, index) => [(options.palette.get(key) as string).toLowerCase(), index]));
   const validations: string[] = [];
   const validationNames = new Map<string, string>();
@@ -76,7 +93,6 @@ export function workbookPresentation(options: PresentationOptions): FodsWriteOpt
       );
     }
   }
-  const frozen = new Set([...Object.values(LIST_SHEETS), FLOORS_SHEET, PALETTE_SHEET]);
 
   return {
     namedStyles: [
@@ -95,12 +111,9 @@ export function workbookPresentation(options: PresentationOptions): FodsWriteOpt
       `<style:style style:name="ceHeader" style:family="table-cell" style:parent-style-name="Header"/>`,
       `<style:style style:name="ceMarker" style:family="table-cell" style:parent-style-name="Marker"/>`,
       `<style:style style:name="ceOpen" style:family="table-cell"><style:table-cell-properties style:cell-protect="none"/></style:style>`,
-      `<style:style style:name="cePixel" style:family="table-cell"><style:table-cell-properties style:cell-protect="none"/><style:paragraph-properties fo:text-align="center"/>${keys
-        .map((key, index) => `<style:map style:condition="${escapeXml(`cell-content()="${key}"`)}" style:apply-style-name="Pixel_${index}"/>`)
-        .join("")}</style:style>`,
-      `<style:style style:name="ceTile" style:family="table-cell"><style:table-cell-properties style:cell-protect="none"/><style:paragraph-properties fo:text-align="center"/>${tiles
-        .map(([number]) => `<style:map style:condition="cell-content()=${number}" style:apply-style-name="Tile_${number}"/>`)
-        .join("")}</style:style>`,
+      colorStyle("cePixel", pixelMaps),
+      colorStyle("ceTile", tileMaps),
+      ...[...colorStyleNames.values()].map((name) => colorStyle(name, name.startsWith("ceTile") ? tileMaps : pixelMaps)),
       ...keys.map((key, index) => {
         const color = options.palette.get(key) as string;
         return `<style:style style:name="ceSwatch_${index}" style:family="table-cell"><style:table-cell-properties fo:background-color="${color}" style:cell-protect="none"/><style:text-properties fo:color="${contrast(color)}"/></style:style>`;
@@ -134,8 +147,8 @@ export function workbookPresentation(options: PresentationOptions): FodsWriteOpt
     columnCellStyles: (sheet) => {
       const layout = layoutOf(sheet);
       if (layout.type === "note" || layout.type === "info") return undefined;
-      if (layout.type === "grid") return ["ceOpen", "ceTile"];
-      if (layout.type === "art") return ["ceOpen", "ceOpen", "cePixel"];
+      if (layout.type === "grid") return ["ceOpen", colorStyleOf(sheet)];
+      if (layout.type === "art") return ["ceOpen", "ceOpen", colorStyleOf(sheet)];
       return ["ceOpen"];
     },
     cellStyle: (sheet, row, column) => {
@@ -155,10 +168,10 @@ export function workbookPresentation(options: PresentationOptions): FodsWriteOpt
           return swatch === undefined ? "ceOpen" : `ceSwatch_${swatch}`;
         }
         case "grid":
-          if (layout.gridRows.has(row) && column >= 1) return "ceTile";
+          if (layout.gridRows.has(row) && column >= 1) return colorStyleOf(sheet);
           return layout.markerRows.has(row) || (layout.fieldRows.has(row) && column === 0) ? "ceMarker" : "ceOpen";
         case "art":
-          if (layout.pixelRows.has(row) && column >= 2) return "cePixel";
+          if (layout.pixelRows.has(row) && column >= 2) return colorStyleOf(sheet);
           return layout.markerRows.has(row) || (layout.fieldRows.has(row) && column === 0) ? "ceMarker" : "ceOpen";
       }
     },
@@ -167,10 +180,7 @@ export function workbookPresentation(options: PresentationOptions): FodsWriteOpt
       if (layout.type !== "list" || layout.header === undefined || row <= layout.header) return undefined;
       return validationNames.get(`${sheet.name.trim().toLowerCase()}.${layout.labels.get(column)}`);
     },
-    settings: frozenPanes(
-      options.role === "default" ? "README" : "README",
-      (name) => frozen.has(name.trim().toLowerCase()),
-    ),
+    settings: frozenPanes(options.sheets),
   };
 }
 
@@ -241,7 +251,7 @@ function readLayout(sheet: Sheet): SheetLayout {
 }
 
 /** View settings that keep the header row, and the no and name columns of list sheets, in view while scrolling. */
-function frozenPanes(activeSheet: string, isFrozen: (name: string) => boolean): string {
+function frozenPanes(sheets: Sheet[]): string {
   const entry = (name: string, columns: number) =>
     `<config:config-item-map-entry config:name="${escapeXml(name)}">` +
     `<config:config-item config:name="HorizontalSplitMode" config:type="short">${columns > 0 ? 2 : 0}</config:config-item>` +
@@ -254,15 +264,17 @@ function frozenPanes(activeSheet: string, isFrozen: (name: string) => boolean): 
     `<config:config-item config:name="PositionTop" config:type="int">0</config:config-item>` +
     `<config:config-item config:name="PositionBottom" config:type="int">1</config:config-item>` +
     `</config:config-item-map-entry>`;
-  const tables = [...Object.values(LIST_SHEETS), FLOORS_SHEET, PALETTE_SHEET]
-    .filter(isFrozen)
-    .map((name) => entry(name, name === PALETTE_SHEET ? 0 : 2))
+  const frozen = new Set([...Object.values(LIST_SHEETS), FLOORS_SHEET, PALETTE_SHEET]);
+  const tables = sheets
+    .filter((sheet) => frozen.has(sheet.name.trim().toLowerCase()))
+    .map((sheet) => entry(sheet.name, sheet.name.trim().toLowerCase() === PALETTE_SHEET ? 0 : 2))
     .join("");
+  const active = sheets.find((sheet) => sheet.name.trim().toLowerCase() === "readme")?.name ?? sheets[0]?.name ?? "";
   return (
     `<config:config-item-set config:name="ooo:view-settings"><config:config-item-map-indexed config:name="Views"><config:config-item-map-entry>` +
     `<config:config-item config:name="ViewId" config:type="string">view1</config:config-item>` +
     `<config:config-item-map-named config:name="Tables">${tables}</config:config-item-map-named>` +
-    `<config:config-item config:name="ActiveTable" config:type="string">${escapeXml(activeSheet)}</config:config-item>` +
+    `<config:config-item config:name="ActiveTable" config:type="string">${escapeXml(active)}</config:config-item>` +
     `</config:config-item-map-entry></config:config-item-map-indexed></config:config-item-set>`
   );
 }

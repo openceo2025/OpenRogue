@@ -860,6 +860,8 @@ export class GameEngine {
         outcome: "hit",
         defenderId: player.id,
       });
+      // The player turns toward whoever attacks, so the attack command strikes back at it.
+      this.face(player, directionToward(player.position, enemy.position) ?? player.facing, events);
       this.strike(enemy, player, events);
       return;
     }
