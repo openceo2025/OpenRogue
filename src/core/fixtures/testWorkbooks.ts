@@ -1,8 +1,19 @@
 import { loadGameContent, type LoadedGameContent } from "../content";
 import { writeFods, type CellValue, type Sheet } from "../workbook/fods";
+import {
+  artSheetName,
+  gridSheetName,
+  LIST_COLUMNS,
+  LIST_KINDS,
+  LIST_SHEETS,
+  REQUIRED_COLUMNS,
+  type ArtKind,
+  type ListKind,
+} from "../workbook/records";
 import type { WorkbookSource } from "../workbook/resolve";
 
 export type Row = Array<CellValue | undefined>;
+export type Fields = Record<string, CellValue | undefined>;
 
 /**
  * A 5×5 room: walls around the edge, the player start at (1, 1), and the portal goal at (3, 3).
@@ -16,7 +27,7 @@ export const SMALL_GRID = [
   [2, 2, 2, 2, 2],
 ];
 
-/** Colors for TEST_FRAMES. */
+/** Colors of the test palette sheet. */
 export const TEST_PALETTE: Record<string, string> = { k: "#000000", g: "#33cc55" };
 
 /** Two 4×4 frames; each string is a pixel row with one palette key per character and "." for transparent. */
@@ -25,212 +36,292 @@ export const TEST_FRAMES = [
   ["....", "kggk", "gggg", "k..k"],
 ];
 
-export function sheet(name: string, rows: Row[]): Sheet {
-  return { name, rows };
+export interface FloorRow {
+  scenario: number;
+  floor: number;
+  map: number;
+  enemies?: number;
+  enemySpawns?: Array<[number, number]>;
+  items?: number;
+  itemSpawns?: Array<[number, number]>;
 }
 
-/** A one-floor test game on SMALL_GRID with a slime at (2, 1) and a herb at (1, 2), and no random spawns. */
-export function defaultTestSheets(): Sheet[] {
-  return [
-    sheet("workbook", [
-      ["format", "open-rogue-workbook"],
-      ["version", 3],
+export interface GridSpec {
+  startX?: number;
+  startY?: number;
+  grid?: number[][];
+  placements?: Row[];
+}
+
+export interface ArtSpec {
+  frames: string[][];
+  size?: number;
+  frameRate?: number;
+  /** Draw in the stacked sheet, such as item-art, instead of a sheet of its own. */
+  stacked?: boolean;
+}
+
+/** A workbook described as records; bookSheets turns it into the sheets of workbook format version 4. */
+export interface TestBook {
+  version?: CellValue;
+  game?: Fields;
+  scenarios: Map<number, Fields>;
+  maps: Map<number, Fields>;
+  players: Map<number, Fields>;
+  enemies: Map<number, Fields>;
+  items: Map<number, Fields>;
+  tiles: Map<number, Fields>;
+  floors: FloorRow[];
+  grids: Map<number, GridSpec>;
+  palette: Map<string, string>;
+  /** Drawings keyed like "enemy-1". */
+  art: Map<string, ArtSpec>;
+  extraSheets: Sheet[];
+}
+
+export const player = (fields: Fields = {}): Fields => ({
+  name: "Hero",
+  maxHp: 10,
+  attack: 4,
+  defense: 1,
+  hpPerLevel: 3,
+  attackPerLevel: 1,
+  defensePerLevel: 0,
+  regen: 0,
+  ...fields,
+});
+export const enemy = (fields: Fields = {}): Fields => ({ name: "Slime", maxHp: 3, attack: 2, defense: 0, ai: "chaser", speed: 1, exp: 5, ...fields });
+export const herb = (fields: Fields = {}): Fields => ({ name: "Herb", effect: "heal", amount: 4, ...fields });
+export const weapon = (attack: number, fields: Fields = {}): Fields => ({ name: "Sword", category: "weapon", attack, ...fields });
+export const armor = (defense: number, fields: Fields = {}): Fields => ({ name: "Shield", category: "armor", defense, ...fields });
+export const tile = (name: string, blocks: boolean): Fields => ({ name, blocks });
+export const fixedMap = (name = "Test Map"): Fields => ({ name, generator: "fixed" });
+export const roomsMap = (fields: Fields = {}): Fields => ({ name: "Test Rooms", generator: "rooms", width: 24, height: 16, rooms: 4, floorTile: 1, wallTile: 2, ...fields });
+export const scenario = (fields: Fields = {}): Fields => ({ name: "Scenario", objective: "Exit", player: 1, goalTile: 3, ...fields });
+
+/** The layout of SMALL_GRID with a slime at (2, 1) and a herb at (1, 2), unless options say otherwise. */
+export const smallGrid = (options: GridSpec = {}): GridSpec => ({
+  startX: 1,
+  startY: 1,
+  grid: SMALL_GRID,
+  placements: [
+    ["enemy", 1, 2, 1],
+    ["item", 1, 1, 2],
+  ],
+  ...options,
+});
+
+/** A one-floor test game on SMALL_GRID with a slime and a herb, and no random spawns. */
+export function defaultTestBook(): TestBook {
+  return {
+    version: 4,
+    game: { title: "Test Game", startScenario: 1, seItem: "item.wav" },
+    scenarios: new Map([[1, scenario()]]),
+    maps: new Map([[1, fixedMap()]]),
+    players: new Map([[1, player()]]),
+    enemies: new Map([[1, enemy()]]),
+    items: new Map([[1, herb()]]),
+    tiles: new Map([
+      [1, tile("Floor", false)],
+      [2, tile("Wall", true)],
+      [3, tile("Portal", false)],
     ]),
-    sheet("game-001", [
-      ["title", "Test Game"],
-      ["startScenario", 1],
-      ["seItem", "item.wav"],
-    ]),
-    tileSheet(1, "Floor", false),
-    tileSheet(2, "Wall", true),
-    tileSheet(3, "Portal", false),
-    playerSheet(),
-    enemySheet(),
-    itemSheet(),
-    boardSheet(1, [["enemy", 1, 1]]),
-    boardSheet(2, [["item", 1, 1]]),
-    mapSheet(),
-    scenarioSheet(),
-  ];
+    floors: [{ scenario: 1, floor: 1, map: 1 }],
+    grids: new Map([[1, smallGrid()]]),
+    palette: new Map(Object.entries(TEST_PALETTE)),
+    art: new Map(),
+    extraSheets: [],
+  };
 }
 
-export function tileSheet(number: number, name: string, blocks: boolean): Sheet {
-  return sheet(`tile-00${number}`, [
-    ["name", name],
-    ["blocks", blocks],
-  ]);
+/** An override workbook with nothing in it yet. */
+export function emptyBook(): TestBook {
+  return {
+    scenarios: new Map(),
+    maps: new Map(),
+    players: new Map(),
+    enemies: new Map(),
+    items: new Map(),
+    tiles: new Map(),
+    floors: [],
+    grids: new Map(),
+    palette: new Map(),
+    art: new Map(),
+    extraSheets: [],
+  };
 }
 
-function recordSheet(name: string, base: Record<string, CellValue>, fields: Record<string, CellValue>): Sheet {
-  return sheet(
-    name,
-    Object.entries({ ...base, ...fields }).map(([key, value]) => [key, value]),
-  );
+/** Applies changes to a book, the default test book unless another is given. */
+export function withChanges(changes: (book: TestBook) => void, base: TestBook = defaultTestBook()): TestBook {
+  changes(base);
+  return base;
 }
 
-/** player-001 with fields in the order name, maxHp, attack, defense, then growth and regen (rows 1–8). */
-export function playerSheet(fields: Record<string, CellValue> = {}): Sheet {
-  return recordSheet(
-    "player-001",
-    {
-      name: "Hero",
-      maxHp: 10,
-      attack: 4,
-      defense: 1,
-      hpPerLevel: 3,
-      attackPerLevel: 1,
-      defensePerLevel: 0,
-      regen: 0,
-    },
-    fields,
-  );
-}
-
-/** enemy-001 with fields in the order name, maxHp, attack, defense, ai, speed, exp (rows 1–7). */
-export function enemySheet(fields: Record<string, CellValue> = {}, name = "enemy-001"): Sheet {
-  return recordSheet(name, { name: "Slime", maxHp: 3, attack: 2, defense: 0, ai: "chaser", speed: 1, exp: 5 }, fields);
-}
-
-/** item-001, a consumable herb, with fields in the order name, effect, amount. */
-export function itemSheet(fields: Record<string, CellValue> = {}, name = "item-001"): Sheet {
-  return recordSheet(name, { name: "Herb", effect: "heal", amount: 4 }, fields);
-}
-
-/** A weapon item sheet: name, category, attack, and optional critical. */
-export function weaponSheet(number: number, attack: number, fields: Record<string, CellValue> = {}): Sheet {
-  return recordSheet(`item-00${number}`, { name: `Sword ${number}`, category: "weapon", attack }, fields);
-}
-
-/** An armor item sheet: name, category, defense. */
-export function armorSheet(number: number, defense: number): Sheet {
-  return recordSheet(`item-00${number}`, { name: `Shield ${number}`, category: "armor", defense }, {});
-}
-
-/**
- * Appends pixel art to a record sheet: optional extra fields, then a [palette] table and one
- * [frame] section per frame. Frame rows put a row label in column A and pixels from column C.
- */
-export function withArt(target: Sheet, frames: string[][] = TEST_FRAMES, fields: Row[] = [["size", 4]], palette = TEST_PALETTE): Sheet {
-  return sheet(target.name, [
-    ...target.rows,
-    ...fields,
-    ["[palette]"],
-    ["key", "color"],
-    ...Object.entries(palette).map(([key, color]): Row => [key, color]),
-    ...frames.flatMap((frame): Row[] => [
-      ["[frame]"],
-      ...frame.map((line, y): Row => [y, undefined, ...[...line].map((key) => (key === "." ? undefined : key))]),
-    ]),
-  ]);
-}
-
-/** map-001 with fields name, startX, startY on rows 1–3 and the grid starting on row 5. */
-export function mapSheet(
-  options: { grid?: number[][]; startX?: number; startY?: number; placements?: Row[]; name?: string } = {},
-): Sheet {
-  const {
-    grid = SMALL_GRID,
-    startX = 1,
-    startY = 1,
-    placements = [
-      ["enemy", 1, 2, 1],
-      ["item", 1, 1, 2],
+/** Adds tile 4 (Moss), map 2 (a hand-drawn side room built from it), and scenario 2 on that map. */
+export function addSideRoom(book: TestBook, options: { startX?: number } = {}): TestBook {
+  book.tiles.set(4, tile("Moss", false));
+  book.maps.set(2, fixedMap("Side Room"));
+  book.grids.set(2, {
+    startX: options.startX ?? 1,
+    startY: 1,
+    grid: [
+      [2, 2, 2, 2],
+      [2, 4, 3, 2],
+      [2, 2, 2, 2],
     ],
-    name = "map-001",
-  } = options;
-  return sheet(name, [
-    ["name", "Test Map"],
-    ["startX", startX],
-    ["startY", startY],
-    ["[grid]", ...grid[0].map((_, x) => x)],
-    ...grid.map((line, y) => [y, ...line]),
-    [],
-    ["[placements]"],
-    ["type", "no", "x", "y"],
-    ...placements,
-  ]);
+    placements: [],
+  });
+  book.scenarios.set(2, scenario());
+  book.floors.push({ scenario: 2, floor: 1, map: 2 });
+  return book;
 }
 
-export function roomsMapSheet(number: number, fields: Record<string, CellValue> = {}): Sheet {
-  return recordSheet(
-    `map-00${number}`,
-    { name: "Test Rooms", generator: "rooms", width: 24, height: 16, rooms: 4, floorTile: 1, wallTile: 2 },
-    fields,
-  );
+function listOf(book: TestBook, kind: ListKind): Map<number, Fields> {
+  const lists: Record<ListKind, Map<number, Fields>> = {
+    scenario: book.scenarios,
+    map: book.maps,
+    player: book.players,
+    enemy: book.enemies,
+    item: book.items,
+    tile: book.tiles,
+  };
+  return lists[kind];
+}
+
+export function bookSheets(book: TestBook): Sheet[] {
+  const sheets: Sheet[] = [];
+  if (book.version !== undefined) {
+    sheets.push({ name: "workbook", rows: [["format", "open-rogue-workbook"], ["version", book.version]] });
+  }
+  if (book.game) sheets.push({ name: "game", rows: Object.entries(book.game).map(([key, value]): Row => [key, value]) });
+  for (const kind of LIST_KINDS) {
+    const records = listOf(book, kind);
+    if (records.size > 0) sheets.push(listSheet(kind, records));
+  }
+  if (book.floors.length > 0) sheets.push(floorsSheet(book.floors));
+  for (const [number, spec] of book.grids) sheets.push(gridSheet(number, spec));
+  if (book.palette.size > 0) sheets.push({ name: "palette", rows: [["key", "color"], ...[...book.palette].map(([key, color]): Row => [key, color])] });
+  sheets.push(...artSheets(book.art), ...book.extraSheets);
+  return sheets;
 }
 
 /**
- * scenario-001 with name, objective, player, and goalTile on rows 1–4, the [floors] marker on row 5,
- * its header on row 6, and one row per floor from row 7. Each floor row is map, enemyBoard,
- * enemies, itemBoard, items.
+ * A list sheet with the columns in their usual order: required columns always, other known columns
+ * when a record uses them, and unknown field names last.
  */
-export function scenarioSheet(floors: Row[] = [[1, 1, 0, 2, 0]], name = "scenario-001"): Sheet {
-  return sheet(name, [
-    ["name", "Scenario"],
-    ["objective", "Exit"],
-    ["player", 1],
-    ["goalTile", 3],
-    ["[floors]"],
-    ["map", "enemyBoard", "enemies", "itemBoard", "items"],
-    ...floors,
-  ]);
-}
-
-export function boardSheet(number: number, entries: Row[]): Sheet {
-  return sheet(`board-00${number}`, [["name", `Board ${number}`], ["[entries]"], ["type", "no", "weight"], ...entries]);
-}
-
-/** Replaces the sheet with the same name, or appends the sheet when there is none. */
-export function withSheets(sheets: Sheet[], ...replacements: Sheet[]): Sheet[] {
-  let result = sheets;
-  for (const replacement of replacements) {
-    result = result.some((candidate) => candidate.name === replacement.name)
-      ? result.map((candidate) => (candidate.name === replacement.name ? replacement : candidate))
-      : [...result, replacement];
+function listSheet(kind: ListKind, records: Map<number, Fields>): Sheet {
+  const used = new Set<string>();
+  for (const fields of records.values()) {
+    for (const [key, value] of Object.entries(fields)) if (value !== undefined) used.add(key);
   }
-  return result;
+  const known = LIST_COLUMNS[kind].filter((column) => REQUIRED_COLUMNS[kind].includes(column) || used.has(column));
+  const columns = [...known, ...[...used].filter((key) => !LIST_COLUMNS[kind].includes(key))];
+  return {
+    name: LIST_SHEETS[kind],
+    rows: [columns, ...[...records].map(([number, fields]): Row => columns.map((column) => (column === "no" ? number : fields[column])))],
+  };
+}
+
+/** The floors sheet: scenario, floor, map, enemies, enemy and weight pairs, items, item and weight pairs (columns A–D, then E onward). */
+function floorsSheet(rows: FloorRow[]): Sheet {
+  const enemyPairs = Math.max(1, ...rows.map((row) => row.enemySpawns?.length ?? 0));
+  const itemPairs = Math.max(1, ...rows.map((row) => row.itemSpawns?.length ?? 0));
+  const pairs = (spawns: Array<[number, number]> | undefined, count: number): Row =>
+    Array.from({ length: count }, (_, index) => spawns?.[index] ?? [undefined, undefined]).flat();
+  return {
+    name: "floors",
+    rows: [
+      ["scenario", "floor", "map", "enemies", ...Array.from({ length: enemyPairs }, () => ["enemy", "weight"]).flat(), "items", ...Array.from({ length: itemPairs }, () => ["item", "weight"]).flat()],
+      ...rows.map((row): Row => [row.scenario, row.floor, row.map, row.enemies ?? 0, ...pairs(row.enemySpawns, enemyPairs), row.items ?? 0, ...pairs(row.itemSpawns, itemPairs)]),
+    ],
+  };
+}
+
+/** A map-NNN sheet: startX on row 1, startY on row 2, [grid] on row 3, then the grid and [placements]. */
+function gridSheet(number: number, spec: GridSpec): Sheet {
+  const grid = spec.grid ?? SMALL_GRID;
+  return {
+    name: gridSheetName(number),
+    rows: [
+      ["startX", spec.startX ?? 1],
+      ["startY", spec.startY ?? 1],
+      ["[grid]", ...grid[0].map((_, x) => x)],
+      ...grid.map((line, y): Row => [y, ...line]),
+      [],
+      ["[placements]"],
+      ["type", "no", "x", "y"],
+      ...(spec.placements ?? []),
+    ],
+  };
+}
+
+function pixelRow(line: string | undefined, size: number): Row {
+  return Array.from({ length: size }, (_, x) => {
+    const key = line?.[x];
+    return key === undefined || key === "." ? undefined : key;
+  });
+}
+
+/**
+ * Drawings: a stacked sheet per kind (size on row 1, then a marker row and pixel rows per record), and
+ * a sheet per drawing that is not stacked (size, frames, and optional frameRate fields, then [frames]).
+ */
+function artSheets(art: Map<string, ArtSpec>): Sheet[] {
+  const stacked = new Map<ArtKind, Row[]>();
+  const sheets: Sheet[] = [];
+  for (const [key, spec] of art) {
+    const [kind, numberText] = key.split("-") as [ArtKind, string];
+    const number = Number(numberText);
+    const size = spec.size ?? 4;
+    if (spec.stacked) {
+      const rows = stacked.get(kind) ?? [["size", size]];
+      rows.push([`[${kind} ${number}]`], ...spec.frames[0].map((line, y): Row => [y, undefined, ...pixelRow(line, size)]));
+      stacked.set(kind, rows);
+      continue;
+    }
+    sheets.push({
+      name: artSheetName(kind, number),
+      rows: [
+        ["size", size],
+        ["frames", spec.frames.length],
+        ...(spec.frameRate !== undefined ? [["frameRate", spec.frameRate] as Row] : []),
+        ["[frames]"],
+        ...Array.from({ length: Math.max(...spec.frames.map((frame) => frame.length)) }, (_, y): Row => [
+          y,
+          undefined,
+          ...spec.frames.flatMap((frame, index) => [...(index > 0 ? [undefined] : []), ...pixelRow(frame[y], size)]),
+        ]),
+      ],
+    });
+  }
+  return [...[...stacked].map(([kind, rows]) => ({ name: artSheetName(kind), rows })), ...sheets];
 }
 
 export function workbookSource(sheets: Sheet[], role: "default" | "override" = "default"): WorkbookSource {
   return { text: writeFods({ sheets }), source: `${role}.fods`, baseUrl: `/${role}/` };
 }
 
-/** A side room the test game does not start in: tile-004 (Moss), map-002 built from it, and scenario-002. */
-export function sideRoomSheets(options: { startX?: number } = {}): Sheet[] {
-  return [
-    tileSheet(4, "Moss", false),
-    sheet("map-002", [
-      ["name", "Side Room"],
-      ["startX", options.startX ?? 1],
-      ["startY", 1],
-      ["[grid]"],
-      [0, 2, 2, 2, 2],
-      [1, 2, 4, 3, 2],
-      [2, 2, 2, 2, 2],
-    ]),
-    scenarioSheet([[2, 1, 0, 2, 0]], "scenario-002"),
-  ];
-}
-
-/** The sheets saved through LibreOffice Calc as src/core/workbook/fixtures/libreoffice-saved.fods. */
-export function libreOfficeFixtureSheets(): Sheet[] {
-  return withSheets(
-    [sheet("README", [["Unit test workbook re-saved by LibreOffice Calc."]]), ...defaultTestSheets()],
-    withArt(enemySheet()),
-    weaponSheet(2, 3, { critical: 5 }),
-    playerSheet({ weapon: 2 }),
-    roomsMapSheet(2),
-    scenarioSheet([
-      [1, 1, 1, 2, 1],
-      [2, 1, 2, 2, 1],
-    ]),
-  );
+/** The book saved through LibreOffice Calc as src/core/workbook/fixtures/libreoffice-saved.fods. */
+export function libreOfficeFixtureBook(): TestBook {
+  return withChanges((book) => {
+    book.extraSheets.push({ name: "README", rows: [["Unit test workbook re-saved by LibreOffice Calc."]] });
+    book.items.set(2, weapon(3, { critical: 5, description: "A trusty blade." }));
+    book.players.set(1, player({ weapon: 2 }));
+    book.maps.set(2, roomsMap());
+    book.floors = [
+      { scenario: 1, floor: 1, map: 1, enemies: 1, enemySpawns: [[1, 3]], items: 1, itemSpawns: [[1, 2], [2, 1]] },
+      { scenario: 1, floor: 2, map: 2, enemies: 2, enemySpawns: [[1, 1]], items: 1, itemSpawns: [[1, 1]] },
+    ];
+    book.art.set("enemy-1", { frames: TEST_FRAMES, frameRate: 3 });
+    book.art.set("item-1", { frames: [TEST_FRAMES[0]], stacked: true });
+  });
 }
 
 /** Loads content through the real .fods writer, reader, and resolver. */
-export function loadTestContent(options: { defaults?: Sheet[]; override?: Sheet[] } = {}): LoadedGameContent {
+export function loadTestContent(options: { defaults?: TestBook | Sheet[]; override?: TestBook | Sheet[] } = {}): LoadedGameContent {
+  const sheetsOf = (source: TestBook | Sheet[]) => (Array.isArray(source) ? source : bookSheets(source));
   return loadGameContent(
-    workbookSource(options.defaults ?? defaultTestSheets()),
-    options.override ? workbookSource(options.override, "override") : undefined,
+    workbookSource(sheetsOf(options.defaults ?? defaultTestBook())),
+    options.override ? workbookSource(sheetsOf(options.override), "override") : undefined,
   );
 }

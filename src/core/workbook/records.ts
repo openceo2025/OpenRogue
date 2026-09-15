@@ -1,24 +1,20 @@
-import type { CellValue, Sheet } from "./fods";
+import type { CellValue, Sheet, Workbook } from "./fods";
 import type {
-  BoardDefinition,
-  BoardEntry,
   EnemyAi,
   EntityDefinition,
-  FixedMapDefinition,
   FloorDefinition,
   ItemCategory,
   ItemEffectType,
   ItemProperties,
-  MapDefinition,
-  PixelArt,
   Placement,
+  Position,
   RoomsMapDefinition,
-  ScenarioDefinition,
+  SpawnEntry,
   TileDefinition,
 } from "../types";
 
 export const WORKBOOK_FORMAT = "open-rogue-workbook";
-export const WORKBOOK_FORMAT_VERSION = 3;
+export const WORKBOOK_FORMAT_VERSION = 4;
 /** Every record type is numbered from 1 to this value. */
 export const MAX_RECORD_NUMBER = 100;
 export const MAX_MAP_SIZE = 200;
@@ -29,15 +25,55 @@ export const MIN_ART_SIZE = 4;
 export const MAX_ART_SIZE = 32;
 export const MAX_ART_FRAMES = 16;
 export const MAX_FRAME_RATE = 30;
-/** Pixel grids start in this column (C); columns A and B of a frame row are free for labels. */
+/** Pixels start in this column (C); columns A and B of a pixel row are free for labels. */
 export const ART_FIRST_COLUMN = 2;
+export const GAME_ID = "game";
 
-export const RECORD_KINDS = ["game", "tile", "player", "enemy", "item", "board", "map", "scenario"] as const;
-export type RecordKind = (typeof RECORD_KINDS)[number];
+export const LIST_KINDS = ["scenario", "map", "player", "enemy", "item", "tile"] as const;
+export type ListKind = (typeof LIST_KINDS)[number];
+export const ART_KINDS = ["player", "enemy", "item", "tile"] as const;
+export type ArtKind = (typeof ART_KINDS)[number];
+export type UnitKind = ListKind | "game" | "floors" | "grid" | "art";
 
-const ENEMY_AI: readonly EnemyAi[] = ["chaser", "wander", "guard"];
-const ITEM_CATEGORIES: readonly ItemCategory[] = ["consumable", "weapon", "armor"];
-const ITEM_EFFECTS: readonly ItemEffectType[] = [
+/** The sheet that lists each record type, one row per record. */
+export const LIST_SHEETS: Record<ListKind, string> = {
+  scenario: "scenarios",
+  map: "maps",
+  player: "players",
+  enemy: "enemies",
+  item: "items",
+  tile: "tiles",
+};
+
+/** Columns of each list sheet in the order the default workbook writes them. */
+export const LIST_COLUMNS: Record<ListKind, readonly string[]> = {
+  scenario: ["no", "name", "objective", "player", "goalTile"],
+  map: ["no", "name", "generator", "width", "height", "rooms", "floorTile", "wallTile"],
+  player: ["no", "name", "maxHp", "attack", "defense", "hpPerLevel", "attackPerLevel", "defensePerLevel", "regen", "weapon", "armor"],
+  enemy: ["no", "name", "maxHp", "attack", "defense", "ai", "speed", "exp", "drop", "dropChance"],
+  item: ["no", "name", "category", "effect", "amount", "attack", "critical", "defense", "description"],
+  tile: ["no", "name", "blocks"],
+};
+
+/** Columns a list sheet cannot be read without. */
+export const REQUIRED_COLUMNS: Record<ListKind, readonly string[]> = {
+  scenario: ["no", "name", "objective", "player", "goalTile"],
+  map: ["no", "name", "generator"],
+  player: ["no", "name", "maxHp", "attack", "defense", "hpPerLevel", "attackPerLevel", "defensePerLevel", "regen"],
+  enemy: ["no", "name", "maxHp", "attack", "defense", "ai", "speed", "exp"],
+  item: ["no", "name"],
+  tile: ["no", "name", "blocks"],
+};
+
+export const FLOORS_SHEET = "floors";
+export const FLOOR_COLUMNS = ["scenario", "floor", "map", "enemies", "items"] as const;
+export const PALETTE_SHEET = "palette";
+export const GAME_SHEET = "game";
+export const INFO_SHEET = "workbook";
+
+export const ENEMY_AI: readonly EnemyAi[] = ["chaser", "wander", "guard"];
+export const ITEM_CATEGORIES: readonly ItemCategory[] = ["consumable", "weapon", "armor"];
+export const ITEM_EFFECTS: readonly ItemEffectType[] = [
   "heal",
   "attackUp",
   "defenseUp",
@@ -48,10 +84,10 @@ const ITEM_EFFECTS: readonly ItemEffectType[] = [
   "blast",
   "reveal",
 ];
+export const MAP_GENERATORS = ["fixed", "rooms"] as const;
 const EFFECTS_WITHOUT_AMOUNT: readonly ItemEffectType[] = ["teleport", "reveal"];
-const MAP_GENERATORS = ["fixed", "rooms"] as const;
 const PLACEABLE_KINDS = ["enemy", "item"] as const;
-const SOUND_FIELDS = [
+export const SOUND_FIELDS = [
   ["seMessage", "se.message"],
   ["seAttack", "se.attack"],
   ["seSwing", "se.swing"],
@@ -65,19 +101,6 @@ const SOUND_FIELDS = [
   ["seClear", "se.clear"],
   ["seGameOver", "se.gameover"],
 ] as const;
-const ART_SECTIONS = ["palette", "frame"] as const;
-const SECTIONS: Record<RecordKind, readonly string[]> = {
-  game: [],
-  tile: ART_SECTIONS,
-  player: ART_SECTIONS,
-  enemy: ART_SECTIONS,
-  item: ART_SECTIONS,
-  board: ["entries"],
-  map: ["grid", "placements"],
-  scenario: ["floors"],
-};
-/** Sections that may appear more than once, in order. */
-const REPEATED_SECTIONS = new Set(["frame"]);
 const AUDIO_EXTENSIONS = [".wav", ".ogg", ".mp3"];
 const MAX_GRID_ISSUES = 5;
 
@@ -87,13 +110,54 @@ export interface GameDefinition {
   bgmKey?: string;
 }
 
-export type RecordDefinition =
+/** A scenarios row; its floors come from the floors sheet. */
+export interface ScenarioRowDefinition {
+  id: string;
+  name: string;
+  objective: string;
+  playerDefinitionId: string;
+  goalTileId: string;
+}
+
+/** Every floors row of one scenario, in floor order. */
+export interface FloorsDefinition {
+  scenarioId: string;
+  floors: FloorDefinition[];
+}
+
+/** A maps row. A hand-drawn map's layout comes from its map-NNN sheet. */
+export type MapRowDefinition = RoomsMapDefinition | { kind: "fixed"; id: string; name: string };
+
+/** A map-NNN sheet: the hand-drawn layout of a map. */
+export interface GridDefinition {
+  mapId: string;
+  width: number;
+  height: number;
+  cells: string[][];
+  playerStart: Position;
+  placements: Placement[];
+}
+
+/** Pixel art as palette keys; the palette sheet turns keys into colors. */
+export interface ArtDefinition {
+  artKey: string;
+  size: number;
+  frameRate: number;
+  /** Keys addressed as frames[frame][y][x]; undefined is transparent. */
+  frames: Array<Array<Array<string | undefined>>>;
+  /** The first cell that uses each key, for pointing at unknown keys. */
+  keyCells: Record<string, string>;
+}
+
+export type UnitDefinition =
   | GameDefinition
-  | TileDefinition
+  | ScenarioRowDefinition
+  | FloorsDefinition
+  | MapRowDefinition
+  | GridDefinition
   | EntityDefinition
-  | BoardDefinition
-  | MapDefinition
-  | ScenarioDefinition;
+  | TileDefinition
+  | ArtDefinition;
 
 export interface SheetIssue {
   cell?: string;
@@ -101,9 +165,13 @@ export interface SheetIssue {
   suggestion?: string;
 }
 
-/** A number written in a sheet that must name an existing record. */
+export interface LocatedIssue extends SheetIssue {
+  sheet: string;
+}
+
+/** A number written in a workbook that must name an existing record. */
 export interface RecordRef {
-  kind: RecordKind;
+  kind: ListKind;
   number: number;
   field: string;
 }
@@ -114,33 +182,65 @@ export interface AssetRef {
   type: "audio";
 }
 
-export interface ParsedRecord {
-  kind: RecordKind;
-  number: number;
+/**
+ * The part of a workbook that an override replaces as a whole: a list row, the floors of one
+ * scenario, a map-NNN sheet, the drawing of one record, or the game sheet.
+ */
+export interface ParsedUnit {
+  kind: UnitKind;
   id: string;
+  /** The record the unit belongs to; absent only for the game sheet. */
+  owner?: { kind: ListKind; number: number };
   sheetName: string;
+  /** Set by the resolver: the workbook the unit was read from. */
+  workbook?: string;
   issues: SheetIssue[];
   refs: RecordRef[];
   assets: AssetRef[];
-  /** Pixel art drawn in the sheet, when it has [frame] sections and no issues. */
-  art?: PixelArt;
   /** Cell addresses of fields, used to point diagnostics at the cell to fix. */
   cells: Record<string, string>;
-  /** Present only when the sheet has no issues of its own. */
-  definition?: RecordDefinition;
+  /** Present only when the unit has no issues of its own. */
+  definition?: UnitDefinition;
 }
 
-const RECORD_SHEET_NAME = /^(game|tile|player|enemy|item|board|map|scenario)[-_ ]?(\d{1,6})$/i;
+export interface PaletteRow {
+  key: string;
+  color?: string;
+  sheetName: string;
+  cell: string;
+  issues: SheetIssue[];
+}
 
-export function recordId(kind: RecordKind, number: number): string {
+export interface ParsedWorkbook {
+  info?: { sheet: string; issues: SheetIssue[] };
+  units: ParsedUnit[];
+  palette: PaletteRow[];
+  /** Sheets, rows, and blocks that could not be read at all, so nothing in them is used. */
+  ignored: LocatedIssue[];
+}
+
+export function recordId(kind: ListKind, number: number): string {
   return `${kind}-${String(number).padStart(3, "0")}`;
 }
 
-/** Recognizes names like enemy-001; the number is returned even when it is outside 1 to MAX_RECORD_NUMBER. */
-export function parseRecordSheetName(name: string): { kind: RecordKind; number: number } | undefined {
-  const match = RECORD_SHEET_NAME.exec(name.trim());
-  if (!match) return undefined;
-  return { kind: match[1].toLowerCase() as RecordKind, number: Number(match[2]) };
+export function floorsId(scenarioNumber: number): string {
+  return `${recordId("scenario", scenarioNumber)}-floors`;
+}
+
+export function gridId(mapNumber: number): string {
+  return `${recordId("map", mapNumber)}-grid`;
+}
+
+export function artId(kind: ArtKind, number: number): string {
+  return `${recordId(kind, number)}-art`;
+}
+
+export function gridSheetName(mapNumber: number): string {
+  return `map-${String(mapNumber).padStart(3, "0")}`;
+}
+
+export function artSheetName(kind: ArtKind, number?: number): string {
+  return number === undefined ? `${kind}-art` : `${kind}-art-${String(number).padStart(3, "0")}`;
 }
 
 /** Sheets for people rather than the game: README, notes, help, or names starting with _ or #. */
@@ -157,30 +257,134 @@ export function cellAddress(row: number, column: number): string {
   return `${letters}${row + 1}`;
 }
 
-export function parseRecordSheet(sheet: Sheet, kind: RecordKind, number: number): ParsedRecord {
-  const id = recordId(kind, number);
-  const reader = new RecordReader(readLayout(sheet));
-  const definition = readDefinition(kind, reader, id);
-  const art = SECTIONS[kind] === ART_SECTIONS ? reader.art() : undefined;
-  reader.finish(SECTIONS[kind]);
-  const valid = reader.issues.length === 0;
-  return {
-    kind,
-    number,
-    id,
-    sheetName: sheet.name,
-    issues: reader.issues,
-    refs: reader.refs,
-    assets: reader.assets,
-    ...(valid && art ? { art } : {}),
-    cells: reader.cells,
-    definition: valid ? definition : undefined,
-  };
+type SheetRole =
+  | { type: "info" }
+  | { type: "game" }
+  | { type: "list"; kind: ListKind }
+  | { type: "floors" }
+  | { type: "palette" }
+  | { type: "grid"; number: number }
+  | { type: "stacked-art"; kind: ArtKind }
+  | { type: "art"; kind: ArtKind; number: number };
+
+const NUMBERED_SHEET = /^(map|player-art|enemy-art|item-art|tile-art)[-_ ]?(\d{1,6})$/i;
+const VERSION_3_SHEET = /^(game|scenario|board|player|enemy|item|tile)[-_ ]?\d{1,6}$/i;
+
+function sheetRole(name: string): SheetRole | undefined {
+  const lower = name.trim().toLowerCase();
+  if (lower === INFO_SHEET) return { type: "info" };
+  if (lower === GAME_SHEET) return { type: "game" };
+  if (lower === FLOORS_SHEET) return { type: "floors" };
+  if (lower === PALETTE_SHEET) return { type: "palette" };
+  const list = LIST_KINDS.find((kind) => LIST_SHEETS[kind] === lower);
+  if (list) return { type: "list", kind: list };
+  const stacked = ART_KINDS.find((kind) => artSheetName(kind) === lower);
+  if (stacked) return { type: "stacked-art", kind: stacked };
+  const numbered = NUMBERED_SHEET.exec(lower);
+  if (!numbered) return undefined;
+  const number = Number(numbered[2]);
+  if (numbered[1] === "map") return { type: "grid", number };
+  return { type: "art", kind: numbered[1].replace("-art", "") as ArtKind, number };
+}
+
+/** Reads every sheet of a workbook into units, palette rows, and problems that made parts unreadable. */
+export function parseWorkbook(workbook: Workbook): ParsedWorkbook {
+  const parsed: ParsedWorkbook = { units: [], palette: [], ignored: [] };
+  const seenSheets = new Map<string, string>();
+  for (const sheet of workbook.sheets) {
+    const name = sheet.name.trim();
+    if (isNoteSheetName(name)) continue;
+    const ignore = (message: string, suggestion?: string) => parsed.ignored.push({ sheet: sheet.name, message, suggestion });
+    const role = sheetRole(name);
+    if (!role) {
+      ignore(
+        "This sheet name is not part of the workbook format, so the sheet was ignored.",
+        VERSION_3_SHEET.test(name)
+          ? "This looks like a sheet from workbook format version 3. Version 4 keeps records as rows in list sheets such as enemies; npm run migrate:workbook converts old workbooks."
+          : "Use the sheet names described in docs/workbook-format.md. Start the name of a note sheet with _.",
+      );
+      continue;
+    }
+    const normalized = name.toLowerCase().replace(/[-_ ]?0*(\d+)$/, "-$1");
+    const previous = seenSheets.get(normalized);
+    if (previous !== undefined) {
+      ignore(`The sheet "${previous}" already has this role, so this sheet was ignored.`, "Delete or rename one of the sheets.");
+      continue;
+    }
+    seenSheets.set(normalized, sheet.name);
+    if ((role.type === "grid" || role.type === "art") && (role.number < 1 || role.number > MAX_RECORD_NUMBER)) {
+      ignore(`Record numbers run from 1 to ${MAX_RECORD_NUMBER}, so this sheet was ignored.`, "Rename the sheet with a number from 1 to 100.");
+      continue;
+    }
+    switch (role.type) {
+      case "info":
+        parsed.info = { sheet: sheet.name, issues: readWorkbookInfo(sheet) };
+        break;
+      case "game":
+        parsed.units.push(readGameSheet(sheet));
+        break;
+      case "list":
+        readListSheet(sheet, role.kind, parsed);
+        break;
+      case "floors":
+        readFloorsSheet(sheet, parsed);
+        break;
+      case "palette":
+        readPaletteSheet(sheet, parsed);
+        break;
+      case "grid":
+        parsed.units.push(readGridSheet(sheet, role.number));
+        break;
+      case "stacked-art":
+        readStackedArtSheet(sheet, role.kind, parsed);
+        break;
+      case "art":
+        parsed.units.push(readArtSheet(sheet, role.kind, role.number));
+        break;
+    }
+  }
+  // A record defined twice keeps its first definition.
+  const byId = new Map<string, ParsedUnit>();
+  parsed.units = parsed.units.filter((unit) => {
+    const existing = byId.get(unit.id);
+    if (!existing) {
+      byId.set(unit.id, unit);
+      return true;
+    }
+    parsed.ignored.push({
+      sheet: unit.sheetName,
+      cell: firstCell(unit),
+      message: `${describeUnit(unit)} is already defined in the sheet "${existing.sheetName}"${firstCell(existing) ? ` at ${firstCell(existing)}` : ""}, so this one was ignored.`,
+      suggestion: "Keep one definition and delete the other.",
+    });
+    return false;
+  });
+  return parsed;
+}
+
+/** A readable name for a unit, such as "enemy 4" or "the drawing of enemy 4". */
+export function describeUnit(unit: ParsedUnit): string {
+  if (!unit.owner) return "The game sheet";
+  const record = `${unit.owner.kind} ${unit.owner.number}`;
+  switch (unit.kind) {
+    case "floors":
+      return `The floors of scenario ${unit.owner.number}`;
+    case "grid":
+      return `The layout of map ${unit.owner.number}`;
+    case "art":
+      return `The drawing of ${record}`;
+    default:
+      return `${record[0].toUpperCase()}${record.slice(1)}`;
+  }
+}
+
+function firstCell(unit: ParsedUnit): string | undefined {
+  return unit.cells.no ?? unit.cells.marker ?? unit.cells.scenario;
 }
 
 /** Validates the "workbook" sheet that declares the workbook format and version. */
 export function readWorkbookInfo(sheet: Sheet): SheetIssue[] {
-  const reader = new RecordReader(readLayout(sheet));
+  const reader = new SheetReader(readSheetLayout(sheet));
   const format = reader.text("format", 60);
   const version = reader.integer("version", 1, 9999);
   reader.finish([]);
@@ -195,54 +399,142 @@ export function readWorkbookInfo(sheet: Sheet): SheetIssue[] {
     reader.issues.push({
       cell: reader.cells.version,
       message: `This workbook uses format version ${version}, but this version of Open Rogue reads version ${WORKBOOK_FORMAT_VERSION}.`,
-      suggestion: `Use a workbook made for format version ${WORKBOOK_FORMAT_VERSION}. docs/workbook-format.md lists what changed.`,
+      suggestion:
+        version < WORKBOOK_FORMAT_VERSION
+          ? "Convert it with npm run migrate:workbook. docs/workbook-format.md lists what changed."
+          : `Use a workbook made for format version ${WORKBOOK_FORMAT_VERSION}.`,
     });
   }
   return reader.issues;
 }
 
-function readDefinition(kind: RecordKind, reader: RecordReader, id: string): RecordDefinition | undefined {
-  switch (kind) {
-    case "game":
-      return readGame(reader);
-    case "tile":
-      return readTile(reader, id);
-    case "player":
-      return readPlayer(reader, id);
-    case "enemy":
-      return readEnemy(reader, id);
-    case "item":
-      return readItem(reader, id);
-    case "board":
-      return readBoard(reader, id);
-    case "map":
-      return readMap(reader, id);
-    case "scenario":
-      return readScenario(reader, id);
-  }
-}
-
-function readGame(reader: RecordReader): GameDefinition | undefined {
+function readGameSheet(sheet: Sheet): ParsedUnit {
+  const reader = new SheetReader(readSheetLayout(sheet));
   const title = reader.text("title", 80);
   const startScenario = reader.reference("startScenario", "scenario");
   const hasBgm = reader.asset("bgm", BGM_KEY);
   for (const [field, key] of SOUND_FIELDS) reader.asset(field, key);
-  if (title === undefined || startScenario === undefined) return undefined;
+  reader.finish([]);
+  const definition: GameDefinition | undefined =
+    title === undefined || startScenario === undefined
+      ? undefined
+      : { title, startScenarioId: recordId("scenario", startScenario), ...(hasBgm ? { bgmKey: BGM_KEY } : {}) };
+  return unitFrom(reader, { kind: "game", id: GAME_ID, sheetName: sheet.name }, definition);
+}
+
+function unitFrom(
+  reader: FieldReader,
+  base: Pick<ParsedUnit, "kind" | "id" | "sheetName" | "owner">,
+  definition: UnitDefinition | undefined,
+  cells: Record<string, string> = {},
+): ParsedUnit {
   return {
-    title,
-    startScenarioId: recordId("scenario", startScenario),
-    ...(hasBgm ? { bgmKey: BGM_KEY } : {}),
+    ...base,
+    issues: reader.issues,
+    refs: reader.refs,
+    assets: reader.assets,
+    cells: { ...cells, ...reader.cells },
+    definition: reader.issues.length === 0 ? definition : undefined,
   };
 }
 
-function readTile(reader: RecordReader, id: string): TileDefinition | undefined {
+type RowReader = (reader: FieldReader, id: string) => UnitDefinition | undefined;
+
+const ROW_READERS: Record<ListKind, RowReader> = {
+  scenario: readScenarioRow,
+  map: readMapRow,
+  player: readPlayerRow,
+  enemy: readEnemyRow,
+  item: readItemRow,
+  tile: readTileRow,
+};
+
+function readListSheet(sheet: Sheet, kind: ListKind, parsed: ParsedWorkbook): void {
+  const table = readHeaderTable(sheet, LIST_COLUMNS[kind], REQUIRED_COLUMNS[kind]);
+  if (table.issues.length > 0) {
+    parsed.ignored.push(...table.issues.map((issue) => ({ sheet: sheet.name, ...issue, message: `${issue.message} The whole ${sheet.name} sheet was ignored.` })));
+    return;
+  }
+  for (const row of table.rows) {
+    const number = rowNumber(sheet, row, "no", parsed);
+    if (number === undefined) continue;
+    const reader = new FieldReader(row.entries, "row");
+    const id = recordId(kind, number);
+    const definition = ROW_READERS[kind](reader, id);
+    parsed.units.push(unitFrom(reader, { kind, id, sheetName: sheet.name, owner: { kind, number } }, definition, { no: row.cellOf("no") }));
+  }
+}
+
+/** Reads the record number of a row; rows without a usable number are reported and skipped. */
+function rowNumber(sheet: Sheet, row: TableRow, column: string, parsed: ParsedWorkbook): number | undefined {
+  const value = row.entries.get(column.toLowerCase())?.value;
+  const number = toInteger(value);
+  if (isBlank(value)) {
+    parsed.ignored.push({
+      sheet: sheet.name,
+      cell: row.cellOf(column),
+      message: `Row ${row.row + 1} has values but no number in the "${column}" column, so it was ignored.`,
+      suggestion: `Enter a number from 1 to ${MAX_RECORD_NUMBER}, or clear the row.`,
+    });
+    return undefined;
+  }
+  if (number === undefined || number < 1 || number > MAX_RECORD_NUMBER) {
+    parsed.ignored.push({
+      sheet: sheet.name,
+      cell: row.cellOf(column),
+      message: `"${column}" must be a whole number from 1 to ${MAX_RECORD_NUMBER} (found ${describeValue(value)}), so row ${row.row + 1} was ignored.`,
+      suggestion: `Record numbers run from 1 to ${MAX_RECORD_NUMBER}.`,
+    });
+    return undefined;
+  }
+  return number;
+}
+
+function readScenarioRow(reader: FieldReader, id: string): ScenarioRowDefinition | undefined {
+  const name = reader.text("name", 60);
+  const objective = reader.text("objective", 300);
+  const player = reader.reference("player", "player");
+  const goalTile = reader.reference("goalTile", "tile");
+  if (name === undefined || objective === undefined || player === undefined || goalTile === undefined) return undefined;
+  return { id, name, objective, playerDefinitionId: recordId("player", player), goalTileId: recordId("tile", goalTile) };
+}
+
+function readMapRow(reader: FieldReader, id: string): MapRowDefinition | undefined {
+  const name = reader.text("name", 60);
+  const generator = reader.choice("generator", MAP_GENERATORS);
+  if (generator === "fixed") {
+    for (const field of ["width", "height", "rooms", "floorTile", "wallTile"]) {
+      reader.unused(field, "is only used by maps with generator rooms", "Clear the cell, or set generator to rooms.");
+    }
+    return name === undefined ? undefined : { kind: "fixed", id, name };
+  }
+  const width = reader.integer("width", 20, 120, generator === "rooms");
+  const height = reader.integer("height", 15, 80, generator === "rooms");
+  const rooms = reader.integer("rooms", 2, 30, generator === "rooms");
+  const floorTile = reader.reference("floorTile", "tile", generator === "rooms");
+  const wallTile = reader.reference("wallTile", "tile", generator === "rooms");
+  if (
+    name === undefined ||
+    generator === undefined ||
+    width === undefined ||
+    height === undefined ||
+    rooms === undefined ||
+    floorTile === undefined ||
+    wallTile === undefined
+  ) {
+    return undefined;
+  }
+  return { kind: "rooms", id, name, width, height, rooms, floorTileId: recordId("tile", floorTile), wallTileId: recordId("tile", wallTile) };
+}
+
+function readTileRow(reader: FieldReader, id: string): TileDefinition | undefined {
   const name = reader.text("name", 60);
   const blocks = reader.boolean("blocks");
   if (name === undefined || blocks === undefined) return undefined;
   return { id, name, blocks, artKey: id };
 }
 
-function readPlayer(reader: RecordReader, id: string): EntityDefinition | undefined {
+function readPlayerRow(reader: FieldReader, id: string): EntityDefinition | undefined {
   const name = reader.text("name", 60);
   const maxHp = reader.integer("maxHp", 1, 9999);
   const attack = reader.integer("attack", 0, 999);
@@ -279,7 +571,7 @@ function readPlayer(reader: RecordReader, id: string): EntityDefinition | undefi
   };
 }
 
-function readEnemy(reader: RecordReader, id: string): EntityDefinition | undefined {
+function readEnemyRow(reader: FieldReader, id: string): EntityDefinition | undefined {
   const name = reader.text("name", 60);
   const maxHp = reader.integer("maxHp", 1, 9999);
   const attack = reader.integer("attack", 0, 999);
@@ -318,7 +610,7 @@ function readEnemy(reader: RecordReader, id: string): EntityDefinition | undefin
   };
 }
 
-function readItem(reader: RecordReader, id: string): EntityDefinition | undefined {
+function readItemRow(reader: FieldReader, id: string): EntityDefinition | undefined {
   const name = reader.text("name", 60);
   const description = reader.text("description", 200, false);
   const category = reader.choice("category", ITEM_CATEGORIES, false) ?? "consumable";
@@ -351,92 +643,255 @@ function readItem(reader: RecordReader, id: string): EntityDefinition | undefine
     if (defense !== undefined) item = { category, defense };
   }
   if (name === undefined || !item) return undefined;
-  return {
-    id,
-    kind: "item",
-    name,
-    artKey: id,
-    item: description !== undefined ? { ...item, description } : item,
-    blocks: false,
-  };
+  return { id, kind: "item", name, artKey: id, item: description !== undefined ? { ...item, description } : item, blocks: false };
 }
 
-function readBoard(reader: RecordReader, id: string): BoardDefinition | undefined {
-  const name = reader.text("name", 60);
-  const rows = reader.table("entries", ["type", "no", "weight"], true);
-  if (rows?.length === 0) {
-    reader.issues.push({
-      cell: reader.sectionCell("entries"),
-      message: "The [entries] section has no rows.",
-      suggestion: "Add at least one row with a type (enemy or item), a number, and a weight.",
-    });
-  }
-  const entries: BoardEntry[] = [];
-  rows?.forEach((row, index) => {
-    const type = reader.cellChoice(row, "type", PLACEABLE_KINDS);
-    const number = reader.cellInteger(row, "no", 1, MAX_RECORD_NUMBER);
-    const weight = reader.cellInteger(row, "weight", 1, 10000);
-    if (type && number !== undefined) reader.addReference(type, number, `entries.${index}`, row.cell("no"));
-    if (type && number !== undefined && weight !== undefined) entries.push({ definitionId: recordId(type, number), weight });
+interface SpawnColumn {
+  kind: "enemy" | "item";
+  noIndex: number;
+  weightIndex: number;
+}
+
+interface FloorRowRead {
+  scenario: number;
+  floor?: number;
+  row: number;
+  reader: FieldReader;
+  definition?: FloorDefinition;
+  cells: Record<string, string>;
+}
+
+/**
+ * Reads the floors sheet: one row per floor, grouped into one unit per scenario. After the
+ * enemies and items columns, repeated enemy and item columns, each followed by a weight column,
+ * list what the floor draws random spawns from.
+ */
+function readFloorsSheet(sheet: Sheet, parsed: ParsedWorkbook): void {
+  const header = findHeaderRow(sheet);
+  if (header === undefined) return;
+  const issues: SheetIssue[] = [];
+  const columns = new Map<string, number>();
+  const spawns: SpawnColumn[] = [];
+  let open: { kind: "enemy" | "item"; index: number } | undefined;
+  (sheet.rows[header] ?? []).forEach((value, column) => {
+    if (isBlank(value)) return;
+    const label = String(value).trim();
+    const lower = label.toLowerCase();
+    if (lower === "note" || label.startsWith("#")) return;
+    if (lower === "enemy" || lower === "item") {
+      if (open) issues.push(missingWeight(header, open.index, sheet.rows[header]?.[open.index]));
+      open = { kind: lower, index: column };
+      return;
+    }
+    if (lower === "weight") {
+      if (!open) {
+        issues.push({
+          cell: cellAddress(header, column),
+          message: 'This "weight" column does not follow an enemy or item column.',
+          suggestion: "Put each weight column right after the enemy or item column it belongs to.",
+        });
+        return;
+      }
+      spawns.push({ kind: open.kind, noIndex: open.index, weightIndex: column });
+      open = undefined;
+      return;
+    }
+    const match = FLOOR_COLUMNS.find((candidate) => candidate.toLowerCase() === lower);
+    if (!match || columns.has(match)) {
+      const closest = closestMatch(label, [...FLOOR_COLUMNS, "enemy", "item", "weight"]);
+      issues.push({
+        cell: cellAddress(header, column),
+        message: match ? `The column "${label}" appears more than once.` : `"${label}" is not a column of the floors sheet.`,
+        suggestion: closest && !match ? `Did you mean "${closest}"?` : `Use the columns ${FLOOR_COLUMNS.join(", ")}, then enemy and weight pairs and item and weight pairs.`,
+      });
+      return;
+    }
+    columns.set(match, column);
   });
-  if (name === undefined || !rows || entries.length !== rows.length || entries.length === 0) return undefined;
-  return { id, name, entries };
-}
-
-function readMap(reader: RecordReader, id: string): MapDefinition | undefined {
-  const name = reader.text("name", 60);
-  const generator = reader.choice("generator", MAP_GENERATORS, false) ?? "fixed";
-  return generator === "rooms" ? readRoomsMap(reader, id, name) : readFixedMap(reader, id, name);
-}
-
-function readRoomsMap(reader: RecordReader, id: string, name: string | undefined): RoomsMapDefinition | undefined {
-  const width = reader.integer("width", 20, 120);
-  const height = reader.integer("height", 15, 80);
-  const rooms = reader.integer("rooms", 2, 30);
-  const floorTile = reader.reference("floorTile", "tile");
-  const wallTile = reader.reference("wallTile", "tile");
-  for (const section of ["grid", "placements"]) {
-    const cell = reader.sectionCell(section);
-    if (!cell) continue;
-    reader.issues.push({
-      cell,
-      message: `A map with generator rooms is generated each time, so it cannot have a [${section}] section.`,
-      suggestion: "Delete the section, or set generator to fixed to draw the map by hand.",
+  if (open) issues.push(missingWeight(header, open.index, sheet.rows[header]?.[open.index]));
+  for (const column of FLOOR_COLUMNS) {
+    if (columns.has(column)) continue;
+    issues.push({
+      cell: cellAddress(header, 0),
+      message: `The header row has no "${column}" column.`,
+      suggestion: `The floors sheet needs the columns ${FLOOR_COLUMNS.join(", ")}.`,
     });
   }
-  if (
-    name === undefined ||
-    width === undefined ||
-    height === undefined ||
-    rooms === undefined ||
-    floorTile === undefined ||
-    wallTile === undefined
-  ) {
-    return undefined;
+  if (issues.length > 0) {
+    parsed.ignored.push(...issues.map((issue) => ({ sheet: sheet.name, ...issue, message: `${issue.message} The whole floors sheet was ignored.` })));
+    return;
   }
+
+  const groups = new Map<number, FloorRowRead[]>();
+  for (const row of dataRows(sheet, header)) {
+    const entries = new Map<string, FieldEntry>();
+    for (const [name, index] of columns) entries.set(name.toLowerCase(), { key: name, value: row.cells[index], cell: cellAddress(row.row, index), row: row.row });
+    const tableRow: TableRow = { row: row.row, cells: row.cells, entries, cellOf: (name) => cellAddress(row.row, columns.get(name) ?? 0) };
+    const scenario = rowNumber(sheet, tableRow, "scenario", parsed);
+    if (scenario === undefined) continue;
+    const reader = new FieldReader(entries, "row");
+    reader.addReference("scenario", scenario, "scenario", tableRow.cellOf("scenario"));
+    const floor = reader.integer("floor", 1, MAX_FLOORS);
+    const map = reader.reference("map", "map");
+    const enemies = reader.integer("enemies", 0, 100);
+    const items = reader.integer("items", 0, 100);
+    const enemySpawns: SpawnEntry[] = [];
+    const itemSpawns: SpawnEntry[] = [];
+    spawns.forEach((column, index) => {
+      const numberValue = row.cells[column.noIndex];
+      const weightValue = row.cells[column.weightIndex];
+      if (isBlank(numberValue) && isBlank(weightValue)) return;
+      const numberCell = cellAddress(row.row, column.noIndex);
+      const number = reader.cellInteger(numberValue, numberCell, column.kind, 1, MAX_RECORD_NUMBER);
+      const weight = reader.cellInteger(weightValue, cellAddress(row.row, column.weightIndex), "weight", 1, 10000);
+      if (number !== undefined) reader.addReference(column.kind, number, `spawn.${index}`, numberCell);
+      if (number !== undefined && weight !== undefined) {
+        (column.kind === "enemy" ? enemySpawns : itemSpawns).push({ definitionId: recordId(column.kind, number), weight });
+      }
+    });
+    if (enemies !== undefined && enemies > 0 && enemySpawns.length === 0 && reader.issues.length === 0) {
+      reader.issues.push({
+        cell: tableRow.cellOf("enemies"),
+        message: `This floor places ${enemies} random enem${enemies === 1 ? "y" : "ies"} but lists no enemy to draw ${enemies === 1 ? "it" : "them"} from.`,
+        suggestion: "Fill in an enemy column and its weight, or set enemies to 0.",
+      });
+    }
+    if (items !== undefined && items > 0 && itemSpawns.length === 0 && reader.issues.length === 0) {
+      reader.issues.push({
+        cell: tableRow.cellOf("items"),
+        message: `This floor places ${items} random item${items === 1 ? "" : "s"} but lists no item to draw ${items === 1 ? "it" : "them"} from.`,
+        suggestion: "Fill in an item column and its weight, or set items to 0.",
+      });
+    }
+    const definition =
+      map !== undefined && enemies !== undefined && items !== undefined
+        ? { mapId: recordId("map", map), enemies, enemySpawns, items, itemSpawns }
+        : undefined;
+    const read: FloorRowRead = { scenario, floor, row: row.row, reader, definition, cells: { scenario: tableRow.cellOf("scenario"), floor: tableRow.cellOf("floor"), map: tableRow.cellOf("map") } };
+    groups.set(scenario, [...(groups.get(scenario) ?? []), read]);
+  }
+
+  for (const [scenario, rows] of groups) {
+    const issues = rows.flatMap((row) => row.reader.issues);
+    const refs: RecordRef[] = [];
+    const cells: Record<string, string> = { scenario: rows[0].cells.scenario };
+    // Rows share field names, so each row's references and cells are kept under its own prefix.
+    rows.forEach((row, rowIndex) => {
+      for (const ref of row.reader.refs) refs.push({ ...ref, field: `rows.${rowIndex}.${ref.field}` });
+      for (const [field, cell] of Object.entries(row.reader.cells)) cells[`rows.${rowIndex}.${field}`] = cell;
+    });
+    const sorted = [...rows].filter((row) => row.floor !== undefined).sort((left, right) => (left.floor as number) - (right.floor as number) || left.row - right.row);
+    sorted.forEach((row, index) => {
+      cells[`floors.${index}`] = row.cells.map;
+      if (index > 0 && row.floor === sorted[index - 1].floor) {
+        issues.push({
+          cell: row.cells.floor,
+          message: `Scenario ${scenario} has more than one row for floor ${row.floor}.`,
+          suggestion: "Give every floor of a scenario its own number.",
+        });
+      }
+    });
+    const numbers = new Set(sorted.map((row) => row.floor as number));
+    if (issues.length === 0) {
+      for (let floor = 1; floor <= numbers.size; floor += 1) {
+        if (numbers.has(floor)) continue;
+        issues.push({
+          cell: rows[0].cells.scenario,
+          message: `Scenario ${scenario} has no row for floor ${floor}, but it has ${numbers.size} floors.`,
+          suggestion: `Number the floors of scenario ${scenario} from 1 without gaps.`,
+        });
+        break;
+      }
+    }
+    const definition: FloorsDefinition | undefined =
+      issues.length === 0 ? { scenarioId: recordId("scenario", scenario), floors: sorted.map((row) => row.definition as FloorDefinition) } : undefined;
+    parsed.units.push({
+      kind: "floors",
+      id: floorsId(scenario),
+      owner: { kind: "scenario", number: scenario },
+      sheetName: sheet.name,
+      issues,
+      refs,
+      assets: [],
+      cells,
+      definition,
+    });
+  }
+}
+
+function missingWeight(header: number, column: number, label: CellValue | undefined): SheetIssue {
   return {
-    kind: "rooms",
-    id,
-    name,
-    width,
-    height,
-    rooms,
-    floorTileId: recordId("tile", floorTile),
-    wallTileId: recordId("tile", wallTile),
+    cell: cellAddress(header, column),
+    message: `The "${String(label).trim()}" column has no weight column right after it.`,
+    suggestion: "Put a weight column right after every enemy and item column.",
   };
 }
 
-function readFixedMap(reader: RecordReader, id: string, name: string | undefined): FixedMapDefinition | undefined {
+function readPaletteSheet(sheet: Sheet, parsed: ParsedWorkbook): void {
+  const table = readHeaderTable(sheet, ["key", "color"], ["key", "color"]);
+  if (table.issues.length > 0) {
+    parsed.ignored.push(...table.issues.map((issue) => ({ sheet: sheet.name, ...issue, message: `${issue.message} The whole palette sheet was ignored.` })));
+    return;
+  }
+  const seen = new Map<string, string>();
+  for (const row of table.rows) {
+    const keyValue = row.entries.get("key")?.value;
+    const colorValue = row.entries.get("color")?.value;
+    const keyCell = row.cellOf("key");
+    const key = isBlank(keyValue) ? "" : String(keyValue).trim();
+    const issues: SheetIssue[] = [];
+    if (key === "" || key.length > 3) {
+      parsed.ignored.push({
+        sheet: sheet.name,
+        cell: keyCell,
+        message: `A palette key must be 1 to 3 characters (found ${describeValue(keyValue)}), so row ${row.row + 1} was ignored.`,
+        suggestion: "Use a short key such as k or g.",
+      });
+      continue;
+    }
+    if (seen.has(key)) {
+      parsed.ignored.push({
+        sheet: sheet.name,
+        cell: keyCell,
+        message: `The palette key "${key}" is already defined at ${seen.get(key)}, so row ${row.row + 1} was ignored.`,
+        suggestion: "Give every color its own key.",
+      });
+      continue;
+    }
+    seen.set(key, keyCell);
+    const color = parseColor(colorValue);
+    if (!color) {
+      issues.push({
+        cell: row.cellOf("color"),
+        message: `"color" must be a color such as #3b5dc9 (found ${describeValue(colorValue)}).`,
+        suggestion: "Enter # followed by six hexadecimal digits for red, green, and blue.",
+      });
+    }
+    parsed.palette.push({ key, ...(color ? { color } : {}), sheetName: sheet.name, cell: keyCell, issues });
+  }
+}
+
+function parseColor(value: CellValue | undefined): string | undefined {
+  const match = isBlank(value) ? null : /^#?([0-9a-f]{6}|[0-9a-f]{3})$/i.exec(String(value).trim());
+  if (!match) return undefined;
+  const hex = match[1].length === 3 ? [...match[1]].map((digit) => digit + digit).join("") : match[1];
+  return `#${hex.toLowerCase()}`;
+}
+
+function readGridSheet(sheet: Sheet, number: number): ParsedUnit {
+  const reader = new SheetReader(readSheetLayout(sheet));
+  const mapId = recordId("map", number);
+  reader.addReference("map", number, "map", "A1");
   const startX = reader.integer("startX", 0, MAX_MAP_SIZE - 1);
   const startY = reader.integer("startY", 0, MAX_MAP_SIZE - 1);
   const grid = reader.grid();
   if (grid) {
     const seen = new Set<number>();
     grid.numbers.forEach((line, y) =>
-      line.forEach((number, x) => {
-        if (seen.has(number)) return;
-        seen.add(number);
-        reader.addReference("tile", number, `grid.${number}`, grid.cellOf(y, x));
+      line.forEach((tile, x) => {
+        if (seen.has(tile)) return;
+        seen.add(tile);
+        reader.addReference("tile", tile, `grid.${tile}`, grid.cellOf(y, x));
       }),
     );
   }
@@ -445,123 +900,240 @@ function readFixedMap(reader: RecordReader, id: string, name: string | undefined
   rows.forEach((row, index) => {
     const field = `placements.${index}`;
     reader.cells[field] = row.cell("type");
-    const type = reader.cellChoice(row, "type", PLACEABLE_KINDS);
-    const number = reader.cellInteger(row, "no", 1, MAX_RECORD_NUMBER);
-    const x = reader.cellInteger(row, "x", 0, MAX_MAP_SIZE - 1);
-    const y = reader.cellInteger(row, "y", 0, MAX_MAP_SIZE - 1);
-    if (type && number !== undefined) reader.addReference(type, number, field, row.cell("no"));
-    if (type && number !== undefined && x !== undefined && y !== undefined) {
-      placements.push({ definitionId: recordId(type, number), x, y });
-    }
+    const type = reader.tableChoice(row, "type", PLACEABLE_KINDS);
+    const placed = reader.tableInteger(row, "no", 1, MAX_RECORD_NUMBER);
+    const x = reader.tableInteger(row, "x", 0, MAX_MAP_SIZE - 1);
+    const y = reader.tableInteger(row, "y", 0, MAX_MAP_SIZE - 1);
+    if (type && placed !== undefined) reader.addReference(type, placed, field, row.cell("no"));
+    if (type && placed !== undefined && x !== undefined && y !== undefined) placements.push({ definitionId: recordId(type, placed), x, y });
   });
-  if (name === undefined || startX === undefined || startY === undefined || !grid || placements.length !== rows.length) {
-    return undefined;
-  }
-  return {
-    kind: "fixed",
-    id,
-    name,
-    width: grid.numbers[0].length,
-    height: grid.numbers.length,
-    cells: grid.numbers.map((line) => line.map((number) => recordId("tile", number))),
-    playerStart: { x: startX, y: startY },
-    placements,
-  };
+  reader.finish(["grid", "placements"]);
+  const definition: GridDefinition | undefined =
+    startX === undefined || startY === undefined || !grid || placements.length !== rows.length
+      ? undefined
+      : {
+          mapId,
+          width: grid.numbers[0].length,
+          height: grid.numbers.length,
+          cells: grid.numbers.map((line) => line.map((tile) => recordId("tile", tile))),
+          playerStart: { x: startX, y: startY },
+          placements,
+        };
+  return unitFrom(reader, { kind: "grid", id: gridId(number), owner: { kind: "map", number }, sheetName: sheet.name }, definition);
 }
 
-function readScenario(reader: RecordReader, id: string): ScenarioDefinition | undefined {
-  const name = reader.text("name", 60);
-  const objective = reader.text("objective", 300);
-  const player = reader.reference("player", "player");
-  const goalTile = reader.reference("goalTile", "tile");
-  const rows = reader.table("floors", ["map", "enemyBoard", "enemies", "itemBoard", "items"], true);
-  if (rows?.length === 0 || (rows && rows.length > MAX_FLOORS)) {
+/**
+ * Reads a sheet that draws one record, such as enemy-art-004: size, frames, and frameRate fields,
+ * then a [frames] section whose rows hold every frame side by side, one empty column apart.
+ */
+function readArtSheet(sheet: Sheet, kind: ArtKind, number: number): ParsedUnit {
+  const layout = readSheetLayout(sheet);
+  const reader = new SheetReader(layout);
+  const size = reader.integer("size", MIN_ART_SIZE, MAX_ART_SIZE, false) ?? DEFAULT_ART_SIZE;
+  const frames = reader.integer("frames", 1, MAX_ART_FRAMES, false) ?? 1;
+  const frameRate = reader.integer("frameRate", 1, MAX_FRAME_RATE, false);
+  reader.addReference(kind, number, "record", "A1");
+  const section = layout.sections.get("frames");
+  let pixels: ReturnType<typeof readPixels> | undefined;
+  if (!section) {
     reader.issues.push({
-      cell: reader.sectionCell("floors"),
-      message: `The [floors] section must have from 1 to ${MAX_FLOORS} rows (found ${rows.length}).`,
-      suggestion: "Add one row per floor, from the first floor to the last.",
+      message: "The [frames] section is missing.",
+      suggestion: `Add a row with [frames] in column A, then ${size} rows of pixels starting in column C.`,
+    });
+  } else {
+    pixels = readPixels(section.rows, section.row, size, frames, reader.issues);
+  }
+  reader.finish(["frames"]);
+  const definition: ArtDefinition | undefined = pixels && {
+    artKey: recordId(kind, number),
+    size,
+    frameRate: frames === 1 ? 1 : (frameRate ?? frames),
+    frames: pixels.frames,
+    keyCells: pixels.keyCells,
+  };
+  return unitFrom(reader, { kind: "art", id: artId(kind, number), owner: { kind, number }, sheetName: sheet.name }, definition, section ? { marker: cellAddress(section.row, 0) } : {});
+}
+
+/**
+ * Reads a sheet that stacks one still drawing per record, such as item-art: an optional size
+ * field, then for each record a marker row such as [item 5] followed by its rows of pixels.
+ */
+function readStackedArtSheet(sheet: Sheet, kind: ArtKind, parsed: ParsedWorkbook): void {
+  const marker = /^\[\s*([a-z]+)\s*[-_ ]?\s*(\d{1,6})\s*\]$/i;
+  const blocks: Array<{ row: number; kind: string; number: number; rows: SectionRow[] }> = [];
+  const preamble = new Map<string, FieldEntry>();
+  for (let row = 0; row < sheet.rows.length; row += 1) {
+    const cells = sheet.rows[row] ?? [];
+    const first = typeof cells[0] === "string" ? cells[0].trim() : undefined;
+    if (first?.startsWith("#")) continue;
+    const match = first ? marker.exec(first) : null;
+    if (match) {
+      blocks.push({ row, kind: match[1].toLowerCase(), number: Number(match[2]), rows: [] });
+      continue;
+    }
+    const blank = cells.every(isBlank);
+    const block = blocks[blocks.length - 1];
+    if (block) {
+      block.rows.push({ row, cells, blank });
+    } else if (!blank) {
+      const key = String(cells[0] ?? "").trim();
+      if (key.toLowerCase() !== "size") {
+        parsed.ignored.push({
+          sheet: sheet.name,
+          cell: cellAddress(row, 0),
+          message: `Row ${row + 1} is not a field of this sheet and comes before the first drawing, so it was ignored.`,
+          suggestion: `Only size can come before the first marker row such as [${kind} 1].`,
+        });
+        continue;
+      }
+      preamble.set("size", { key, value: cells[1], cell: cellAddress(row, 1), row });
+    }
+  }
+  const fields = new FieldReader(preamble, "sheet");
+  const size = fields.integer("size", MIN_ART_SIZE, MAX_ART_SIZE, false) ?? DEFAULT_ART_SIZE;
+  if (fields.issues.length > 0) {
+    parsed.ignored.push(...fields.issues.map((issue) => ({ sheet: sheet.name, ...issue, message: `${issue.message} The whole ${sheet.name} sheet was ignored.` })));
+    return;
+  }
+  for (const block of blocks) {
+    const markerCell = cellAddress(block.row, 0);
+    if (block.kind !== kind) {
+      parsed.ignored.push({
+        sheet: sheet.name,
+        cell: markerCell,
+        message: `The ${sheet.name} sheet only draws ${kind} records, so the [${block.kind} ${block.number}] drawing was ignored.`,
+        suggestion: `Move it to the ${block.kind}-art sheet, or change the marker to [${kind} ${block.number}].`,
+      });
+      continue;
+    }
+    if (block.number < 1 || block.number > MAX_RECORD_NUMBER) {
+      parsed.ignored.push({
+        sheet: sheet.name,
+        cell: markerCell,
+        message: `Record numbers run from 1 to ${MAX_RECORD_NUMBER}, so the [${block.kind} ${block.number}] drawing was ignored.`,
+      });
+      continue;
+    }
+    const issues: SheetIssue[] = [];
+    const pixels = readPixels(block.rows, block.row, size, 1, issues);
+    parsed.units.push({
+      kind: "art",
+      id: artId(kind, block.number),
+      owner: { kind, number: block.number },
+      sheetName: sheet.name,
+      issues,
+      refs: [{ kind, number: block.number, field: "marker" }],
+      assets: [],
+      cells: { marker: markerCell },
+      definition: issues.length === 0 ? { artKey: recordId(kind, block.number), size, frameRate: 1, frames: pixels.frames, keyCells: pixels.keyCells } : undefined,
     });
   }
-  const floors: FloorDefinition[] = [];
-  rows?.forEach((row, index) => {
-    const field = `floors.${index}`;
-    reader.cells[field] = row.cell("map");
-    const map = reader.cellInteger(row, "map", 1, MAX_RECORD_NUMBER);
-    const enemyBoard = reader.cellInteger(row, "enemyBoard", 1, MAX_RECORD_NUMBER);
-    const enemies = reader.cellInteger(row, "enemies", 0, 100);
-    const itemBoard = reader.cellInteger(row, "itemBoard", 1, MAX_RECORD_NUMBER);
-    const items = reader.cellInteger(row, "items", 0, 100);
-    if (map !== undefined) reader.addReference("map", map, field, row.cell("map"));
-    if (enemyBoard !== undefined) reader.addReference("board", enemyBoard, `${field}.enemyBoard`, row.cell("enemyBoard"));
-    if (itemBoard !== undefined) reader.addReference("board", itemBoard, `${field}.itemBoard`, row.cell("itemBoard"));
-    if (map !== undefined && enemyBoard !== undefined && enemies !== undefined && itemBoard !== undefined && items !== undefined) {
-      floors.push({
-        mapId: recordId("map", map),
-        enemyBoardId: recordId("board", enemyBoard),
-        enemies,
-        itemBoardId: recordId("board", itemBoard),
-        items,
-      });
-    }
-  });
-  if (
-    name === undefined ||
-    objective === undefined ||
-    player === undefined ||
-    goalTile === undefined ||
-    !rows ||
-    floors.length !== rows.length ||
-    floors.length === 0 ||
-    floors.length > MAX_FLOORS
-  ) {
-    return undefined;
-  }
-  return {
-    id,
-    name,
-    objective,
-    playerDefinitionId: recordId("player", player),
-    goalTileId: recordId("tile", goalTile),
-    floors,
-  };
 }
 
-interface KeyEntry {
+/** Reads rows of pixels below a marker row; frames sit side by side with one empty column between them. */
+function readPixels(
+  rows: SectionRow[],
+  markerRow: number,
+  size: number,
+  frameCount: number,
+  issues: SheetIssue[],
+): { frames: Array<Array<Array<string | undefined>>>; keyCells: Record<string, string> } {
+  const frames = Array.from({ length: frameCount }, () => Array.from({ length: size }, () => new Array<string | undefined>(size).fill(undefined)));
+  const keyCells: Record<string, string> = {};
+  let problems = 0;
+  const report = (issue: SheetIssue) => {
+    problems += 1;
+    if (problems <= MAX_GRID_ISSUES) issues.push(issue);
+  };
+  for (const row of rows) {
+    const y = row.row - markerRow - 1;
+    if (!isBlank(row.cells[1])) {
+      report({
+        cell: cellAddress(row.row, 1),
+        message: "Column B of a pixel row must be empty, because pixels start in column C.",
+        suggestion: "Move the pixels one column to the right, or clear the cell.",
+      });
+    }
+    for (let column = ART_FIRST_COLUMN; column < row.cells.length; column += 1) {
+      const value = row.cells[column];
+      if (isBlank(value)) continue;
+      const cell = cellAddress(row.row, column);
+      const offset = column - ART_FIRST_COLUMN;
+      const frame = Math.floor(offset / (size + 1));
+      const x = offset % (size + 1);
+      if (x === size) {
+        report({
+          cell,
+          message: `This cell is in the empty column between frame ${frame + 1} and frame ${frame + 2}.`,
+          suggestion: `Each frame is ${size} columns wide, and one empty column separates frames.`,
+        });
+        continue;
+      }
+      if (frame >= frameCount || y >= size) {
+        report({
+          cell,
+          message: `This pixel is outside the drawing, which has ${frameCount} frame${frameCount === 1 ? "" : "s"} of ${size}×${size} pixels.`,
+          suggestion: `Keep pixels within ${size} rows below the marker row${frameCount > 1 ? ", or raise frames" : ""}.`,
+        });
+        continue;
+      }
+      const key = String(value).trim();
+      if (key.length > 3) {
+        report({ cell, message: `"${key}" is not a palette key; keys are 1 to 3 characters.`, suggestion: "Put a key from the palette sheet in the cell, or clear it." });
+        continue;
+      }
+      frames[frame][y][x] = key;
+      keyCells[key] ??= cell;
+    }
+  }
+  if (problems > MAX_GRID_ISSUES) {
+    issues.push({ cell: cellAddress(markerRow, 0), message: `The drawing has ${problems - MAX_GRID_ISSUES} more problems like the ones above.` });
+  }
+  return { frames, keyCells };
+}
+
+export interface FieldEntry {
   key: string;
   value: CellValue | undefined;
+  cell: string;
   row: number;
 }
 
-interface SectionRow {
+export interface SectionRow {
   row: number;
   cells: Array<CellValue | undefined>;
   blank: boolean;
 }
 
-interface Section {
+export interface Section {
   row: number;
   rows: SectionRow[];
 }
 
-interface SheetLayout {
-  keys: Map<string, KeyEntry>;
+export interface SheetLayout {
+  keys: Map<string, FieldEntry>;
   sections: Map<string, Section>;
-  /** Sections that may repeat, such as [frame], in sheet order. */
-  repeated: Map<string, Section[]>;
   issues: SheetIssue[];
 }
 
 interface TableRow {
+  row: number;
+  cells: Array<CellValue | undefined>;
+  entries: Map<string, FieldEntry>;
+  cellOf(column: string): string;
+}
+
+interface SectionTableRow {
   values: Record<string, CellValue | undefined>;
   cell(column: string): string;
 }
 
 /**
- * Splits a record sheet into field rows (column A name, column B value, column C note) and
- * [section] tables below them. Rows whose first cell starts with # are comments.
+ * Splits a field sheet into field rows (column A name, column B value, column C note) and
+ * [section] rows below them. Rows whose first cell starts with # are comments.
  */
-function readLayout(sheet: Sheet): SheetLayout {
-  const layout: SheetLayout = { keys: new Map(), sections: new Map(), repeated: new Map(), issues: [] };
+export function readSheetLayout(sheet: Sheet): SheetLayout {
+  const layout: SheetLayout = { keys: new Map(), sections: new Map(), issues: [] };
   let section: Section | undefined;
   for (let row = 0; row < sheet.rows.length; row += 1) {
     const cells = sheet.rows[row] ?? [];
@@ -569,14 +1141,11 @@ function readLayout(sheet: Sheet): SheetLayout {
     const first = cells[0];
     const firstText = typeof first === "string" ? first.trim() : undefined;
     if (firstText?.startsWith("#")) continue;
-
     const marker = firstText ? /^\[([a-z]+)\]$/i.exec(firstText) : null;
     if (marker) {
       const name = marker[1].toLowerCase();
       section = { row, rows: [] };
-      if (REPEATED_SECTIONS.has(name)) {
-        layout.repeated.set(name, [...(layout.repeated.get(name) ?? []), section]);
-      } else if (layout.sections.has(name)) {
+      if (layout.sections.has(name)) {
         layout.issues.push({
           cell: cellAddress(row, 0),
           message: `The [${name}] section appears more than once.`,
@@ -605,28 +1174,92 @@ function readLayout(sheet: Sheet): SheetLayout {
     const key = String(first).trim();
     const normalized = key.toLowerCase();
     if (layout.keys.has(normalized)) {
-      layout.issues.push({
-        cell: cellAddress(row, 0),
-        message: `The field "${key}" appears more than once.`,
-        suggestion: "Keep one row for each field.",
-      });
+      layout.issues.push({ cell: cellAddress(row, 0), message: `The field "${key}" appears more than once.`, suggestion: "Keep one row for each field." });
       continue;
     }
-    layout.keys.set(normalized, { key, value: cells[1], row });
+    layout.keys.set(normalized, { key, value: cells[1], cell: cellAddress(row, 1), row });
   }
   return layout;
 }
 
-class RecordReader {
-  readonly issues: SheetIssue[];
+function findHeaderRow(sheet: Sheet): number | undefined {
+  for (let row = 0; row < sheet.rows.length; row += 1) {
+    const cells = sheet.rows[row] ?? [];
+    if (cells.every(isBlank)) continue;
+    if (typeof cells[0] === "string" && cells[0].trim().startsWith("#")) continue;
+    return row;
+  }
+  return undefined;
+}
+
+function dataRows(sheet: Sheet, header: number): SectionRow[] {
+  const rows: SectionRow[] = [];
+  for (let row = header + 1; row < sheet.rows.length; row += 1) {
+    const cells = sheet.rows[row] ?? [];
+    if (cells.every(isBlank)) continue;
+    if (typeof cells[0] === "string" && cells[0].trim().startsWith("#")) continue;
+    rows.push({ row, cells, blank: false });
+  }
+  return rows;
+}
+
+/** Reads a list sheet: a header row naming the columns, in any order, then one row per record. */
+function readHeaderTable(
+  sheet: Sheet,
+  allowed: readonly string[],
+  required: readonly string[],
+): { issues: SheetIssue[]; rows: TableRow[] } {
+  const header = findHeaderRow(sheet);
+  if (header === undefined) return { issues: [], rows: [] };
+  const issues: SheetIssue[] = [];
+  const columns = new Map<string, number>();
+  (sheet.rows[header] ?? []).forEach((value, column) => {
+    if (isBlank(value)) return;
+    const label = String(value).trim();
+    if (label.startsWith("#") || label.toLowerCase() === "note") return;
+    const match = allowed.find((candidate) => candidate.toLowerCase() === label.toLowerCase());
+    if (!match || columns.has(match)) {
+      const closest = match ? undefined : closestMatch(label, allowed);
+      issues.push({
+        cell: cellAddress(header, column),
+        message: match ? `The column "${label}" appears more than once.` : `"${label}" is not a column of the ${sheet.name} sheet.`,
+        suggestion: closest
+          ? `Did you mean "${closest}"? Columns named note or starting with # are ignored.`
+          : `Use the columns ${allowed.join(", ")}. Columns named note or starting with # are ignored.`,
+      });
+      return;
+    }
+    columns.set(match, column);
+  });
+  for (const column of required) {
+    if (columns.has(column)) continue;
+    issues.push({
+      cell: cellAddress(header, 0),
+      message: `The header row has no "${column}" column.`,
+      suggestion: `The ${sheet.name} sheet needs the columns ${required.join(", ")}.`,
+    });
+  }
+  if (issues.length > 0) return { issues, rows: [] };
+  const rows = dataRows(sheet, header).map((row): TableRow => {
+    const entries = new Map<string, FieldEntry>();
+    for (const [name, index] of columns) entries.set(name.toLowerCase(), { key: name, value: row.cells[index], cell: cellAddress(row.row, index), row: row.row });
+    return { row: row.row, cells: row.cells, entries, cellOf: (name) => cellAddress(row.row, columns.get(name) ?? 0) };
+  });
+  return { issues, rows };
+}
+
+/** Reads typed values from a field sheet (column A name, column B value) or a list row (header name, cell). */
+class FieldReader {
+  readonly issues: SheetIssue[] = [];
   readonly refs: RecordRef[] = [];
   readonly assets: AssetRef[] = [];
   readonly cells: Record<string, string> = {};
-  private readonly fieldNames: string[] = [];
+  protected readonly fieldNames: string[] = [];
 
-  constructor(private readonly layout: SheetLayout) {
-    this.issues = [...layout.issues];
-  }
+  constructor(
+    protected readonly entries: Map<string, FieldEntry>,
+    private readonly mode: "sheet" | "row",
+  ) {}
 
   text(field: string, maxLength: number, required = true): string | undefined {
     const value = this.value(field);
@@ -650,11 +1283,7 @@ class RecordReader {
     }
     const number = toInteger(value);
     if (number === undefined || number < min || number > max) {
-      this.invalid(
-        field,
-        `must be a whole number from ${min} to ${max} (found ${describeValue(value)})`,
-        `Enter a whole number from ${min} to ${max}.`,
-      );
+      this.invalid(field, `must be a whole number from ${min} to ${max} (found ${describeValue(value)})`, `Enter a whole number from ${min} to ${max}.`);
       return undefined;
     }
     return number;
@@ -684,7 +1313,7 @@ class RecordReader {
     return match;
   }
 
-  reference(field: string, kind: RecordKind, required = true): number | undefined {
+  reference(field: string, kind: ListKind, required = true): number | undefined {
     const number = this.integer(field, 1, MAX_RECORD_NUMBER, required);
     if (number !== undefined) this.refs.push({ kind, number, field });
     return number;
@@ -708,9 +1337,57 @@ class RecordReader {
     return true;
   }
 
-  addReference(kind: RecordKind, number: number, field: string, cell: string): void {
+  /** Validates a whole number in a cell that is not a named field, such as a spawn column. */
+  cellInteger(value: CellValue | undefined, cell: string, label: string, min: number, max: number): number | undefined {
+    const number = toInteger(value);
+    if (isBlank(value) || number === undefined || number < min || number > max) {
+      this.issues.push({
+        cell,
+        message: `"${label}" must be a whole number from ${min} to ${max} (found ${describeValue(value)}).`,
+        suggestion: `Enter a whole number from ${min} to ${max}.`,
+      });
+      return undefined;
+    }
+    return number;
+  }
+
+  addReference(kind: ListKind, number: number, field: string, cell: string): void {
     this.cells[field] ??= cell;
     this.refs.push({ kind, number, field });
+  }
+
+  invalid(field: string, problem: string, suggestion: string): void {
+    this.issues.push({ cell: this.cells[field], message: `"${field}" ${problem}.`, suggestion });
+  }
+
+  protected value(field: string): CellValue | undefined {
+    this.fieldNames.push(field);
+    const entry = this.entries.get(field.toLowerCase());
+    if (!entry) return undefined;
+    this.cells[field] = entry.cell;
+    return entry.value;
+  }
+
+  private missing(field: string, expected: string): void {
+    if (this.mode === "sheet") {
+      this.issues.push({
+        cell: this.cells[field],
+        message: `The field "${field}" is missing or empty.`,
+        suggestion: `Put "${field}" in column A and ${expected} in column B.`,
+      });
+    } else if (this.cells[field]) {
+      this.issues.push({ cell: this.cells[field], message: `The "${field}" cell is empty.`, suggestion: `Enter ${expected}.` });
+    } else {
+      this.issues.push({ message: `The sheet has no "${field}" column, which this row needs.`, suggestion: `Add a "${field}" column to the header row.` });
+    }
+  }
+}
+
+/** A field reader for a whole sheet, with the [section] tables and grids below its fields. */
+class SheetReader extends FieldReader {
+  constructor(private readonly layout: SheetLayout) {
+    super(layout.keys, "sheet");
+    this.issues.push(...layout.issues);
   }
 
   sectionCell(name: string): string | undefined {
@@ -719,14 +1396,11 @@ class RecordReader {
   }
 
   /** Reads a [section] whose first row names its columns; returns undefined when it is missing or malformed. */
-  table(name: string, columns: readonly string[], required: boolean): TableRow[] | undefined {
+  table(name: string, columns: readonly string[], required: boolean): SectionTableRow[] | undefined {
     const section = this.layout.sections.get(name);
     if (!section) {
       if (required) {
-        this.issues.push({
-          message: `The [${name}] section is missing.`,
-          suggestion: `Add a row with [${name}] in column A, then a header row with ${columns.join(", ")}.`,
-        });
+        this.issues.push({ message: `The [${name}] section is missing.`, suggestion: `Add a row with [${name}] in column A, then a header row with ${columns.join(", ")}.` });
       }
       return undefined;
     }
@@ -734,11 +1408,7 @@ class RecordReader {
     const header = rows.shift();
     if (!header) {
       if (required) {
-        this.issues.push({
-          cell: cellAddress(section.row, 0),
-          message: `The [${name}] section has no header row.`,
-          suggestion: `Add a header row with ${columns.join(", ")} below [${name}].`,
-        });
+        this.issues.push({ cell: cellAddress(section.row, 0), message: `The [${name}] section has no header row.`, suggestion: `Add a header row with ${columns.join(", ")} below [${name}].` });
       }
       return rows.length === 0 && !required ? [] : undefined;
     }
@@ -763,11 +1433,7 @@ class RecordReader {
     for (const column of columns) {
       if (indexes.has(column)) continue;
       valid = false;
-      this.issues.push({
-        cell: cellAddress(header.row, 0),
-        message: `The [${name}] header row has no "${column}" column.`,
-        suggestion: `Use the columns ${columns.join(", ")}.`,
-      });
+      this.issues.push({ cell: cellAddress(header.row, 0), message: `The [${name}] header row has no "${column}" column.`, suggestion: `Use the columns ${columns.join(", ")}.` });
     }
     if (!valid) return undefined;
     return rows.map((row) => ({
@@ -776,21 +1442,11 @@ class RecordReader {
     }));
   }
 
-  cellInteger(row: TableRow, column: string, min: number, max: number): number | undefined {
-    const value = row.values[column];
-    const number = toInteger(value);
-    if (isBlank(value) || number === undefined || number < min || number > max) {
-      this.issues.push({
-        cell: row.cell(column),
-        message: `"${column}" must be a whole number from ${min} to ${max} (found ${describeValue(value)}).`,
-        suggestion: `Enter a whole number from ${min} to ${max}.`,
-      });
-      return undefined;
-    }
-    return number;
+  tableInteger(row: SectionTableRow, column: string, min: number, max: number): number | undefined {
+    return this.cellInteger(row.values[column], row.cell(column), column, min, max);
   }
 
-  cellChoice<T extends string>(row: TableRow, column: string, options: readonly T[]): T | undefined {
+  tableChoice<T extends string>(row: SectionTableRow, column: string, options: readonly T[]): T | undefined {
     const value = row.values[column];
     const match = isBlank(value) ? undefined : matchChoice(value, options);
     if (match === undefined) {
@@ -803,133 +1459,13 @@ class RecordReader {
     return match;
   }
 
-  /**
-   * Reads pixel art: a [palette] table of keys and colors, and one [frame] section per animation
-   * frame. Each frame row is a row of pixels, with palette keys from column C rightward; empty cells
-   * are transparent. Returns undefined when the sheet has no frames or the art has problems.
-   */
-  art(): PixelArt | undefined {
-    const size = this.integer("size", MIN_ART_SIZE, MAX_ART_SIZE, false) ?? DEFAULT_ART_SIZE;
-    const frameRate = this.integer("frameRate", 1, MAX_FRAME_RATE, false);
-    const frames = this.layout.repeated.get("frame") ?? [];
-    const paletteRows = this.table("palette", ["key", "color"], frames.length > 0);
-    if (frames.length === 0) {
-      const paletteCell = this.sectionCell("palette");
-      if (paletteCell && paletteRows && paletteRows.length > 0) {
-        this.issues.push({
-          cell: paletteCell,
-          message: "The sheet has a [palette] but no [frame] to draw with it.",
-          suggestion: "Add a [frame] section with pixels, or delete the [palette] section.",
-        });
-      }
-      return undefined;
-    }
-    const issueCount = this.issues.length;
-    if (frames.length > MAX_ART_FRAMES) {
-      this.issues.push({
-        cell: cellAddress(frames[MAX_ART_FRAMES].row, 0),
-        message: `Art can have at most ${MAX_ART_FRAMES} frames (found ${frames.length}).`,
-        suggestion: "Delete the extra [frame] sections.",
-      });
-    }
-    const keys = new Map<string, number>();
-    const palette: string[] = [];
-    paletteRows?.forEach((row) => {
-      const key = isBlank(row.values.key) ? "" : String(row.values.key).trim();
-      const colorText = isBlank(row.values.color) ? "" : String(row.values.color).trim();
-      const color = /^#?([0-9a-f]{6}|[0-9a-f]{3})$/i.exec(colorText)?.[1];
-      if (key === "" || key.length > 3) {
-        this.issues.push({
-          cell: row.cell("key"),
-          message: `A palette key must be 1 to 3 characters (found ${describeValue(row.values.key)}).`,
-          suggestion: "Use a short key such as k or g, and draw pixels with it.",
-        });
-      } else if (keys.has(key)) {
-        this.issues.push({
-          cell: row.cell("key"),
-          message: `The palette key "${key}" appears more than once.`,
-          suggestion: "Give every color its own key.",
-        });
-      } else if (!color) {
-        this.issues.push({
-          cell: row.cell("color"),
-          message: `"color" must be a color such as #3b5dc9 (found ${describeValue(row.values.color)}).`,
-          suggestion: "Enter # followed by six hexadecimal digits for red, green, and blue.",
-        });
-      } else {
-        const hex = color.length === 3 ? [...color].map((digit) => digit + digit).join("") : color;
-        palette.push(`#${hex.toLowerCase()}`);
-        keys.set(key, palette.length);
-      }
-    });
-    let problems = 0;
-    const report = (issue: SheetIssue) => {
-      problems += 1;
-      if (problems <= MAX_GRID_ISSUES) this.issues.push(issue);
-    };
-    const pixels = frames.slice(0, MAX_ART_FRAMES).map((section, index) => {
-      const frame = Array.from({ length: size }, () => new Array<number>(size).fill(0));
-      for (const row of section.rows) {
-        const y = row.row - section.row - 1;
-        if (!isBlank(row.cells[1])) {
-          report({
-            cell: cellAddress(row.row, 1),
-            message: `Column B of frame ${index + 1} must be empty, because pixels start in column C.`,
-            suggestion: "Move the pixels one column to the right, or clear the cell.",
-          });
-        }
-        for (let column = ART_FIRST_COLUMN; column < row.cells.length; column += 1) {
-          const value = row.cells[column];
-          if (isBlank(value)) continue;
-          const x = column - ART_FIRST_COLUMN;
-          if (x >= size || y >= size) {
-            report({
-              cell: cellAddress(row.row, column),
-              message: `Frame ${index + 1} has a pixel outside its ${size}×${size} area.`,
-              suggestion: `Keep pixels within ${size} rows below [frame] and ${size} columns from column C, or change size.`,
-            });
-            continue;
-          }
-          const key = String(value).trim();
-          const colorIndex = keys.get(key);
-          if (colorIndex === undefined) {
-            const closest = closestMatch(key, [...keys.keys()]);
-            report({
-              cell: cellAddress(row.row, column),
-              message: `"${key}" is not a key in the [palette] section.`,
-              suggestion:
-                closest && key.length > 1 ? `Did you mean "${closest}"?` : "Add the key to [palette], or clear the cell.",
-            });
-            continue;
-          }
-          frame[y][x] = colorIndex;
-        }
-      }
-      return frame;
-    });
-    if (problems > MAX_GRID_ISSUES) {
-      this.issues.push({
-        cell: cellAddress(frames[0].row, 0),
-        message: `The frames have ${problems - MAX_GRID_ISSUES} more problems like the ones above.`,
-      });
-    }
-    if (this.issues.length > issueCount || !paletteRows) return undefined;
-    return {
-      size,
-      frameRate: pixels.length === 1 ? 1 : (frameRate ?? pixels.length),
-      palette,
-      frames: pixels,
-    };
-  }
-
   /** Reads the [grid] section: one map row per sheet row, tile numbers from column B rightward. */
   grid(): { numbers: number[][]; cellOf(y: number, x: number): string } | undefined {
     const section = this.layout.sections.get("grid");
     if (!section) {
       this.issues.push({
         message: "The [grid] section is missing.",
-        suggestion:
-          "Add a row with [grid] in column A, then one row per map row with tile numbers starting in column B. To generate the map instead, set generator to rooms.",
+        suggestion: "Add a row with [grid] in column A, then one row per map row with tile numbers starting in column B.",
       });
       return undefined;
     }
@@ -961,11 +1497,7 @@ class RecordReader {
       return undefined;
     }
     if (width > MAX_MAP_SIZE || rows.length > MAX_MAP_SIZE) {
-      this.issues.push({
-        cell: cellAddress(section.row, 0),
-        message: `The map is ${width}×${rows.length}, larger than the ${MAX_MAP_SIZE}×${MAX_MAP_SIZE} limit.`,
-        suggestion: "Make the map smaller.",
-      });
+      this.issues.push({ cell: cellAddress(section.row, 0), message: `The map is ${width}×${rows.length}, larger than the ${MAX_MAP_SIZE}×${MAX_MAP_SIZE} limit.`, suggestion: "Make the map smaller." });
       return undefined;
     }
     const numbers: number[][] = [];
@@ -983,7 +1515,7 @@ class RecordReader {
           report({
             cell: cellAddress(row.row, x + 1),
             message: `Map cell (${x}, ${y}) must be a tile number (found ${describeValue(value)}).`,
-            suggestion: "Enter the number of a tile sheet, such as 1 for tile-001. Every map row needs the same width.",
+            suggestion: "Enter the number of a tile, such as 1 for tile 1 in the tiles sheet. Every map row needs the same width.",
           });
         } else {
           line.push(number);
@@ -991,19 +1523,12 @@ class RecordReader {
       }
       const extra = row.cells.findIndex((value, column) => column > width && !isBlank(value));
       if (extra !== -1) {
-        report({
-          cell: cellAddress(row.row, extra),
-          message: `Map row ${y} is wider than the first map row (${width} tiles).`,
-          suggestion: "Make every map row the same width.",
-        });
+        report({ cell: cellAddress(row.row, extra), message: `Map row ${y} is wider than the first map row (${width} tiles).`, suggestion: "Make every map row the same width." });
       }
       numbers.push(line);
     });
     if (problems > MAX_GRID_ISSUES) {
-      this.issues.push({
-        cell: cellAddress(section.row, 0),
-        message: `The grid has ${problems - MAX_GRID_ISSUES} more problems like the ones above.`,
-      });
+      this.issues.push({ cell: cellAddress(section.row, 0), message: `The grid has ${problems - MAX_GRID_ISSUES} more problems like the ones above.` });
     }
     if (problems > 0) return undefined;
     return { numbers, cellOf: (y, x) => cellAddress(rows[y].row, x + 1) };
@@ -1022,42 +1547,18 @@ class RecordReader {
           : `Use one of: ${[...new Set(this.fieldNames)].join(", ")}. Rows starting with # are ignored.`,
       });
     }
-    const sections = [
-      ...this.layout.sections,
-      ...[...this.layout.repeated].flatMap(([name, list]) => list.map((section): [string, Section] => [name, section])),
-    ];
-    for (const [name, section] of sections) {
+    for (const [name, section] of this.layout.sections) {
       if (allowedSections.includes(name)) continue;
       this.issues.push({
         cell: cellAddress(section.row, 0),
         message: `[${name}] is not a section of this sheet.`,
-        suggestion: allowedSections.length > 0 ? `Use ${allowedSections.map((s) => `[${s}]`).join(" or ")}.` : "Remove the section.",
+        suggestion: allowedSections.length > 0 ? `Use ${allowedSections.map((allowed) => `[${allowed}]`).join(" or ")}.` : "Remove the section.",
       });
     }
   }
-
-  invalid(field: string, problem: string, suggestion: string): void {
-    this.issues.push({ cell: this.cells[field], message: `"${field}" ${problem}.`, suggestion });
-  }
-
-  private value(field: string): CellValue | undefined {
-    this.fieldNames.push(field);
-    const entry = this.layout.keys.get(field.toLowerCase());
-    if (!entry) return undefined;
-    this.cells[field] = cellAddress(entry.row, 1);
-    return entry.value;
-  }
-
-  private missing(field: string, expected: string): void {
-    this.issues.push({
-      cell: this.cells[field],
-      message: `The field "${field}" is missing or empty.`,
-      suggestion: `Put "${field}" in column A and ${expected} in column B.`,
-    });
-  }
 }
 
-function isBlank(value: CellValue | undefined): boolean {
+export function isBlank(value: CellValue | undefined): boolean {
   return value === undefined || (typeof value === "string" && value.trim() === "");
 }
 
@@ -1067,7 +1568,7 @@ function leadingValueCount(cells: Array<CellValue | undefined>): number {
   return count;
 }
 
-function toInteger(value: CellValue | undefined): number | undefined {
+export function toInteger(value: CellValue | undefined): number | undefined {
   if (typeof value === "number") return Number.isInteger(value) ? value : undefined;
   if (typeof value === "string" && /^\s*[+-]?\d{1,9}\s*$/.test(value)) return Number.parseInt(value, 10);
   return undefined;
@@ -1096,9 +1597,7 @@ function describeValue(value: CellValue | undefined): string {
 function assetPathProblem(path: string): string | undefined {
   const shown = JSON.stringify(path);
   if (path.length > 200) return "is longer than 200 characters";
-  if (/^[a-z][a-z0-9+.-]*:/i.test(path) || path.startsWith("/")) {
-    return `must be a relative path inside the workbook's folder (found ${shown})`;
-  }
+  if (/^[a-z][a-z0-9+.-]*:/i.test(path) || path.startsWith("/")) return `must be a relative path inside the workbook's folder (found ${shown})`;
   if (path.split("/").some((segment) => segment === "" || segment === "." || segment === "..")) {
     return `must not contain empty, "." or ".." folder names (found ${shown})`;
   }
@@ -1109,7 +1608,7 @@ function assetPathProblem(path: string): string | undefined {
   return undefined;
 }
 
-function closestMatch(input: string, options: readonly string[]): string | undefined {
+export function closestMatch(input: string, options: readonly string[]): string | undefined {
   const target = input.toLowerCase();
   let best: string | undefined;
   let bestDistance = 3;

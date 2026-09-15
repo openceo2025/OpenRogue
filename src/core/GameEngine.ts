@@ -39,7 +39,6 @@ import { itemDisplayName, TELEPORT_MIN_DISTANCE } from "./itemText";
 import { generateRoomsMap } from "./mapGenerator";
 import { createRandomState, drawRandomInt } from "./seededRandom";
 import type {
-  BoardDefinition,
   CombatPower,
   Direction,
   EnemyDrop,
@@ -54,6 +53,7 @@ import type {
   ItemProperties,
   Position,
   ScenarioDefinition,
+  SpawnEntry,
   TileDefinition,
 } from "./types";
 
@@ -324,18 +324,17 @@ export class GameEngine {
         this.state.entities.push(this.instantiate(placement.definitionId, placement));
       }
     }
-    this.spawnFromBoard(floor.enemyBoardId, floor.enemies, `floor:${floorNumber}:enemies`, events);
-    this.spawnFromBoard(floor.itemBoardId, floor.items, `floor:${floorNumber}:items`, events);
+    this.spawnFrom(floor.enemySpawns, floor.enemies, `floor:${floorNumber}:enemies`, events);
+    this.spawnFrom(floor.itemSpawns, floor.items, `floor:${floorNumber}:items`, events);
     this.updateExplored();
   }
 
-  private spawnFromBoard(boardId: string, count: number, purpose: string, events?: GameEvent[]): void {
-    const board = this.catalog.boards.get(boardId);
-    if (!board) throw new Error(`Unknown board ${boardId}`);
+  private spawnFrom(entries: SpawnEntry[], count: number, purpose: string, events?: GameEvent[]): void {
+    if (entries.length === 0) return;
     for (let index = 0; index < count; index += 1) {
       const positions = this.openPositions(this.state.map.playerStart, SPAWN_MIN_DISTANCE);
       if (positions.length === 0) return;
-      const definitionId = pickBoardEntry(board, this.randomInt(totalWeight(board), `${purpose}:entry`, events));
+      const definitionId = pickSpawn(entries, this.randomInt(totalWeight(entries), `${purpose}:entry`, events));
       const position = positions[this.randomInt(positions.length, `${purpose}:position`, events)];
       this.state.entities.push(this.instantiate(definitionId, position));
     }
@@ -1030,17 +1029,17 @@ function assertGameCommand(command: GameCommand): void {
   );
 }
 
-function totalWeight(board: BoardDefinition): number {
-  return board.entries.reduce((sum, entry) => sum + entry.weight, 0);
+function totalWeight(entries: SpawnEntry[]): number {
+  return entries.reduce((sum, entry) => sum + entry.weight, 0);
 }
 
-function pickBoardEntry(board: BoardDefinition, roll: number): string {
+function pickSpawn(entries: SpawnEntry[], roll: number): string {
   let remaining = roll;
-  for (const entry of board.entries) {
+  for (const entry of entries) {
     if (remaining < entry.weight) return entry.definitionId;
     remaining -= entry.weight;
   }
-  return board.entries[board.entries.length - 1].definitionId;
+  return entries[entries.length - 1].definitionId;
 }
 
 function cloneCommand(command: GameCommand): GameCommand {

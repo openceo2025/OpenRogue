@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ContentCatalog } from "./content";
-import { defaultTestSheets, enemySheet, loadTestContent, sheet, withSheets } from "./fixtures/testWorkbooks";
+import { enemy, loadTestContent, withChanges } from "./fixtures/testWorkbooks";
 import { GameEngine } from "./GameEngine";
 import { SessionCompatibilityError, SessionIntegrityError, SessionValidationError } from "./gameSerialization";
 import type { GameCommand, GameCommandResult, GameSave } from "./gameProtocol";
@@ -40,12 +40,7 @@ describe("deterministic game sessions", () => {
     const engine = new GameEngine(new ContentCatalog(pack), "scenario-001", { seed: 1 });
 
     const picked = engine.dispatch({ type: "MovePlayer", direction: "south" });
-    expect(picked.events.map((event) => event.type).slice(0, 4)).toEqual([
-      "ActorMoved",
-      "ItemPickedUp",
-      "EntityRemoved",
-      "MessageAdded",
-    ]);
+    expect(picked.events.map((event) => event.type).slice(0, 4)).toEqual(["ActorMoved", "ItemPickedUp", "EntityRemoved", "MessageAdded"]);
 
     const used = engine.dispatch({ type: "UseItem", slot: 0 });
     expect(used.events.map((event) => event.type).slice(0, 3)).toEqual(["ItemUsed", "StatChanged", "MessageAdded"]);
@@ -56,7 +51,7 @@ describe("deterministic game sessions", () => {
   });
 
   it("produces identical random events and state from the same seed and commands", () => {
-    const { catalog } = loadTestContent({ defaults: withSheets(defaultTestSheets(), enemySheet({ ai: "wander", maxHp: 50 })) });
+    const { catalog } = loadTestContent({ defaults: withChanges((book) => book.enemies.set(1, enemy({ ai: "wander", maxHp: 50 }))) });
     const first = new GameEngine(catalog, "scenario-001", { seed: 123456 });
     const second = new GameEngine(catalog, "scenario-001", { seed: 123456 });
     const commands: GameCommand[] = [
@@ -143,13 +138,9 @@ describe("deterministic game sessions", () => {
     expect(() => GameEngine.restore(catalog, tampered, "tampered save")).toThrow(SessionIntegrityError);
 
     const changed = loadTestContent({
-      defaults: withSheets(
-        defaultTestSheets(),
-        sheet("game-001", [
-          ["title", "Changed Test Game"],
-          ["startScenario", 1],
-        ]),
-      ),
+      defaults: withChanges((book) => {
+        book.game = { title: "Changed Test Game", startScenario: 1 };
+      }),
     });
     expect(() => GameEngine.restore(changed.catalog, engine.toSave(), "old content save")).toThrow(SessionCompatibilityError);
 

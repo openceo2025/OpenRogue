@@ -1,20 +1,21 @@
 import { describe, expect, it } from "vitest";
 import { ContentCatalog } from "./content";
 import {
-  armorSheet,
-  boardSheet,
-  defaultTestSheets,
-  enemySheet,
-  itemSheet,
+  addSideRoom,
+  armor,
+  defaultTestBook,
+  emptyBook,
+  enemy,
+  herb,
   loadTestContent,
-  mapSheet,
-  playerSheet,
-  roomsMapSheet,
-  scenarioSheet,
-  sideRoomSheets,
+  player,
+  roomsMap,
+  smallGrid,
+  type GridSpec,
   type Row,
-  weaponSheet,
-  withSheets,
+  type TestBook,
+  weapon,
+  withChanges,
 } from "./fixtures/testWorkbooks";
 import { experienceForLevel, GameEngine } from "./GameEngine";
 import { INVENTORY_SIZE } from "./gameProtocol";
@@ -29,28 +30,29 @@ function room(width: number): number[][] {
 /** A 12×5 room with the start at (1, 1) and the goal at (10, 3). */
 const LONG_ROOM = room(12);
 
-function engineFor(sheets: Parameters<typeof withSheets>[1][], seed?: number): GameEngine {
-  const { catalog } = loadTestContent({ defaults: withSheets(defaultTestSheets(), ...sheets) });
+function engineFor(changes: (book: TestBook) => void = () => undefined, seed?: number): GameEngine {
+  const { catalog } = loadTestContent({ defaults: withChanges(changes) });
   return new GameEngine(catalog, "scenario-001", { seed });
 }
 
-function openRoom(placements: Row[] = []) {
-  return mapSheet({ grid: LONG_ROOM, placements });
+/** Replaces the layout of map 1. */
+function layout(book: TestBook, spec: GridSpec): void {
+  book.grids.set(1, smallGrid(spec));
 }
 
 describe("GameEngine", () => {
   it("refuses to start a scenario whose map cannot be played", () => {
-    const { catalog, report } = loadTestContent({
-      defaults: [...defaultTestSheets(), ...sideRoomSheets()],
-      override: [sideRoomSheets({ startX: 0 })[1]],
-    });
+    const override = withChanges((book) => {
+      book.grids.set(2, { ...addSideRoom(defaultTestBook()).grids.get(2), startX: 0 });
+    }, emptyBook());
+    const { catalog, report } = loadTestContent({ defaults: addSideRoom(defaultTestBook()), override });
 
-    expect(report.overrides).toEqual(["map-002"]);
+    expect(report.overrides).toEqual(["map-002-grid"]);
     expect(() => new GameEngine(catalog, "scenario-002")).toThrow(/scenario-002 cannot be played/);
   });
 
   it("moves in eight directions and only turns, without spending a turn, when walking into walls", () => {
-    const engine = engineFor([mapSheet({ placements: [] })]);
+    const engine = engineFor((book) => layout(book, { placements: [] }));
 
     const blocked = engine.movePlayer("northwest");
     expect(blocked.events.map((event) => event.type)).toEqual(["ActorTurned", "MovementBlocked"]);
@@ -70,7 +72,7 @@ describe("GameEngine", () => {
       [2, 1, 3, 2],
       [2, 2, 2, 2],
     ];
-    const engine = engineFor([mapSheet({ grid, placements: [] })]);
+    const engine = engineFor((book) => layout(book, { grid, placements: [] }));
 
     expect(engine.movePlayer("southeast").snapshot.player.position).toEqual({ x: 1, y: 1 });
     engine.movePlayer("south");
@@ -78,7 +80,7 @@ describe("GameEngine", () => {
   });
 
   it("only turns toward an enemy that is bumped into, and attacks with the attack command", () => {
-    const engine = engineFor([]);
+    const engine = engineFor();
 
     const bumped = engine.movePlayer("east");
     expect(bumped.events.map((event) => event.type)).toEqual(["ActorTurned", "MovementBlocked"]);
@@ -92,7 +94,10 @@ describe("GameEngine", () => {
   });
 
   it("spends a turn swinging at empty air, so an approaching enemy steps in without striking first", () => {
-    const engine = engineFor([enemySheet({ maxHp: 20 }), openRoom([["enemy", 1, 3, 1]])]);
+    const engine = engineFor((book) => {
+      book.enemies.set(1, enemy({ maxHp: 20 }));
+      layout(book, { grid: LONG_ROOM, placements: [["enemy", 1, 3, 1]] });
+    });
     engine.turn("east");
 
     const swing = engine.attack();
@@ -114,7 +119,7 @@ describe("GameEngine", () => {
       [2, 1, 1, 3, 2],
       [2, 2, 2, 2, 2],
     ];
-    const engine = engineFor([mapSheet({ grid, placements: [["enemy", 1, 2, 2]] })]);
+    const engine = engineFor((book) => layout(book, { grid, placements: [["enemy", 1, 2, 2]] }));
     engine.turn("southeast");
 
     const result = engine.attack();
@@ -124,13 +129,13 @@ describe("GameEngine", () => {
   });
 
   it("descends through every floor before the scenario is cleared", () => {
-    const engine = engineFor([
-      mapSheet({ placements: [] }),
-      scenarioSheet([
-        [1, 1, 0, 2, 0],
-        [1, 1, 0, 2, 0],
-      ]),
-    ]);
+    const engine = engineFor((book) => {
+      layout(book, { placements: [] });
+      book.floors = [
+        { scenario: 1, floor: 1, map: 1 },
+        { scenario: 1, floor: 2, map: 1 },
+      ];
+    });
 
     engine.movePlayer("southeast");
     const descended = engine.movePlayer("southeast");
@@ -142,10 +147,13 @@ describe("GameEngine", () => {
   });
 
   it("generates connected rooms maps from the seed", () => {
-    const sheets = [roomsMapSheet(2, { width: 40, height: 24, rooms: 6 }), scenarioSheet([[2, 1, 3, 2, 2]])];
-    const first = engineFor(sheets, 99).snapshot();
-    const second = engineFor(sheets, 99).snapshot();
-    const other = engineFor(sheets, 100).snapshot();
+    const changes = (book: TestBook) => {
+      book.maps.set(2, roomsMap({ width: 40, height: 24, rooms: 6 }));
+      book.floors = [{ scenario: 1, floor: 1, map: 2, enemies: 3, enemySpawns: [[1, 1]], items: 2, itemSpawns: [[1, 1]] }];
+    };
+    const first = engineFor(changes, 99).snapshot();
+    const second = engineFor(changes, 99).snapshot();
+    const other = engineFor(changes, 100).snapshot();
 
     expect(first.map).toEqual(second.map);
     expect(first.entities).toEqual(second.entities);
@@ -154,10 +162,14 @@ describe("GameEngine", () => {
     expect(goals).toHaveLength(1);
     expect(first.map.cells[first.map.playerStart.y][first.map.playerStart.x]).toBe("tile-001");
     expect(first.entities.filter((entity) => entity.kind === "enemy")).toHaveLength(3);
+    expect(first.entities.filter((entity) => entity.kind === "item")).toHaveLength(2);
   });
 
   it("enters game over without removing the player", () => {
-    const engine = engineFor([enemySheet({ attack: 20 }), mapSheet({ placements: [["enemy", 1, 1, 2]] })]);
+    const engine = engineFor((book) => {
+      book.enemies.set(1, enemy({ attack: 20 }));
+      layout(book, { placements: [["enemy", 1, 1, 2]] });
+    });
 
     const result = engine.wait();
 
@@ -167,14 +179,14 @@ describe("GameEngine", () => {
   });
 
   it("never lets enemies attack each other", () => {
-    const engine = engineFor([
-      mapSheet({
+    const engine = engineFor((book) =>
+      layout(book, {
         placements: [
           ["enemy", 1, 1, 2],
           ["enemy", 1, 1, 3],
         ],
       }),
-    ]);
+    );
 
     for (let turn = 0; turn < 4; turn += 1) {
       const result = engine.wait();
@@ -186,7 +198,10 @@ describe("GameEngine", () => {
   });
 
   it("keeps guards still until they see the player, then hunts", () => {
-    const engine = engineFor([enemySheet({ ai: "guard" }), openRoom([["enemy", 1, 10, 3]])]);
+    const engine = engineFor((book) => {
+      book.enemies.set(1, enemy({ ai: "guard" }));
+      layout(book, { grid: LONG_ROOM, placements: [["enemy", 1, 10, 3]] });
+    });
     const guard = () => engine.snapshot().entities.find((entity) => entity.kind === "enemy");
 
     engine.wait();
@@ -200,7 +215,10 @@ describe("GameEngine", () => {
   });
 
   it("picks items up into the bag and uses them later", () => {
-    const engine = engineFor([itemSheet({ name: "Whetstone", effect: "attackUp", amount: 2 }), mapSheet({ placements: [["item", 1, 1, 2]] })]);
+    const engine = engineFor((book) => {
+      book.items.set(1, herb({ name: "Whetstone", effect: "attackUp", amount: 2 }));
+      layout(book, { placements: [["item", 1, 1, 2]] });
+    });
 
     const picked = engine.movePlayer("south");
     expect(picked.events.map((event) => event.type)).toContain("ItemPickedUp");
@@ -219,7 +237,7 @@ describe("GameEngine", () => {
   it("stops picking items up when the bag is full", () => {
     const grid = [[2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2], [2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 3, 2], [2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2]];
     const placements = Array.from({ length: INVENTORY_SIZE + 1 }, (_, index): Row => ["item", 1, index + 2, 1]);
-    const engine = engineFor([mapSheet({ grid, placements })]);
+    const engine = engineFor((book) => layout(book, { grid, placements }));
 
     let last = engine.snapshot();
     for (let step = 0; step <= INVENTORY_SIZE; step += 1) {
@@ -232,7 +250,7 @@ describe("GameEngine", () => {
   });
 
   it("drops a bag item where the player stands and picks it up again", () => {
-    const engine = engineFor([mapSheet({ placements: [["item", 1, 1, 2]] })]);
+    const engine = engineFor((book) => layout(book, { placements: [["item", 1, 1, 2]] }));
     engine.movePlayer("south");
 
     const dropped = engine.dropItem(0);
@@ -246,18 +264,18 @@ describe("GameEngine", () => {
   });
 
   it("equips weapons and armor from the bag, swapping out what was equipped", () => {
-    const engine = engineFor([
-      weaponSheet(2, 3, { critical: 5 }),
-      armorSheet(3, 2),
-      weaponSheet(4, 6),
-      mapSheet({
+    const engine = engineFor((book) => {
+      book.items.set(2, weapon(3, { name: "Sword 2", critical: 5 }));
+      book.items.set(3, armor(2, { name: "Shield 3" }));
+      book.items.set(4, weapon(6, { name: "Sword 4" }));
+      layout(book, {
         placements: [
           ["item", 2, 1, 2],
           ["item", 3, 2, 2],
           ["item", 4, 2, 1],
         ],
-      }),
-    ]);
+      });
+    });
     engine.movePlayer("south");
     engine.movePlayer("east");
     engine.movePlayer("north");
@@ -282,7 +300,12 @@ describe("GameEngine", () => {
   });
 
   it("starts with the player's equipment and adds it to every hit", () => {
-    const engine = engineFor([weaponSheet(2, 40), armorSheet(3, 5), playerSheet({ weapon: 2, armor: 3 }), enemySheet({ maxHp: 30 })]);
+    const engine = engineFor((book) => {
+      book.items.set(2, weapon(40, { name: "Sword 2" }));
+      book.items.set(3, armor(5, { name: "Shield 3" }));
+      book.players.set(1, player({ weapon: 2, armor: 3 }));
+      book.enemies.set(1, enemy({ maxHp: 30 }));
+    });
 
     expect(engine.snapshot().equipment).toMatchObject({ weapon: { name: "Sword 2", plus: 0 }, armor: { name: "Shield 3" } });
     expect(engine.snapshot().combat).toMatchObject({ attack: 44, defense: 6 });
@@ -292,16 +315,16 @@ describe("GameEngine", () => {
   });
 
   it("upgrades equipped gear with whetstones, which cannot be used without it", () => {
-    const engine = engineFor([
-      itemSheet({ name: "Whetstone", effect: "weaponUp", amount: 2 }),
-      weaponSheet(2, 3),
-      mapSheet({
+    const engine = engineFor((book) => {
+      book.items.set(1, herb({ name: "Whetstone", effect: "weaponUp", amount: 2 }));
+      book.items.set(2, weapon(3, { name: "Sword 2" }));
+      layout(book, {
         placements: [
           ["item", 1, 1, 2],
           ["item", 2, 2, 2],
         ],
-      }),
-    ]);
+      });
+    });
     engine.movePlayer("south");
     engine.movePlayer("east");
 
@@ -318,7 +341,10 @@ describe("GameEngine", () => {
   });
 
   it("lets defeated enemies leave their drop item behind", () => {
-    const engine = engineFor([weaponSheet(2, 3), enemySheet({ drop: 2, dropChance: 100 })]);
+    const engine = engineFor((book) => {
+      book.items.set(2, weapon(3));
+      book.enemies.set(1, enemy({ drop: 2, dropChance: 100 }));
+    });
     engine.turn("east");
 
     const result = engine.attack();
@@ -328,11 +354,11 @@ describe("GameEngine", () => {
   });
 
   it("teleports, reveals the map, and blasts every enemy in sight", () => {
-    const sheets = [
-      itemSheet({ name: "Blink", effect: "teleport" }, "item-001"),
-      itemSheet({ name: "Map", effect: "reveal" }, "item-002"),
-      itemSheet({ name: "Thunder", effect: "blast", amount: 10 }, "item-003"),
-      mapSheet({
+    const engine = engineFor((book) => {
+      book.items.set(1, { name: "Blink", effect: "teleport" });
+      book.items.set(2, { name: "Map", effect: "reveal" });
+      book.items.set(3, { name: "Thunder", effect: "blast", amount: 10 });
+      layout(book, {
         grid: room(20),
         placements: [
           ["item", 1, 2, 1],
@@ -340,9 +366,8 @@ describe("GameEngine", () => {
           ["item", 3, 4, 1],
           ["enemy", 1, 8, 2],
         ],
-      }),
-    ];
-    const engine = engineFor(sheets, 5);
+      });
+    }, 5);
     engine.movePlayer("east");
     engine.movePlayer("east");
     const collected = engine.movePlayer("east").snapshot;
@@ -364,7 +389,7 @@ describe("GameEngine", () => {
   });
 
   it("gains experience from defeated enemies and grows each level", () => {
-    const engine = engineFor([enemySheet({ exp: experienceForLevel(1) + 1 })]);
+    const engine = engineFor((book) => book.enemies.set(1, enemy({ exp: experienceForLevel(1) + 1 })));
     engine.turn("east");
 
     const result = engine.attack();
@@ -376,12 +401,15 @@ describe("GameEngine", () => {
 
   it("regenerates HP over turns", () => {
     const { catalog } = loadTestContent({
-      defaults: withSheets(defaultTestSheets(), playerSheet({ regen: 2 }), mapSheet({ placements: [] })),
+      defaults: withChanges((book) => {
+        book.players.set(1, player({ regen: 2 }));
+        layout(book, { placements: [] });
+      }),
     });
     const pack = structuredClone(catalog.pack);
-    const player = pack.entities.find((entity) => entity.kind === "player");
-    if (!player?.stats) throw new Error("Fixture player is missing stats.");
-    player.stats.hp = 5;
+    const hero = pack.entities.find((entity) => entity.kind === "player");
+    if (!hero?.stats) throw new Error("Fixture player is missing stats.");
+    hero.stats.hp = 5;
     const engine = new GameEngine(new ContentCatalog(pack), "scenario-001");
 
     for (let turn = 0; turn < 4; turn += 1) engine.wait();
@@ -389,22 +417,18 @@ describe("GameEngine", () => {
     expect(engine.snapshot().player.stats?.hp).toBe(7);
   });
 
-  it("spawns board entries from the same seed at the same places, away from the start", () => {
-    const sheets = [
-      openRoom(),
-      boardSheet(1, [
-        ["enemy", 1, 2],
-        ["item", 1, 1],
-      ]),
-      scenarioSheet([[1, 1, 4, 2, 0]]),
-    ];
+  it("spawns from each floor's lists with the same seed at the same places, away from the start", () => {
+    const changes = (book: TestBook) => {
+      layout(book, { grid: LONG_ROOM, placements: [] });
+      book.floors = [{ scenario: 1, floor: 1, map: 1, enemies: 3, enemySpawns: [[1, 2]], items: 1, itemSpawns: [[1, 1]] }];
+    };
 
-    const first = engineFor(sheets, 2024).snapshot().entities;
-    const second = engineFor(sheets, 2024).snapshot().entities;
+    const first = engineFor(changes, 2024).snapshot().entities;
+    const second = engineFor(changes, 2024).snapshot().entities;
 
     expect(first).toEqual(second);
     const spawned = first.filter((entity) => entity.kind !== "player");
-    expect(spawned).toHaveLength(4);
+    expect(spawned.map((entity) => entity.kind).sort()).toEqual(["enemy", "enemy", "enemy", "item"]);
     expect(new Set(spawned.map((entity) => `${entity.position.x},${entity.position.y}`)).size).toBe(4);
     for (const entity of spawned) {
       const { x, y } = entity.position;
@@ -412,13 +436,13 @@ describe("GameEngine", () => {
       expect(Math.abs(x - 1) + Math.abs(y - 1)).toBeGreaterThanOrEqual(5);
     }
     const layouts = new Set(
-      [1, 2, 3, 4, 5, 6].map((seed) => JSON.stringify(engineFor(sheets, seed).snapshot().entities.map((entity) => entity.position))),
+      [1, 2, 3, 4, 5, 6].map((seed) => JSON.stringify(engineFor(changes, seed).snapshot().entities.map((entity) => entity.position))),
     );
     expect(layouts.size).toBeGreaterThan(1);
   });
 
   it("shows only what the player can see and remembers explored cells", () => {
-    const engine = engineFor([openRoom()]);
+    const engine = engineFor((book) => layout(book, { grid: LONG_ROOM, placements: [] }));
     const start = engine.snapshot();
 
     expect(start.visible[1][1]).toBe("1");

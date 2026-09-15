@@ -183,7 +183,6 @@ export function findContentProblems(pack: ContentPack): string[] {
   };
   const tiles = index(pack.tiles, "Tile");
   const entities = index(pack.entities, "Entity");
-  const boards = index(pack.boards, "Board");
   const maps = index(pack.maps, "Map");
   const scenarios = index(pack.scenarios, "Scenario");
   const lookup: ContentLookup = { tile: (id) => tiles.get(id), map: (id) => maps.get(id), entity: (id) => entities.get(id) };
@@ -212,13 +211,6 @@ export function findContentProblems(pack: ContentPack): string[] {
     const problem = pixelArtProblem(art);
     if (problem) problems.push(`Art ${key} ${problem}`);
   }
-  for (const board of pack.boards) {
-    if (board.entries.length === 0) problems.push(`Board ${board.id} has no entries.`);
-    for (const entry of board.entries) {
-      if (!isPlaceable(entry.definitionId)) problems.push(`Board ${board.id} draws unknown enemy or item ${entry.definitionId}.`);
-      if (!Number.isInteger(entry.weight) || entry.weight < 1) problems.push(`Board ${board.id} has a weight below 1.`);
-    }
-  }
   for (const map of pack.maps) {
     for (const tileId of mapTileIds(map)) {
       if (!tiles.has(tileId)) problems.push(`Map ${map.id} uses unknown tile ${tileId}.`);
@@ -239,8 +231,16 @@ export function findContentProblems(pack: ContentPack): string[] {
     }
     for (const floor of scenario.floors) {
       if (!maps.has(floor.mapId)) problems.push(`Scenario ${scenario.id} uses unknown map ${floor.mapId}.`);
-      for (const boardId of [floor.enemyBoardId, floor.itemBoardId]) {
-        if (!boards.has(boardId)) problems.push(`Scenario ${scenario.id} uses unknown board ${boardId}.`);
+      const lists = [
+        ["enemy", floor.enemySpawns, floor.enemies],
+        ["item", floor.itemSpawns, floor.items],
+      ] as const;
+      for (const [kind, spawns, count] of lists) {
+        if (count > 0 && spawns.length === 0) problems.push(`Scenario ${scenario.id} places ${kind}s on a floor without a ${kind} spawn list.`);
+        for (const entry of spawns) {
+          if (entities.get(entry.definitionId)?.kind !== kind) problems.push(`Scenario ${scenario.id} spawns unknown ${kind} ${entry.definitionId}.`);
+          if (!Number.isInteger(entry.weight) || entry.weight < 1) problems.push(`Scenario ${scenario.id} has a spawn weight below 1.`);
+        }
       }
     }
   }

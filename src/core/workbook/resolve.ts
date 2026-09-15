@@ -1,14 +1,6 @@
-import {
-  checkMapRules,
-  checkPlayerRules,
-  checkScenarioRules,
-  mapTileIds,
-  type ContentLookup,
-  type RuleIssue,
-} from "../contentRules";
+import { checkMapRules, checkPlayerRules, checkScenarioRules, mapTileIds, type ContentLookup, type RuleIssue } from "../contentRules";
 import type {
   AssetSource,
-  BoardDefinition,
   ContentPack,
   EntityDefinition,
   MapDefinition,
@@ -16,19 +8,25 @@ import type {
   ScenarioDefinition,
   TileDefinition,
 } from "../types";
-import { parseFods, WorkbookParseError, type Workbook } from "./fods";
+import { parseFods, WorkbookParseError } from "./fods";
 import {
-  isNoteSheetName,
-  MAX_RECORD_NUMBER,
-  parseRecordSheet,
-  parseRecordSheetName,
-  readWorkbookInfo,
-  recordId,
+  describeUnit,
+  GAME_ID,
+  gridSheetName,
+  LIST_KINDS,
+  parseWorkbook,
   WORKBOOK_FORMAT,
   WORKBOOK_FORMAT_VERSION,
+  type ArtDefinition,
+  type FloorsDefinition,
   type GameDefinition,
-  type ParsedRecord,
-  type RecordKind,
+  type GridDefinition,
+  type ListKind,
+  type LocatedIssue,
+  type MapRowDefinition,
+  type ParsedUnit,
+  type ParsedWorkbook,
+  type ScenarioRowDefinition,
 } from "./records";
 
 export const CONTENT_ID = "open-rogue-workbook";
@@ -49,7 +47,7 @@ export interface WorkbookIssue {
   suggestion?: string;
 }
 
-/** An override sheet that was not used, so the default record with the same number is used instead. */
+/** An override that was not used, so the default with the same number is used instead. */
 export interface RecordFallback {
   id: string;
   sheet: string;
@@ -57,10 +55,10 @@ export interface RecordFallback {
 }
 
 export interface WorkbookReport {
-  /** Record IDs whose override sheet is in use. */
+  /** IDs of the rows, drawings, layouts, floors, and palette keys whose override is in use. */
   overrides: string[];
   fallbacks: RecordFallback[];
-  /** Override sheets or workbooks that were ignored entirely. */
+  /** Override sheets, rows, or workbooks that were ignored entirely. */
   warnings: WorkbookIssue[];
 }
 
@@ -71,9 +69,7 @@ export interface ResolvedWorkbooks {
 
 export class DefaultWorkbookError extends Error {
   constructor(readonly issues: WorkbookIssue[]) {
-    super(
-      `The default workbook has problems, so the game cannot start:\n${issues.map((issue) => `- ${formatWorkbookIssue(issue)}`).join("\n")}`,
-    );
+    super(`The default workbook has problems, so the game cannot start:\n${issues.map((issue) => `- ${formatWorkbookIssue(issue)}`).join("\n")}`);
     this.name = "DefaultWorkbookError";
   }
 }
@@ -84,92 +80,133 @@ export function formatWorkbookIssue(issue: WorkbookIssue): string {
   return `${location}: ${issue.message}${issue.suggestion ? ` ${issue.suggestion}` : ""}`;
 }
 
+type Units = Map<string, ParsedUnit>;
+type Lookup = ContentLookup & { scenario(id: string): ScenarioDefinition | undefined };
+
 /**
  * Combines the default workbook with an optional override workbook.
  *
- * The default workbook must be completely valid. An override sheet replaces the default record
- * with the same number only when the sheet is valid and keeps the start scenario playable;
- * otherwise the default record is used and the reason is reported.
+ * The default workbook must be completely valid. Each override unit (a list row, the floors of a
+ * scenario, a map layout sheet, a drawing, or a palette key) replaces the default with the same
+ * number only when it is valid and keeps the start scenario playable; otherwise the default is used
+ * and the reason is reported.
  */
 export function resolveWorkbooks(defaults: WorkbookSource, override?: WorkbookSource): ResolvedWorkbooks {
-  const defaultSet = collectRecords(parseFods(defaults.text, defaults.source), defaults.source);
-  const fatal = [...defaultSet.issues, ...defaultSet.infoIssues];
-  if (!defaultSet.hasInfoSheet) {
+  const defaultBook = parseWorkbook(parseFods(defaults.text, defaults.source));
+  const fatal: WorkbookIssue[] = [];
+  if (!defaultBook.info) {
     fatal.push({
       workbook: defaults.source,
       message: 'The "workbook" sheet is missing.',
       suggestion: `Add a sheet named workbook with format ${WORKBOOK_FORMAT} and version ${WORKBOOK_FORMAT_VERSION}.`,
     });
+  } else {
+    const { sheet, issues } = defaultBook.info;
+    fatal.push(...issues.map((issue) => ({ workbook: defaults.source, sheet, ...issue })));
   }
-  if (!defaultSet.records.has(recordId("game", 1))) {
-    fatal.push({
-      workbook: defaults.source,
-      message: "The game-001 sheet is missing.",
-      suggestion: "Add a game-001 sheet with title and startScenario.",
-    });
+  fatal.push(...defaultBook.ignored.map((issue) => located(defaults.source, issue)));
+  const defaultUnits = indexUnits(defaultBook, defaults.source);
+  if (!defaultUnits.has(GAME_ID)) {
+    fatal.push({ workbook: defaults.source, message: 'The "game" sheet is missing.', suggestion: "Add a game sheet with title and startScenario." });
   }
-  const numbers = numberSets(defaultSet.records);
-  for (const record of defaultSet.records.values()) fatal.push(...recordIssues(record, numbers, defaults.source));
+  const numbers = numberSets(defaultUnits);
+  for (const unit of defaultUnits.values()) fatal.push(...unitIssues(unit, numbers));
+  const defaultPalette = new Map<string, string>();
+  for (const row of defaultBook.palette) {
+    if (row.issues.length > 0) fatal.push(...row.issues.map((issue) => ({ workbook: defaults.source, sheet: row.sheetName, ...issue })));
+    else defaultPalette.set(row.key, row.color as string);
+  }
   if (fatal.length > 0) throw new DefaultWorkbookError(fatal);
-  // Every default map, player, and scenario must be playable on its own, including ones the game does not use yet.
-  const defaultLookup = recordLookup(defaultSet.records);
-  for (const record of [...defaultSet.records.values()].sort((left, right) => left.id.localeCompare(right.id))) {
-    fatal.push(...playabilityIssues(record, defaultLookup).map((problem) => ruleIssue(record, problem, defaults.source)));
+  for (const unit of sortedUnits(defaultUnits)) {
+    fatal.push(...compositionIssues(unit, defaultUnits));
+    if (unit.kind === "art") fatal.push(...artKeyIssues(unit, defaultPalette));
+  }
+  if (fatal.length > 0) throw new DefaultWorkbookError(fatal);
+  // Every default map, player, and scenario must be playable, including ones the game does not use yet.
+  const defaultLookup = lookupFor(defaultUnits);
+  for (const unit of sortedUnits(defaultUnits)) {
+    fatal.push(...playabilityIssues(unit, defaultLookup).map((problem) => ruleIssue(unit, problem, defaultUnits)));
   }
   if (fatal.length > 0) throw new DefaultWorkbookError(fatal);
 
-  const defaultRecords = defaultSet.records;
   const warnings: WorkbookIssue[] = [];
   const fallbacks = new Map<string, RecordFallback>();
-  const candidates = new Map<string, ParsedRecord>();
-  const overrideSource = override?.source ?? "override workbook";
-
+  const candidates: Units = new Map();
+  const palette = new Map(defaultPalette);
+  const paletteOverrides: string[] = [];
   if (override) {
-    const overrideSet = readOverride(override, warnings);
-    if (overrideSet) {
-      warnings.push(...overrideSet.issues);
-      for (const record of overrideSet.records.values()) {
-        if (!defaultRecords.has(record.id)) {
+    const book = readOverride(override, warnings);
+    if (book) {
+      warnings.push(...book.ignored.map((issue) => located(override.source, issue)));
+      for (const unit of indexUnits(book, override.source).values()) {
+        const owner = unit.owner;
+        if (owner && !numbers.get(owner.kind)?.has(owner.number)) {
+          const described = describeUnit(unit);
           warnings.push({
             workbook: override.source,
-            sheet: record.sheetName,
-            message: `${record.kind} ${record.number} does not exist in the default workbook, so this sheet was ignored.`,
-            suggestion: `The override workbook can only replace existing records. Existing ${record.kind} numbers: ${formatNumbers(numbers.get(record.kind))}.`,
+            sheet: unit.sheetName,
+            cell: firstCell(unit),
+            message: `${owner.kind} ${owner.number} does not exist in the default workbook, so ${described[0].toLowerCase()}${described.slice(1)} was ignored.`,
+            suggestion: `The override workbook can only replace existing records. Existing ${owner.kind} numbers: ${formatNumbers(numbers.get(owner.kind))}.`,
           });
           continue;
         }
-        const issues = recordIssues(record, numbers, override.source);
-        if (issues.length > 0) addFallback(fallbacks, record, issues);
-        else candidates.set(record.id, record);
+        const issues = unitIssues(unit, numbers);
+        if (issues.length > 0) addFallback(fallbacks, unit, issues);
+        else candidates.set(unit.id, unit);
+      }
+      for (const row of book.palette) {
+        if (row.issues.length > 0) {
+          addFallback(fallbacks, { id: `palette-${row.key}`, sheetName: row.sheetName }, row.issues.map((issue) => ({ workbook: override.source, sheet: row.sheetName, ...issue })));
+        } else {
+          palette.set(row.key, row.color as string);
+          paletteOverrides.push(`palette-${row.key}`);
+        }
+      }
+      for (const unit of [...candidates.values()]) {
+        if (unit.kind !== "art") continue;
+        const issues = artKeyIssues(unit, palette);
+        if (issues.length === 0) continue;
+        candidates.delete(unit.id);
+        addFallback(fallbacks, unit, issues);
       }
     }
   }
 
   const conflicts = new Map<string, WorkbookIssue[]>();
-  let selection = new Map(defaultRecords);
+  let selection: Units = new Map(defaultUnits);
   let contextFallbacks = new Map<string, WorkbookIssue[]>();
   for (let pass = 0; ; pass += 1) {
     if (pass > candidates.size + 1) throw new Error("Workbook resolution did not settle.");
-    selection = new Map(defaultRecords);
-    for (const [id, record] of candidates) {
-      if (!conflicts.has(id)) selection.set(id, record);
+    selection = new Map(defaultUnits);
+    for (const [id, unit] of candidates) {
+      if (!conflicts.has(id)) selection.set(id, unit);
     }
     contextFallbacks = new Map();
-    const newConflicts = applyPlayabilityRules(selection, defaultRecords, contextFallbacks, defaults.source, overrideSource);
+    // A hand-drawn map row needs a layout sheet, from either workbook.
+    for (const unit of sortedUnits(selection)) {
+      const fallback = defaultUnits.get(unit.id);
+      if (unit.kind !== "map" || !fallback || unit === fallback) continue;
+      const issues = compositionIssues(unit, selection);
+      if (issues.length === 0) continue;
+      contextFallbacks.set(unit.id, issues);
+      selection.set(unit.id, fallback);
+    }
+    const newConflicts = applyPlayabilityRules(selection, defaultUnits, contextFallbacks);
     if (!newConflicts) break;
     for (const [id, issues] of newConflicts) conflicts.set(id, issues);
   }
   for (const [id, issues] of [...contextFallbacks, ...conflicts]) {
-    const record = candidates.get(id);
-    if (record) addFallback(fallbacks, record, issues);
+    const unit = candidates.get(id);
+    if (unit) addFallback(fallbacks, unit, issues);
   }
 
-  const overrides = [...selection]
-    .filter(([id, record]) => record !== defaultRecords.get(id))
-    .map(([id]) => id)
-    .sort();
+  const overrides = [
+    ...[...selection].filter(([id, unit]) => unit !== defaultUnits.get(id)).map(([id]) => id),
+    ...paletteOverrides,
+  ].sort();
   return {
-    pack: buildPack(selection, defaultRecords, defaults.baseUrl, override?.baseUrl ?? defaults.baseUrl),
+    pack: buildPack(selection, defaultUnits, palette, defaults.baseUrl, override?.baseUrl ?? defaults.baseUrl),
     report: {
       overrides,
       fallbacks: [...fallbacks.values()].sort((left, right) => left.id.localeCompare(right.id)),
@@ -178,17 +215,10 @@ export function resolveWorkbooks(defaults: WorkbookSource, override?: WorkbookSo
   };
 }
 
-interface RecordSet {
-  records: Map<string, ParsedRecord>;
-  issues: WorkbookIssue[];
-  infoIssues: WorkbookIssue[];
-  hasInfoSheet: boolean;
-}
-
-function readOverride(override: WorkbookSource, warnings: WorkbookIssue[]): RecordSet | undefined {
-  let workbook: Workbook;
+function readOverride(override: WorkbookSource, warnings: WorkbookIssue[]): ParsedWorkbook | undefined {
+  let book: ParsedWorkbook;
   try {
-    workbook = parseFods(override.text, override.source);
+    book = parseWorkbook(parseFods(override.text, override.source));
   } catch (error) {
     if (!(error instanceof WorkbookParseError)) throw error;
     warnings.push({
@@ -198,82 +228,45 @@ function readOverride(override: WorkbookSource, warnings: WorkbookIssue[]): Reco
     });
     return undefined;
   }
-  const overrideSet = collectRecords(workbook, override.source);
-  if (overrideSet.infoIssues.length > 0) {
-    warnings.push(
-      ...overrideSet.infoIssues.map((issue) => ({ ...issue, message: `${issue.message} The whole override workbook was ignored.` })),
-    );
+  if (book.info && book.info.issues.length > 0) {
+    const { sheet, issues } = book.info;
+    warnings.push(...issues.map((issue) => ({ workbook: override.source, sheet, ...issue, message: `${issue.message} The whole override workbook was ignored.` })));
     return undefined;
   }
-  return overrideSet;
+  return book;
 }
 
-function collectRecords(workbook: Workbook, source: string): RecordSet {
-  const set: RecordSet = { records: new Map(), issues: [], infoIssues: [], hasInfoSheet: false };
-  for (const sheet of workbook.sheets) {
-    const name = sheet.name.trim();
-    if (name.toLowerCase() === "workbook") {
-      if (set.hasInfoSheet) {
-        set.issues.push({ workbook: source, sheet: sheet.name, message: 'There is more than one "workbook" sheet.', suggestion: "Delete the extra sheet." });
-        continue;
-      }
-      set.hasInfoSheet = true;
-      set.infoIssues = readWorkbookInfo(sheet).map((issue) => ({ workbook: source, sheet: sheet.name, ...issue }));
-      continue;
-    }
-    if (isNoteSheetName(name)) continue;
-    const parsedName = parseRecordSheetName(name);
-    if (!parsedName) {
-      set.issues.push({
-        workbook: source,
-        sheet: sheet.name,
-        message: "This sheet name is not a record type, so the sheet was ignored.",
-        suggestion: "Name record sheets like enemy-001 or map-001. Start the name of a note sheet with _.",
-      });
-      continue;
-    }
-    if (parsedName.number < 1 || parsedName.number > MAX_RECORD_NUMBER) {
-      set.issues.push({
-        workbook: source,
-        sheet: sheet.name,
-        message: `Record numbers run from 1 to ${MAX_RECORD_NUMBER}, so this sheet was ignored.`,
-        suggestion: `Rename the sheet with a number from 1 to ${MAX_RECORD_NUMBER}, such as ${recordId(parsedName.kind, 1)}.`,
-      });
-      continue;
-    }
-    if (parsedName.kind === "game" && parsedName.number !== 1) {
-      set.issues.push({
-        workbook: source,
-        sheet: sheet.name,
-        message: "Only game-001 is used, so this sheet was ignored.",
-        suggestion: "Rename it to game-001 or delete it.",
-      });
-      continue;
-    }
-    const record = parseRecordSheet(sheet, parsedName.kind, parsedName.number);
-    const existing = set.records.get(record.id);
-    if (existing) {
-      set.issues.push({
-        workbook: source,
-        sheet: sheet.name,
-        message: `${record.id} is already defined by the sheet "${existing.sheetName}", so this sheet was ignored.`,
-        suggestion: "Delete or renumber one of the sheets.",
-      });
-      continue;
-    }
-    set.records.set(record.id, record);
+function indexUnits(book: ParsedWorkbook, workbook: string): Units {
+  const units: Units = new Map();
+  for (const unit of book.units) {
+    unit.workbook = workbook;
+    units.set(unit.id, unit);
   }
-  return set;
+  return units;
 }
 
-function recordIssues(record: ParsedRecord, numbers: Map<RecordKind, Set<number>>, workbook: string): WorkbookIssue[] {
-  const issues: WorkbookIssue[] = record.issues.map((issue) => ({ workbook, sheet: record.sheetName, ...issue }));
-  for (const ref of record.refs) {
+function sortedUnits(units: Units): ParsedUnit[] {
+  return [...units.values()].sort((left, right) => left.id.localeCompare(right.id));
+}
+
+function located(workbook: string, issue: LocatedIssue): WorkbookIssue {
+  const { sheet, ...rest } = issue;
+  return { workbook, sheet, ...rest };
+}
+
+function firstCell(unit: ParsedUnit): string | undefined {
+  return unit.cells.no ?? unit.cells.marker ?? unit.cells.scenario;
+}
+
+function unitIssues(unit: ParsedUnit, numbers: Map<ListKind, Set<number>>): WorkbookIssue[] {
+  const workbook = unit.workbook as string;
+  const issues: WorkbookIssue[] = unit.issues.map((issue) => ({ workbook, sheet: unit.sheetName, ...issue }));
+  for (const ref of unit.refs) {
     if (numbers.get(ref.kind)?.has(ref.number)) continue;
     issues.push({
       workbook,
-      sheet: record.sheetName,
-      cell: record.cells[ref.field],
+      sheet: unit.sheetName,
+      cell: unit.cells[ref.field],
       message: `${ref.kind} ${ref.number} does not exist.`,
       suggestion: `Use an existing ${ref.kind} number: ${formatNumbers(numbers.get(ref.kind))}.`,
     });
@@ -281,59 +274,101 @@ function recordIssues(record: ParsedRecord, numbers: Map<RecordKind, Set<number>
   return issues;
 }
 
+/** A hand-drawn map needs its layout sheet, and a scenario needs its floors. */
+function compositionIssues(unit: ParsedUnit, units: Units): WorkbookIssue[] {
+  if (unit.kind === "map" && (unit.definition as MapRowDefinition).kind === "fixed" && !units.has(`${unit.id}-grid`)) {
+    return [ruleIssue(unit, missingLayout(unit), units)];
+  }
+  if (unit.kind === "scenario" && !units.has(`${unit.id}-floors`)) {
+    return [ruleIssue(unit, missingFloors(unit), units)];
+  }
+  return [];
+}
+
+function missingLayout(unit: ParsedUnit): RuleIssue {
+  const sheet = gridSheetName(unit.owner?.number ?? 0);
+  return {
+    field: "generator",
+    message: `Map ${unit.owner?.number} is drawn by hand (generator fixed), but there is no ${sheet} sheet with its layout.`,
+    suggestion: `Add a ${sheet} sheet with startX, startY, and a [grid], or set generator to rooms.`,
+  };
+}
+
+function missingFloors(unit: ParsedUnit): RuleIssue {
+  return {
+    field: "no",
+    message: `Scenario ${unit.owner?.number} has no rows in the floors sheet.`,
+    suggestion: `Add a floors row for each floor of scenario ${unit.owner?.number}, starting with floor 1.`,
+  };
+}
+
+function artKeyIssues(unit: ParsedUnit, palette: Map<string, string>): WorkbookIssue[] {
+  const art = unit.definition as ArtDefinition;
+  return Object.entries(art.keyCells)
+    .filter(([key]) => !palette.has(key))
+    .slice(0, 5)
+    .map(([key, cell]) => ({
+      workbook: unit.workbook as string,
+      sheet: unit.sheetName,
+      cell,
+      message: `"${key}" is not a key in the palette sheet.`,
+      suggestion: "Add the key and its color to the palette sheet, or draw with an existing key.",
+    }));
+}
+
 /**
  * Checks that the scenario the game starts with, its player, and the maps it is played on are
  * playable with the overrides applied. Records the game does not use are not checked here, so
  * placeholder records never block overrides of the records they happen to use.
  *
- * A failing override falls back to its default. If a default record fails, the override sheets it
- * depends on caused the problem; those are returned so the caller can disable them and try again.
+ * A failing override row falls back to its default. If a default fails, the overrides it depends on
+ * caused the problem; those are returned so the caller can disable them and try again.
  */
 function applyPlayabilityRules(
-  selection: Map<string, ParsedRecord>,
-  defaults: Map<string, ParsedRecord>,
+  selection: Units,
+  defaults: Units,
   contextFallbacks: Map<string, WorkbookIssue[]>,
-  defaultSource: string,
-  overrideSource: string,
 ): Map<string, WorkbookIssue[]> | undefined {
-  const lookup = recordLookup(selection);
+  const lookup = lookupFor(selection);
   const resolveRecord = (id: string): Map<string, WorkbookIssue[]> | undefined => {
-    const selected = selection.get(id) as ParsedRecord;
-    const fallback = defaults.get(id) as ParsedRecord;
+    const selected = selection.get(id) as ParsedUnit;
+    const fallback = defaults.get(id) as ParsedUnit;
     let problems = playabilityIssues(selected, lookup);
     if (problems.length === 0) return undefined;
     if (selected !== fallback) {
-      contextFallbacks.set(id, problems.map((problem) => ruleIssue(selected, problem, overrideSource)));
+      contextFallbacks.set(id, problems.map((problem) => ruleIssue(selected, problem, selection)));
       selection.set(id, fallback);
       problems = playabilityIssues(fallback, lookup);
       if (problems.length === 0) return undefined;
     }
     const culprits = overriddenDependencies(fallback, selection, defaults);
-    if (culprits.length === 0) {
-      throw new DefaultWorkbookError(problems.map((problem) => ruleIssue(fallback, problem, defaultSource)));
-    }
+    if (culprits.length === 0) throw new DefaultWorkbookError(problems.map((problem) => ruleIssue(fallback, problem, selection)));
+    // Point at the cell that causes the problem when it is in the culprit itself, such as startX of a layout sheet.
+    const pointed = ruleIssue(fallback, problems[0], selection);
     return new Map(
       culprits.map((culprit) => [
         culprit.id,
         [
           {
-            workbook: overrideSource,
+            workbook: culprit.workbook as string,
             sheet: culprit.sheetName,
-            message: `This sheet was not used because it makes ${fallback.id} unplayable: ${problems[0].message}`,
-            suggestion: `Change this sheet so ${fallback.id} still works, or delete it.`,
+            cell: pointed.workbook === culprit.workbook && pointed.sheet === culprit.sheetName ? pointed.cell : firstCell(culprit),
+            message: `Not used, because it makes ${fallback.id} unplayable: ${problems[0].message}`,
+            suggestion: `Change it so ${fallback.id} still works, or delete it.`,
           },
         ],
       ]),
     );
   };
 
-  const scenarioId = (selection.get(recordId("game", 1))?.definition as GameDefinition).startScenarioId;
-  const dependenciesOfScenario = () => {
-    const scenario = selection.get(scenarioId)?.definition as ScenarioDefinition;
-    return [...new Set(scenario.floors.map((floor) => floor.mapId)), scenario.playerDefinitionId];
+  const scenarioId = (selection.get(GAME_ID)?.definition as GameDefinition).startScenarioId;
+  const dependencies = () => {
+    const scenario = selection.get(scenarioId)?.definition as ScenarioRowDefinition;
+    const floors = selection.get(`${scenarioId}-floors`)?.definition as FloorsDefinition | undefined;
+    return [...new Set(floors?.floors.map((floor) => floor.mapId) ?? []), scenario.playerDefinitionId];
   };
   for (;;) {
-    const ids = dependenciesOfScenario();
+    const ids = dependencies();
     for (const id of ids) {
       const conflicts = resolveRecord(id);
       if (conflicts) return conflicts;
@@ -341,89 +376,142 @@ function applyPlayabilityRules(
     const conflicts = resolveRecord(scenarioId);
     if (conflicts) return conflicts;
     // A scenario that fell back to its default may use other maps or another player, which need checking too.
-    if (dependenciesOfScenario().join() === ids.join()) return undefined;
+    if (dependencies().join() === ids.join()) return undefined;
   }
 }
 
-function recordLookup(records: Map<string, ParsedRecord>): ContentLookup {
+function lookupFor(units: Units): Lookup {
   return {
-    tile: (id) => records.get(id)?.definition as TileDefinition | undefined,
-    map: (id) => records.get(id)?.definition as MapDefinition | undefined,
-    entity: (id) => records.get(id)?.definition as EntityDefinition | undefined,
+    tile: (id) => units.get(id)?.definition as TileDefinition | undefined,
+    entity: (id) => units.get(id)?.definition as EntityDefinition | undefined,
+    map: (id) => composeMap(units, id),
+    scenario: (id) => composeScenario(units, id),
   };
 }
 
-function playabilityIssues(record: ParsedRecord, lookup: ContentLookup): RuleIssue[] {
-  if (record.kind === "map") return checkMapRules(record.definition as MapDefinition, lookup);
-  if (record.kind === "player") return checkPlayerRules(record.definition as EntityDefinition, lookup);
-  if (record.kind === "scenario") return checkScenarioRules(record.definition as ScenarioDefinition, lookup);
-  return [];
-}
-
-function overriddenDependencies(
-  record: ParsedRecord,
-  selection: Map<string, ParsedRecord>,
-  defaults: Map<string, ParsedRecord>,
-): ParsedRecord[] {
-  const ids = new Set<string>();
-  if (record.kind === "map") {
-    for (const tileId of mapTileIds(record.definition as MapDefinition)) ids.add(tileId);
-  } else if (record.kind === "player") {
-    const player = record.definition as EntityDefinition;
-    if (player.weaponId) ids.add(player.weaponId);
-    if (player.armorId) ids.add(player.armorId);
-  } else if (record.kind === "scenario") {
-    const scenario = record.definition as ScenarioDefinition;
-    ids.add(scenario.goalTileId);
-    for (const floor of scenario.floors) {
-      ids.add(floor.mapId);
-      const map = selection.get(floor.mapId)?.definition as MapDefinition | undefined;
-      if (map) for (const tileId of mapTileIds(map)) ids.add(tileId);
-    }
-  }
-  return [...ids]
-    .map((id) => selection.get(id))
-    .filter((candidate): candidate is ParsedRecord => candidate !== undefined && candidate !== defaults.get(candidate.id));
-}
-
-function ruleIssue(record: ParsedRecord, problem: RuleIssue, workbook: string): WorkbookIssue {
+function composeMap(units: Units, id: string): MapDefinition | undefined {
+  const row = units.get(id)?.definition as MapRowDefinition | undefined;
+  if (!row) return undefined;
+  if (row.kind === "rooms") return row;
+  const grid = units.get(`${id}-grid`)?.definition as GridDefinition | undefined;
+  if (!grid) return undefined;
   return {
-    workbook,
-    sheet: record.sheetName,
-    cell: record.cells[problem.field],
+    kind: "fixed",
+    id,
+    name: row.name,
+    width: grid.width,
+    height: grid.height,
+    cells: grid.cells,
+    playerStart: grid.playerStart,
+    placements: grid.placements,
+  };
+}
+
+function composeScenario(units: Units, id: string): ScenarioDefinition | undefined {
+  const row = units.get(id)?.definition as ScenarioRowDefinition | undefined;
+  const floors = units.get(`${id}-floors`)?.definition as FloorsDefinition | undefined;
+  if (!row || !floors) return undefined;
+  return {
+    id,
+    name: row.name,
+    objective: row.objective,
+    playerDefinitionId: row.playerDefinitionId,
+    goalTileId: row.goalTileId,
+    floors: floors.floors,
+  };
+}
+
+function playabilityIssues(unit: ParsedUnit, lookup: Lookup): RuleIssue[] {
+  switch (unit.kind) {
+    case "map": {
+      const map = lookup.map(unit.id);
+      return map ? checkMapRules(map, lookup) : [missingLayout(unit)];
+    }
+    case "player":
+      return checkPlayerRules(unit.definition as EntityDefinition, lookup);
+    case "scenario": {
+      const scenario = lookup.scenario(unit.id);
+      return scenario ? checkScenarioRules(scenario, lookup) : [missingFloors(unit)];
+    }
+    default:
+      return [];
+  }
+}
+
+/** Points a rule issue at the cell to change, which may be in the unit's layout sheet or floors rows. */
+function ruleIssue(unit: ParsedUnit, problem: RuleIssue, units: Units): WorkbookIssue {
+  const related = [unit, units.get(`${unit.id}-grid`), units.get(`${unit.id}-floors`)].filter(
+    (candidate): candidate is ParsedUnit => candidate !== undefined,
+  );
+  const owner = related.find((candidate) => candidate.cells[problem.field] !== undefined) ?? unit;
+  return {
+    workbook: owner.workbook as string,
+    sheet: owner.sheetName,
+    cell: owner.cells[problem.field],
     message: problem.message,
     suggestion: problem.suggestion,
   };
 }
 
-function addFallback(fallbacks: Map<string, RecordFallback>, record: ParsedRecord, issues: WorkbookIssue[]): void {
-  const existing = fallbacks.get(record.id);
+function overriddenDependencies(unit: ParsedUnit, selection: Units, defaults: Units): ParsedUnit[] {
+  const ids = new Set<string>();
+  const addMap = (mapId: string) => {
+    ids.add(mapId);
+    ids.add(`${mapId}-grid`);
+    const map = composeMap(selection, mapId);
+    if (map) for (const tileId of mapTileIds(map)) ids.add(tileId);
+  };
+  if (unit.kind === "map") {
+    addMap(unit.id);
+  } else if (unit.kind === "player") {
+    const player = unit.definition as EntityDefinition;
+    if (player.weaponId) ids.add(player.weaponId);
+    if (player.armorId) ids.add(player.armorId);
+  } else if (unit.kind === "scenario") {
+    ids.add(`${unit.id}-floors`);
+    const scenario = composeScenario(selection, unit.id);
+    if (scenario) {
+      ids.add(scenario.goalTileId);
+      for (const floor of scenario.floors) addMap(floor.mapId);
+    }
+  }
+  ids.delete(unit.id);
+  return [...ids]
+    .map((id) => selection.get(id))
+    .filter((candidate): candidate is ParsedUnit => candidate !== undefined && candidate !== defaults.get(candidate.id));
+}
+
+function addFallback(fallbacks: Map<string, RecordFallback>, unit: { id: string; sheetName: string }, issues: WorkbookIssue[]): void {
+  const existing = fallbacks.get(unit.id);
   if (existing) existing.issues.push(...issues);
-  else fallbacks.set(record.id, { id: record.id, sheet: record.sheetName, issues: [...issues] });
+  else fallbacks.set(unit.id, { id: unit.id, sheet: unit.sheetName, issues: [...issues] });
 }
 
 function buildPack(
-  selection: Map<string, ParsedRecord>,
-  defaults: Map<string, ParsedRecord>,
+  selection: Units,
+  defaults: Units,
+  palette: Map<string, string>,
   defaultBaseUrl: string,
   overrideBaseUrl: string,
 ): ContentPack {
-  const records = [...selection.values()].sort((left, right) => left.id.localeCompare(right.id));
+  const units = sortedUnits(selection);
   const audio: Record<string, AssetSource> = {};
   const art: Record<string, PixelArt> = {};
-  for (const record of records) {
-    const defaultRecord = defaults.get(record.id);
-    const isOverride = record !== defaultRecord;
-    for (const asset of record.assets) {
+  for (const unit of units) {
+    const defaultUnit = defaults.get(unit.id);
+    const isOverride = unit !== defaultUnit;
+    for (const asset of unit.assets) {
       const url = assetUrl(isOverride ? overrideBaseUrl : defaultBaseUrl, asset.path);
-      const fallback = isOverride ? defaultRecord?.assets.find((candidate) => candidate.key === asset.key) : undefined;
+      const fallback = isOverride ? defaultUnit?.assets.find((candidate) => candidate.key === asset.key) : undefined;
       audio[asset.key] = fallback ? { url, fallbackUrl: assetUrl(defaultBaseUrl, fallback.path) } : { url };
     }
-    if (record.art) art[record.id] = record.art;
+    if (unit.kind === "art") {
+      const drawing = unit.definition as ArtDefinition;
+      art[drawing.artKey] = toPixelArt(drawing, palette);
+    }
   }
-  const definitions = <T>(kind: RecordKind): T[] =>
-    records.filter((record) => record.kind === kind).map((record) => record.definition as T);
-  const game = selection.get(recordId("game", 1))?.definition as GameDefinition;
+  const definitions = <T>(kind: ListKind): T[] => units.filter((unit) => unit.kind === kind).map((unit) => unit.definition as T);
+  const game = selection.get(GAME_ID)?.definition as GameDefinition;
   return {
     id: CONTENT_ID,
     formatVersion: WORKBOOK_FORMAT_VERSION,
@@ -433,23 +521,37 @@ function buildPack(
     audio,
     art,
     tiles: definitions<TileDefinition>("tile"),
-    entities: [
-      ...definitions<EntityDefinition>("player"),
-      ...definitions<EntityDefinition>("enemy"),
-      ...definitions<EntityDefinition>("item"),
-    ],
-    boards: definitions<BoardDefinition>("board"),
-    maps: definitions<MapDefinition>("map"),
-    scenarios: definitions<ScenarioDefinition>("scenario"),
+    entities: [...definitions<EntityDefinition>("player"), ...definitions<EntityDefinition>("enemy"), ...definitions<EntityDefinition>("item")],
+    maps: units.filter((unit) => unit.kind === "map").flatMap((unit) => composeMap(selection, unit.id) ?? []),
+    scenarios: units.filter((unit) => unit.kind === "scenario").flatMap((unit) => composeScenario(selection, unit.id) ?? []),
   };
 }
 
-function numberSets(records: Map<string, ParsedRecord>): Map<RecordKind, Set<number>> {
-  const numbers = new Map<RecordKind, Set<number>>();
-  for (const record of records.values()) {
-    const set = numbers.get(record.kind) ?? new Set<number>();
-    set.add(record.number);
-    numbers.set(record.kind, set);
+/** Turns a drawing's palette keys into the colors of the resolved palette, numbered in order of first use. */
+function toPixelArt(drawing: ArtDefinition, palette: Map<string, string>): PixelArt {
+  const keys: string[] = [];
+  const indexes = new Map<string, number>();
+  const frames = drawing.frames.map((frame) =>
+    frame.map((row) =>
+      row.map((key) => {
+        if (key === undefined) return 0;
+        let index = indexes.get(key);
+        if (index === undefined) {
+          keys.push(key);
+          index = keys.length;
+          indexes.set(key, index);
+        }
+        return index;
+      }),
+    ),
+  );
+  return { size: drawing.size, frameRate: drawing.frameRate, palette: keys.map((key) => palette.get(key) as string), frames };
+}
+
+function numberSets(units: Units): Map<ListKind, Set<number>> {
+  const numbers = new Map<ListKind, Set<number>>(LIST_KINDS.map((kind) => [kind, new Set<number>()]));
+  for (const unit of units.values()) {
+    if (unit.owner && unit.kind === unit.owner.kind) numbers.get(unit.owner.kind)?.add(unit.owner.number);
   }
   return numbers;
 }

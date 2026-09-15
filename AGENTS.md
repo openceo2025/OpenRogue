@@ -74,6 +74,16 @@ This restates the owner's original concept. The original specification document 
 - Walking into an enemy or a wall only turns the player to face it and spends no turn. An explicit attack command swings at the faced tile and always spends a turn, so swinging at empty air lets the player time an approaching enemy.
 - The game must be playable in desktop browsers, on tablets, and on phones in portrait and landscape. Touch controls are adapters over the same commands as the keyboard.
 
+### 2026-09-15: Records Are Rows In List Sheets
+
+This supersedes "Each record occupies exactly one sheet" and the spawn boards of the workbook decision above.
+
+- Records whose data fits in a row are rows of list sheets that scroll down: scenarios, maps, players, enemies, items, and tiles, one row per number from 1 to 100.
+- The floors sheet lists every floor of every scenario, one row per floor, with the enemies and items the floor draws random spawns from written across the row. Spawn boards no longer exist.
+- Data that is two-dimensional gets its own sheet: a hand-drawn map layout (`map-NNN`) and an animated drawing (such as `enemy-art-004`, frames side by side). Still drawings, such as items and most tiles, are stacked in one sheet per record type. All drawings share the palette sheet.
+- Different records never sit side by side, so an inserted or deleted row or column can break at most one record. Whatever cannot be read falls back to the default, part by part: a row, the floors of a scenario, a layout, a drawing, or a palette key.
+- Spreadsheet protection is a guard, not a guarantee. The shipped workbooks lock headers, block inserting and deleting rows and columns, and offer lists for choice columns, but the game validates every workbook as if it were unprotected.
+
 ## Commercial Thesis
 
 Generic no-code game creation and generic AI assistance are already crowded categories. Open Rogue should not compete on the number of genres, export targets, or generated asset types. Its advantage must be that a constrained roguelike model makes every edit—in a spreadsheet application or by an external AI agent—understandable, validation strong, playtesting immediate, and completed creations more likely.
@@ -94,8 +104,8 @@ AI generation is not the product. The product is the creator's confidence that t
 As of September 2026, the useful foundation is:
 
 - TypeScript, Vite, and Phaser provide a browser-playable prototype.
-- All game data, including pixel art, is read from `public/content/default/default.fods` and `public/content/override/override.fods`. `docs/workbook-format.md` documents every sheet type, the pixel art sections, and the override rules.
-- `src/core/workbook/` reads and writes flat ODS without a DOM or third-party XML parser. It parses one record per sheet with cell-level diagnostics, including `[palette]` and `[frame]` pixel art, and resolves overrides with whole-record fallback to the default workbook.
+- All game data, including pixel art, is read from `public/content/default/default.fods` and `public/content/override/override.fods` in workbook format version 4: list sheets with one row per record, a floors sheet with spawn lists across each row, `map-NNN` layout sheets, a shared palette, stacked still drawings, and one sheet per animated drawing. `docs/workbook-format.md` documents every sheet and the override rules.
+- `src/core/workbook/` reads and writes flat ODS without a DOM or third-party XML parser. `records.ts` parses list rows, floors, layouts, and drawings with cell-level diagnostics; `resolve.ts` replaces each part (a row, a scenario's floors, a layout, a drawing, a palette key) independently and falls back part by part; `presentation.ts` writes the locked headers, row and column protection, value lists, and cell colors of the shipped workbooks; `migrate.ts` and `npm run migrate:workbook` convert format version 3 workbooks.
 - The game refuses to start when the default workbook is invalid; override problems are shown in the in-game menu and never stop the game.
 - `npm run validate:content` runs the same resolution for people and agents, reports missing sound files, and notes records drawn with placeholder art.
 - The Vite dev server reloads the page when a workbook or content file is saved.
@@ -105,7 +115,7 @@ As of September 2026, the useful foundation is:
 - `npm run playtest` plays the start scenario headlessly with a simple bot over many seeds and reports how often it escapes and where it falls.
 - `GameEngine` accepts typed commands, emits ordered domain events, records seeded randomness, and supports versioned save/restore and replay documents.
 - Save restoration verifies engine and content compatibility and reproduces the saved state from its command history before accepting it.
-- Vitest covers the `.fods` reader and writer (including a LibreOffice-saved fixture), override resolution and fallback, pixel art parsing, number ranges, movement, facing and attacks, combat, equipment and upgrades, drops, spawns, item effects, win/loss, save/restore, replay, and corrupt-session rejection. The tests and production build pass.
+- Vitest covers the `.fods` reader and writer (including a LibreOffice-saved fixture), list sheets and header problems, floors and spawn lists, layouts, stacked and animated drawings, the palette, part-by-part override resolution and fallback, version 3 migration, number ranges, movement, facing and attacks, combat, equipment and upgrades, drops, spawns, item effects, win/loss, save/restore, replay, and corrupt-session rejection. The tests and production build pass.
 - The workspace is a Git repository.
 - There is no AI integration in the codebase, by decision (see Decision Record).
 
@@ -163,8 +173,10 @@ Do not build editor screens (see Decision Record). Introduce a component UI fram
 - **Readable files.** Write workbooks as readable XML so agents can edit them and version control shows useful diffs.
 - **A valid default.** The default workbook must pass validation in tests. When it does not, the game refuses to start and the diagnostics name the sheet and cell.
 - **Overrides never break the game.** Report every override problem with the workbook, sheet, cell, and a suggested repair, and use the default record for anything affected.
-- **Validation per record.** Check sheet syntax, record numbers from 1 to 100, value ranges, and references to numbers that the default workbook defines. Every default map and scenario must be playable. With overrides applied, check the playability of the start scenario and its map only, so placeholder slots never block overrides; when overrides make that default map or scenario unplayable, disable those overrides.
-- **Art in the sheet.** Pixel art lives in `[palette]` and `[frame]` sections of the record it draws. Validate every key, color, and pixel position, and treat art mistakes like any other record mistake.
+- **Validation per part.** Read list sheets by header name and drawings by marker row, never by fixed position. Check headers, record numbers from 1 to 100, value ranges, and references to numbers that the default workbook defines; a broken header makes its whole sheet unused, and a broken row, floors group, layout, drawing, or palette row falls back on its own. Every default map, player, and scenario must be playable. With overrides applied, check the playability of the start scenario, its floors, maps, layouts, and player only, so unused slots never block overrides; when overrides make a default record unplayable, disable those overrides.
+- **Layout that survives edits.** Never place different records side by side in one sheet. Rows of different records stack downward, and data that is two-dimensional (map layouts, animated drawings) gets its own sheet, so inserting or deleting a row or column breaks at most one record.
+- **Art in the workbook.** Drawings use the keys of the palette sheet: still drawings stacked under marker rows, animated drawings in their own sheet with frames side by side. Validate every key, color, and pixel position, and treat drawing mistakes like any other mistake.
+- **Guards are not validation.** Shipped workbooks may lock headers, block row and column insertion, and offer value lists, but the reader must never depend on them.
 - **Safe sound paths.** Sound paths are relative to the workbook's folder; reject absolute paths, URLs, `..`, and unsupported file types. When an override sound cannot be loaded at runtime, use the default record's file.
 - **Safe reading.** Treat workbooks as hostile input: allow no document type declarations or custom entity expansion, and cap the file size, sheets, rows, and columns.
 - **Format changes.** When the format changes, bump the workbook `version`, document the change, and provide a migration for existing workbooks.

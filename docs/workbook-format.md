@@ -1,6 +1,6 @@
 # Open Rogue Workbook Format
 
-Format version 3. This is the reference for everyone who edits game data: people using a spreadsheet application and AI agents editing the files directly.
+Format version 4. This is the reference for everyone who edits game data: people using a spreadsheet application and AI agents editing the files directly.
 
 ## Files
 
@@ -15,46 +15,76 @@ While `npm run dev` is running, saving either file reloads the game.
 
 ## Sheets
 
-Each record is one sheet named `<type>-<number>`:
+Records whose data fits in a row are rows of a list sheet that scrolls down. Only data that is two-dimensional, such as a hand-drawn map or an animated drawing, gets a sheet of its own.
 
-| Type | Purpose |
+| Sheet | Holds |
 | --- | --- |
-| `game` | Title, start scenario, and sounds. Only `game-001` is used. |
-| `scenario` | A playable run: its player, goal tile, and the stack of floors to descend. |
-| `map` | A floor layout, either drawn by hand or generated as rooms and corridors. |
-| `board` | A weighted table of enemies or items that floors draw random spawns from. |
-| `player` | A player character, with its pixel art and starting equipment. |
-| `enemy` | An enemy, with its pixel art and the item it may leave behind. |
-| `item` | A consumable, weapon, or armor item, with its pixel art. |
-| `tile` | A map tile, with its pixel art. |
+| `workbook` | The format and version. |
+| `game` | Title, start scenario, and sounds, as fields. |
+| `scenarios` | One row per scenario. |
+| `floors` | One row per floor of every scenario, with the enemies and items the floor draws random spawns from written across the row. |
+| `maps` | One row per map. |
+| `map-NNN` | The hand-drawn layout of map NNN, such as `map-001`. |
+| `players`, `enemies`, `items`, `tiles` | One row per record. |
+| `palette` | The keys and colors every drawing uses. |
+| `player-art`, `enemy-art`, `item-art`, `tile-art` | Still drawings of that record type, stacked one below another. |
+| `player-art-NNN`, `enemy-art-NNN`, `item-art-NNN`, `tile-art-NNN` | One drawing, usually animated, with its frames side by side. |
 
-Every record type is numbered from 1 to 100, and only `game-001` is used. By convention numbers are written with three digits (`enemy-001`), but `enemy-1`, `enemy_001`, and `Enemy-001` all mean enemy 1. A sheet with a number outside 1 to 100 is reported and ignored.
+- **Numbers:** every record type is numbered from 1 to 100. The default workbook has a row for every number of every list sheet; rows it does not use are noted as unused slots and are free for your own records.
+- **Notes:** `README`, `notes`, `help`, and sheet names starting with `_` or `#` are ignored, so use them for your own notes.
+- **Other names:** any other sheet name is reported and ignored. A sheet named like `enemy-001` comes from format version 3; see Changes From Version 3.
+- **Names:** sheet names are not case-sensitive, and the number may be written as `map-1`, `map_001`, or `map 001`.
 
-The default workbook has a sheet for every number from 001 to 100 of every type. Records the built-in game does not use are placeholder slots: their first row is a `# Unused` comment, and players, enemies, items, and tiles among them have no pixel art, so the game draws a question mark for them. To add your own enemy, item, map, or scenario, copy a placeholder slot into the override workbook and fill it in. Other sheets can then refer to it by its number.
+## What an Override Replaces
 
-Other sheets:
+An override workbook uses the same sheet names. Each of these parts replaces the part with the same number in the default workbook on its own:
 
-- `workbook` declares the format and version.
-- `README`, `notes`, `help`, and names starting with `_` or `#` are ignored, so use them for your own notes.
-- Any other sheet name is reported and ignored.
+| Part | Replaces |
+| --- | --- |
+| A row of `scenarios`, `maps`, `players`, `enemies`, `items`, or `tiles` | That record's row |
+| All `floors` rows of one scenario | That scenario's floors |
+| A `map-NNN` sheet | That map's layout |
+| A drawing, in a stacked sheet or a sheet of its own | That record's drawing |
+| A `palette` row | That key's color |
+| The `game` sheet | The game settings |
 
-## Record Sheet Layout
+Parts are independent. An override `enemies` row that only changes stats keeps the default drawing of that enemy, and an override drawing keeps the default stats.
 
-| | A | B | C | D | E |
-| --- | --- | --- | --- | --- | --- |
-| 1 | name | Blue Slime | Anything in column C or later is a note | | |
-| 2 | maxHp | 14 | | | |
-| 3 | # rows starting with # are comments | | | | |
-| 4 | [palette] | | | | |
-| 5 | key | color | | | |
-| 6 | b | #3b5dc9 | | | |
-| 7 | [frame] | | | | |
-| 8 | 0 | | k | b | b |
+## Sheet Layout
 
-- **Field rows:** column A holds the field name (not case-sensitive) and column B holds the value.
+### List Sheets
+
+`scenarios`, `floors`, `maps`, `players`, `enemies`, `items`, `tiles`, and `palette` are list sheets.
+
+| | A | B | C | D |
+| --- | --- | --- | --- | --- |
+| 1 | no | name | maxHp | attack |
+| 2 | 1 | Rustling | 7 | 4 |
+| 3 | 2 | Door Warden | 60 | 13 |
+
+- **Header row:** the first row that is not blank and does not start with `#` names the columns, in any order and not case-sensitive. A column named `note` or starting with `#` is ignored.
+- **Header mistakes:** an unknown column name or a missing required column makes the whole sheet unreadable, so none of its rows are used. The problem names the header cell and suggests the intended column.
+- **Rows:** one row per record, with its number in the `no` column. Blank rows and rows starting with `#` are ignored. A row without a number is reported and ignored, and so is a second row for the same number.
+
+### Field Sheets
+
+`game`, `map-NNN`, and drawing sheets such as `enemy-art-004` are field sheets.
+
+- **Fields:** column A holds the field name (not case-sensitive), column B the value, and column C or later a note.
 - **Comments:** a row whose column A starts with `#` is ignored. Blank rows are also ignored.
-- **Sections:** a row whose column A is `[name]` starts a section. The other cells of that row are ignored, and every following row belongs to the section until the next section marker. Only `[frame]` may appear more than once.
-- **Tables:** in a table section (`[floors]`, `[entries]`, `[placements]`, `[palette]`), the first row names the columns, in any order. A column named `note` or starting with `#` is ignored.
+- **Sections:** a row whose column A is `[name]` starts a section. The other cells of that row are ignored, and every following row belongs to the section until the next section marker.
+
+### Guards in the Shipped Workbooks
+
+The shipped workbooks protect their layout in a spreadsheet application:
+
+- header rows and the field names of the `game` sheet are locked, and every other cell can be edited;
+- rows and columns cannot be inserted or deleted, so a slip cannot shift a sheet;
+- in the default workbook, sheets cannot be added, deleted, or renamed;
+- the `ai`, `generator`, `category`, and `effect` columns offer lists of their values;
+- pixel cells, map layout cells, and palette colors show their colors, and list sheets keep their header row in view.
+
+The protection has no password, and the game never relies on it: it reads a workbook the same way whether or not it is protected, and anything unreadable falls back to the default. Pasting ignores the value lists, and an AI agent editing the XML is not limited by any of this.
 
 ## Values
 
@@ -69,27 +99,9 @@ Other sheets:
 
 Paths cannot be absolute, cannot be URLs, and cannot contain `..`. Formula cells are read as the value they had when the file was saved.
 
-## Pixel Art
+## game
 
-Players, enemies, items, and tiles are drawn in their own sheet, so a record and its look travel together.
-
-| Field | Required | Value |
-| --- | --- | --- |
-| `size` | no | Width and height of every frame in pixels, 4–32. Empty means 16. |
-| `frameRate` | no | Frames shown per second, 1–30. Empty means every frame is shown once per second. |
-
-- **Palette:** a `[palette]` table with the columns `key` and `color`. A key is 1 to 3 characters and is case-sensitive; every key needs its own row.
-- **Frames:** each `[frame]` section is one animation frame, played in sheet order. The rows below the marker are pixel rows from the top; in each row, column C is the leftmost pixel. Put a palette key in a pixel's cell, or leave it empty for a transparent pixel. Columns A and B of a frame row are free for row labels, and column B must stay empty. A frame may have at most `size` rows and columns of pixels, and blank rows between frames are fine. At most 16 frames.
-- **Animation:** one frame never animates. Several frames loop; without `frameRate`, two frames play at 2 per second, four frames at 4 per second, and so on. The game plays a character's frames faster while it walks.
-- **Facing:** draw characters facing right. The game mirrors them when they face left.
-- **No art:** a sheet without `[frame]` sections is drawn as a placeholder question mark. It is not an error.
-- **Mistakes:** an unknown key, a pixel outside the frame, or a bad color is a mistake in the sheet, so an override sheet with one is not used and the default record, art included, is used instead.
-
-In the default workbook, pixel cells are colored by conditional formatting, so the art is visible in LibreOffice Calc. The coloring covers the default palette keys; the game reads only the keys and the `[palette]` table.
-
-## Record Types
-
-### game-001
+A field sheet.
 
 | Field | Required | Value |
 | --- | --- | --- |
@@ -98,35 +110,54 @@ In the default workbook, pixel cells are colored by conditional formatting, so t
 | `bgm` | no | Audio path for looping background music |
 | `seMessage`, `seAttack`, `seSwing`, `seHit`, `seItem`, `seEquip`, `sePickup`, `seDefeat`, `seLevelUp`, `seStairs`, `seClear`, `seGameOver` | no | Audio paths for sound effects. `seAttack` plays when the player hits, `seSwing` when an attack hits nothing, and `seHit` when an enemy hits the player. |
 
-### scenario-NNN
+## scenarios
 
-| Field | Required | Value |
+| Column | Required | Value |
 | --- | --- | --- |
+| `no` | yes | Scenario number |
 | `name` | yes | Text, up to 60 characters |
 | `objective` | yes | Text, up to 300 characters |
 | `player` | yes | Player number |
 | `goalTile` | yes | Tile number. Stepping onto it descends to the next floor, or clears the scenario on the last floor. |
 
-Required `[floors]` table with 1 to 20 rows, one per floor from the top. Its columns are:
+Every scenario needs its floors in the `floors` sheet.
 
-| Column | Value |
-| --- | --- |
-| `map` | Map number for the floor |
-| `enemyBoard` | Board number that random enemies are drawn from |
-| `enemies` | How many random enemies to place, 0 to 100 |
-| `itemBoard` | Board number that random items are drawn from |
-| `items` | How many random items to place, 0 to 100 |
+## floors
 
-Random spawns go on walkable, empty tiles that are not goal tiles and are at least 5 steps from the player start. Spawning stops when no such tile is left. The player keeps HP, level, bag, and equipment between floors.
-
-### map-NNN
-
-| Field | Required | Value |
+| Column | Required | Value |
 | --- | --- | --- |
-| `name` | yes | Text, up to 60 characters |
-| `generator` | no | `fixed` (the default) to draw the map by hand, or `rooms` to generate it |
+| `scenario` | yes | Scenario number |
+| `floor` | yes | Floor number, 1–20. A scenario's floors are numbered from 1 without gaps; rows may be in any order. |
+| `map` | yes | Map number for the floor |
+| `enemies` | yes | How many random enemies to place, 0–100 |
+| `enemy`, `weight` | no | Repeated pairs after `enemies`: an enemy number and how often it is drawn, 1–10000 |
+| `items` | yes | How many random items to place, 0–100 |
+| `item`, `weight` | no | Repeated pairs after `items`: an item number and its weight |
 
-**Fixed maps** add these fields:
+- **Pairs:** every `enemy` or `item` column must be followed right away by its `weight` column. A floor may leave pairs empty; a pair with only one of its cells filled is a mistake.
+- **Spawn lists:** an entry's chance of being drawn is its weight divided by the total weight of its list. A floor that places enemies or items needs at least one pair of that kind.
+- **Placement:** random spawns go on walkable, empty tiles that are not goal tiles and are at least 5 steps from the player start. Spawning stops when no such tile is left.
+- **Between floors:** the player keeps HP, level, bag, and equipment.
+
+## maps
+
+| Column | Required | Value |
+| --- | --- | --- |
+| `no` | yes | Map number |
+| `name` | yes | Text, up to 60 characters |
+| `generator` | yes | `fixed` to draw the map by hand in its `map-NNN` sheet, or `rooms` to generate it |
+| `width` | rooms | 20 to 120 tiles |
+| `height` | rooms | 15 to 80 tiles |
+| `rooms` | rooms | How many rooms to try to place, 2 to 30 |
+| `floorTile` | rooms | Tile number for room and corridor floors; must not block |
+| `wallTile` | rooms | Tile number for walls; must block |
+
+- **Rooms maps** are generated again every time a floor is entered, so no two runs look the same. Every room is connected by corridors, the player starts in a random room, and the scenario's goal tile is placed in the room farthest from the start. A fixed map cannot fill in the rooms columns.
+- **Fixed maps** need a `map-NNN` sheet in either workbook. A `map-NNN` sheet for a rooms map is not used.
+
+## map-NNN
+
+A field sheet with the hand-drawn layout of a map.
 
 | Field | Required | Value |
 | --- | --- | --- |
@@ -135,32 +166,13 @@ Random spawns go on walkable, empty tiles that are not goal tiles and are at lea
 
 - **Grid:** a required `[grid]` section holds one sheet row per map row, with tile numbers from column B rightward. Column A is free for row labels. The first grid row sets the width, every row must have the same width, blank rows cannot appear inside the grid, and the largest map is 200×200. Coordinates start at (0, 0) in the top-left grid cell.
 - **Placements:** an optional `[placements]` table with the columns `type` (`enemy` or `item`), `no`, `x`, and `y` places fixed enemies and items.
-- **Rules:** the player start and every placement must be inside the grid, on a walkable tile, and on a tile of its own. A fixed map used by a floor must contain the scenario's goal tile, reachable from the start.
+- **Rules:** the player start and every placement must be inside the grid, on a walkable tile, and on a tile of its own. A map used by a floor must contain the scenario's goal tile, reachable from the start.
 
-**Rooms maps** are generated again every time a floor is entered, so no two runs look the same. They add these fields and have no sections:
+## players
 
-| Field | Required | Value |
+| Column | Required | Value |
 | --- | --- | --- |
-| `width` | yes | 20 to 120 tiles |
-| `height` | yes | 15 to 80 tiles |
-| `rooms` | yes | How many rooms to try to place, 2 to 30 |
-| `floorTile` | yes | Tile number for room and corridor floors; must not block |
-| `wallTile` | yes | Tile number for walls; must block |
-
-Every room is connected by corridors. The player starts in a random room, and the scenario's goal tile is placed in the room farthest from the start.
-
-### board-NNN
-
-| Field | Required | Value |
-| --- | --- | --- |
-| `name` | yes | Text, up to 60 characters |
-
-Required `[entries]` table with at least one row and the columns `type` (`enemy` or `item`), `no`, and `weight` (1–10000). An entry's chance of being drawn is its weight divided by the total weight.
-
-### player-NNN
-
-| Field | Required | Value |
-| --- | --- | --- |
+| `no` | yes | Player number |
 | `name` | yes | Text, up to 60 characters |
 | `maxHp` | yes | 1–9999. The player starts at full HP. |
 | `attack` | yes | 0–999, before the weapon's bonus |
@@ -172,12 +184,11 @@ Required `[entries]` table with at least one row and the columns `type` (`enemy`
 | `weapon` | no | Item number of the weapon equipped at the start; the item's category must be `weapon` |
 | `armor` | no | Item number of the armor equipped at the start; the item's category must be `armor` |
 
-Plus optional pixel art (see Pixel Art).
+## enemies
 
-### enemy-NNN
-
-| Field | Required | Value |
+| Column | Required | Value |
 | --- | --- | --- |
+| `no` | yes | Enemy number |
 | `name` | yes | Text, up to 60 characters |
 | `maxHp` | yes | 1–9999 |
 | `attack` | yes | 0–999 |
@@ -188,24 +199,23 @@ Plus optional pixel art (see Pixel Art).
 | `drop` | no | Item number it may leave where it falls |
 | `dropChance` | with `drop` | Chance of leaving the drop, 1–100 percent |
 
-Plus optional pixel art. Every enemy attacks the player when it is next to them and not cut off by a wall corner. Enemies never attack each other. A drop is not left on a tile that already holds an item or on the goal tile.
+Every enemy attacks the player when it is next to them and not cut off by a wall corner. Enemies never attack each other. A drop is not left on a tile that already holds an item or on the goal tile.
 
-### item-NNN
+## items
 
-| Field | Required | Value |
+| Column | Required | Value |
 | --- | --- | --- |
+| `no` | yes | Item number |
 | `name` | yes | Text, up to 60 characters |
-| `description` | no | Flavor text shown when the item is inspected, up to 200 characters |
-| `category` | no | `consumable` (the default), `weapon`, or `armor` |
-
-Plus optional pixel art, and the fields of the item's category. A field that belongs to another category is a mistake.
-
-**Consumables** are used up. They add:
-
-| Field | Required | Value |
-| --- | --- | --- |
-| `effect` | yes | One of the effects below |
+| `category` | no | `consumable` (when empty), `weapon`, or `armor` |
+| `effect` | consumable | One of the effects below |
 | `amount` | depends | 1–999; required by every effect except `teleport` and `reveal` |
+| `attack` | weapon | Attack bonus while equipped, 0–99 |
+| `critical` | no | Weapons only: extra chance of a critical hit, 0–50 percent |
+| `defense` | armor | Defense bonus while equipped, 0–99 |
+| `description` | no | Flavor text shown when the item is inspected, up to 200 characters |
+
+A cell that belongs to another category, such as `effect` on a weapon, is a mistake.
 
 | Effect | What using the item does |
 | --- | --- |
@@ -219,36 +229,63 @@ Plus optional pixel art, and the fields of the item's category. A field that bel
 | `blast` | Deals `amount` damage to every enemy the player can see, ignoring defense |
 | `reveal` | Marks the whole floor as explored |
 
-**Weapons** add to attack while equipped:
-
-| Field | Required | Value |
-| --- | --- | --- |
-| `attack` | yes | Attack bonus, 0–99 |
-| `critical` | no | Extra chance of a critical hit, 0–50 percent |
-
-**Armor** adds to defense while equipped:
-
-| Field | Required | Value |
-| --- | --- | --- |
-| `defense` | yes | Defense bonus, 0–99 |
-
 Upgrades from `weaponUp` and `armorUp` stay with the item, which shows them after its name, such as `Bronze Sword +2`.
 
-### tile-NNN
+## tiles
 
-| Field | Required | Value |
+| Column | Required | Value |
 | --- | --- | --- |
+| `no` | yes | Tile number |
 | `name` | yes | Text, up to 60 characters |
 | `blocks` | yes | TRUE if nothing can walk onto the tile or see through it |
 
-Plus optional pixel art. Tile art should fill the whole frame. Animated tiles, such as glowing stairs, play like any other art.
+## palette
 
-### workbook
+| Column | Required | Value |
+| --- | --- | --- |
+| `key` | yes | 1 to 3 characters, case-sensitive, such as `k` or `g` |
+| `color` | yes | The key's color |
+
+Every drawing uses these keys. An override palette row changes the color of that key in every drawing, or adds a new key.
+
+## Drawings
+
+Players, enemies, items, and tiles are drawn as pixel art. A record without a drawing is shown as a placeholder question mark; that is not an error.
+
+**Stacked sheets** such as `item-art` hold still drawings, one below another:
+
+| | A | B | C | D | E | F |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | size | 16 | | | | |
+| 2 | [item 5] | Big Herb | 0 | 1 | 2 | 3 |
+| 3 | 0 | | | k | k | |
+| 4 | 1 | | k | g | g | k |
+
+- **Size:** the optional `size` field above the first drawing sets the width and height of every drawing in the sheet, 4–32 pixels, or 16 when it is empty.
+- **Markers:** a marker row such as `[item 5]` starts the drawing of item 5. The other cells of the marker row are free for labels. The marker's type must match the sheet.
+- **Pixels:** the rows below the marker are pixel rows from the top, up to `size` of them. In each row, column C is the leftmost pixel. Put a palette key in a pixel's cell, or leave it empty for a transparent pixel. Columns A and B are free for labels, but column B must stay empty. Blank rows between drawings are fine.
+
+**Drawing sheets** such as `enemy-art-004` hold one drawing with its frames side by side:
+
+| Field | Required | Value |
+| --- | --- | --- |
+| `size` | no | Width and height of every frame, 4–32 pixels, or 16 when empty |
+| `frames` | no | How many frames sit side by side, 1–16, or 1 when empty |
+| `frameRate` | no | Frames shown per second, 1–30. Empty means every frame is shown once per second. |
+
+A `[frames]` section follows. Its rows are pixel rows, with frame 1 from column C, then one empty column, then frame 2, and so on. The empty column between frames must stay empty.
+
+- **Animation:** one frame never animates. Several frames loop; without `frameRate`, two frames play at 2 per second, four frames at 4 per second, and so on. The game plays a character's frames faster while it walks.
+- **Facing:** draw characters facing right. The game mirrors them when they face left.
+- **Twice:** a record drawn both in a stacked sheet and in a sheet of its own keeps the drawing that comes first in the workbook; the other is reported and ignored.
+- **Mistakes:** a pixel outside the drawing, a filled cell between frames, or a key the palette does not have is a mistake in that drawing, so an override drawing with one is not used and the default drawing is used instead.
+
+## workbook
 
 | Field | Required | Value |
 | --- | --- | --- |
 | `format` | yes | `open-rogue-workbook` |
-| `version` | yes | `3` |
+| `version` | yes | `4` |
 
 The default workbook must have this sheet. In the override workbook it is optional, but if it names another format or version, the whole override workbook is ignored.
 
@@ -267,51 +304,58 @@ These rules are fixed in the engine and apply to every workbook:
 
 ## How the Override Workbook Is Applied
 
-1. **Each sheet is checked on its own.** A sheet with any mistake, including a mistake in its pixel art, is not used.
-2. **Numbers must already exist.** Every number a sheet refers to must exist in the default workbook. The override workbook replaces records; it cannot add new numbers, so a sheet with a new number is ignored.
-3. **The scenario the game starts with must stay playable.** The scenario named by `startScenario` in `game-001`, every map its floors use, and its player's starting equipment are checked with the overrides applied.
-   - If an override map, player, or scenario is not playable, it is not used.
-   - If a default map, player, or scenario becomes unplayable because of override sheets it uses, such as a floor tile that now blocks movement or a starting weapon that is no longer a weapon, those override sheets are not used.
-   - Other maps and scenarios, such as placeholder slots, are not checked. Overriding a tile that only they use never disables the override.
-4. **Records are replaced whole.** When an override sheet is not used, the default record with the same number is used in full, art included. A record never mixes override and default fields, so an override sheet without `[frame]` sections is drawn as a placeholder.
-5. **Sound files fall back too.** If an override sound file cannot be loaded, the game uses the default record's file.
+1. **Each part is checked on its own.** A row, floors of a scenario, layout, drawing, or palette row with any mistake is not used. A list sheet with a header mistake is not used at all.
+2. **Numbers must already exist.** Every number an override uses, and the number of every part it replaces, must exist in the default workbook. The override workbook replaces records; it cannot add numbers.
+3. **Drawings need their keys.** An override drawing is used only when every key it uses is in the palette, including override palette rows.
+4. **The scenario the game starts with must stay playable.** The scenario named by `startScenario`, its floors, every map they use with its layout, and its player's starting equipment are checked with the overrides applied.
+   - An override row that would make them unplayable is not used, and neither is a hand-drawn override map without a layout.
+   - If a default record becomes unplayable because of overrides it uses, such as a floor tile that now blocks movement or a layout whose goal cannot be reached, those overrides are not used.
+   - Other maps and scenarios, such as unused slots, are not checked.
+5. **Sound files fall back too.** If an override sound file cannot be loaded, the game uses the default file.
 
 Every problem names the workbook, the sheet, and the cell, followed by a suggested fix:
 
 ```text
-override.fods › enemy-001!B3: "attack" must be a whole number from 0 to 999 (found "strong"). Enter a whole number from 0 to 999.
+override.fods › enemies!D2: "attack" must be a whole number from 0 to 999 (found "strong"). Enter a whole number from 0 to 999.
 ```
 
 The game lists these problems in its menu. `npm run validate:content` prints them, reports missing sound files, and exits with an error when anything needs fixing.
 
-## Changes From Version 2
+## Changes From Version 3
 
-- Pixel art is drawn in record sheets with `[palette]` and `[frame]` sections. The `image` and `portrait` fields, and `systemPortrait` in `game-001`, were removed.
-- Items gained `category`, `description`, and the weapon and armor fields; effects gained `weaponUp` and `armorUp`.
-- Players gained `weapon` and `armor`; enemies gained `drop` and `dropChance`.
-- `game-001` gained `seSwing` and `seEquip`.
-- To update a version 2 override workbook, set `version` to 3, delete the removed fields, and draw or copy pixel art into the sheets.
+- Records moved from one sheet each (`enemy-001`) to rows of list sheets (`enemies`). Scenario floors moved to the `floors` sheet, and spawn boards were removed: each floor lists its enemies and items and their weights across its row.
+- A hand-drawn map is a `maps` row with generator `fixed` plus a `map-NNN` sheet holding `startX`, `startY`, `[grid]`, and `[placements]`.
+- Drawings moved out of record sheets into stacked sheets and drawing sheets with frames side by side, and every drawing uses the `palette` sheet.
+- Rows, floors, layouts, drawings, and palette keys are replaced independently.
+
+Convert a version 3 workbook with:
+
+```sh
+npm run migrate:workbook -- old-override.fods new-override.fods --boards old-default.fods
+```
+
+`--boards` names the version 3 default workbook, whose boards the floors of an override workbook may use; get it with `git show 8437c41:public/content/default/default.fods > old-default.fods`. Pass `--as default` to convert a default workbook. The command never overwrites its input, refuses to replace an existing file unless `--force` is given, and prints notes about anything it changed, such as a palette key renamed because another drawing used the same key for a different color.
 
 ## Editing the XML Directly
 
 A `.fods` file is plain XML, so an AI agent or a script can edit it without a spreadsheet application. Keep the XML well formed and use this cell markup:
 
 ```xml
-<table:table table:name="enemy-001">
+<table:table table:name="enemies" table:protected="true">
  <table:table-row>
-  <table:table-cell office:value-type="string"><text:p>maxHp</text:p></table:table-cell>
-  <table:table-cell office:value-type="float" office:value="7"><text:p>7</text:p></table:table-cell>
+  <table:table-cell office:value-type="string"><text:p>no</text:p></table:table-cell>
+  <table:table-cell office:value-type="string"><text:p>name</text:p></table:table-cell>
  </table:table-row>
  <table:table-row>
-  <table:table-cell office:value-type="float" office:value="3"><text:p>3</text:p></table:table-cell>
-  <table:table-cell/>
-  <table:table-cell office:value-type="string" table:number-columns-repeated="2"><text:p>k</text:p></table:table-cell>
+  <table:table-cell office:value-type="float" office:value="1"><text:p>1</text:p></table:table-cell>
+  <table:table-cell office:value-type="string"><text:p>Rustling</text:p></table:table-cell>
  </table:table-row>
 </table:table>
 ```
 
 - **Numbers:** `office:value-type="float"` with `office:value`.
 - **Text:** `office:value-type="string"` with the text in `<text:p>`. Escape `&`, `<`, and `>`.
-- **Repeats:** `table:number-rows-repeated` repeats a row and `table:number-columns-repeated` repeats a cell. The second row above is a frame row whose pixels in columns C and D both hold the key `k`.
-- **Adding an override:** copy the whole `<table:table>` element from `default.fods` into `override.fods`, inside `<office:spreadsheet>`, then change it.
+- **Repeats:** `table:number-rows-repeated` repeats a row and `table:number-columns-repeated` repeats a cell. LibreOffice uses both to compress identical rows and cells, such as a run of pixels with the same key.
+- **Attributes:** style, protection, and validation attributes do not change what the game reads; keep them so the spreadsheet stays guarded.
+- **Adding an override:** copy a `<table:table-row>` from a list sheet of `default.fods` into the sheet with the same name in `override.fods`, below its header row, then change it. Copy a whole `<table:table>` for a `map-NNN` or drawing sheet.
 - **Checking:** run `npm run validate:content` after every edit.

@@ -1,9 +1,9 @@
 /**
  * Reads and writes flat OpenDocument spreadsheets (.fods).
  *
- * Only sheet names and cell values are interpreted. Styles and comments are ignored, and formula
- * cells contribute their cached values. The reader never expands custom XML entities and rejects
- * document type declarations, so a hostile file cannot trigger entity expansion.
+ * Only sheet names and cell values are interpreted. Styles, protection, validation, and comments are
+ * ignored, and formula cells contribute their cached values. The reader never expands custom XML
+ * entities and rejects document type declarations, so a hostile file cannot trigger entity expansion.
  */
 
 export type CellValue = string | number | boolean;
@@ -22,7 +22,7 @@ export const WORKBOOK_LIMITS = {
   maxCharacters: 20_000_000,
   maxSheets: 2_000,
   maxRows: 2_000,
-  maxColumns: 500,
+  maxColumns: 1_024,
 } as const;
 
 export class WorkbookParseError extends Error {
@@ -215,7 +215,20 @@ export interface FodsWriteOptions {
   automaticStyles?: string[];
   /** Column widths such as "3cm"; the last width applies to every remaining column. */
   columnWidths?: (sheet: Sheet) => string[] | undefined;
+  /** Default cell styles of columns, used by empty cells; the last style applies to every remaining column. */
+  columnCellStyles?: (sheet: Sheet) => Array<string | undefined> | undefined;
+  /** How many columns to describe, so column defaults also cover cells beyond the written values. */
+  columnCount?: (sheet: Sheet) => number | undefined;
   cellStyle?: (sheet: Sheet, row: number, column: number) => string | undefined;
+  /** Raw <table:content-validation> elements, such as lists of allowed values. */
+  contentValidations?: string[];
+  cellValidation?: (sheet: Sheet, row: number, column: number) => string | undefined;
+  /** Protected sheets only allow editing cells whose style unlocks them, and keep rows and columns from being inserted or deleted. */
+  protectedSheet?: (sheet: Sheet) => boolean;
+  /** Keeps sheets from being added, deleted, renamed, or moved. */
+  structureProtected?: boolean;
+  /** Raw contents of office:settings, such as frozen header rows. */
+  settings?: string;
 }
 
 export function writeFods(workbook: Workbook, options: FodsWriteOptions = {}): string {
@@ -228,7 +241,10 @@ export function writeFods(workbook: Workbook, options: FodsWriteOptions = {}): s
       ' xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"' +
       ' xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"' +
       ' xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"' +
+      ' xmlns:config="urn:oasis:names:tc:opendocument:xmlns:config:1.0"' +
+      ' xmlns:of="urn:oasis:names:tc:opendocument:xmlns:of:1.2"' +
       ` office:version="1.3" office:mimetype="${SPREADSHEET_MIMETYPE}">`,
+    ...(options.settings ? [" <office:settings>", options.settings, " </office:settings>"] : []),
     " <office:styles>",
     ...(options.namedStyles ?? []).map((style) => `  ${style}`),
     " </office:styles>",
@@ -240,7 +256,10 @@ export function writeFods(workbook: Workbook, options: FodsWriteOptions = {}): s
     ...(options.automaticStyles ?? []).map((style) => `  ${style}`),
     " </office:automatic-styles>",
     " <office:body>",
-    "  <office:spreadsheet>",
+    `  <office:spreadsheet${options.structureProtected ? ' table:structure-protected="true"' : ""}>`,
+    ...(options.contentValidations && options.contentValidations.length > 0
+      ? ["   <table:content-validations>", ...options.contentValidations.map((validation) => `    ${validation}`), "   </table:content-validations>"]
+      : []),
     ...tables,
     "  </office:spreadsheet>",
     " </office:body>",
@@ -251,23 +270,33 @@ export function writeFods(workbook: Workbook, options: FodsWriteOptions = {}): s
 }
 
 function writeSheet(sheet: Sheet, options: FodsWriteOptions, columnStyles: Map<string, string>): string {
-  const lines = [`   <table:table table:name="${escapeXml(sheet.name)}">`];
-  const columnCount = sheet.rows.reduce((count, cells) => Math.max(count, cells.length), 1);
+  const protectedSheet = options.protectedSheet?.(sheet) ? ' table:protected="true"' : "";
+  const lines = [`   <table:table table:name="${escapeXml(sheet.name)}"${protectedSheet}>`];
+  const columnCount = Math.max(
+    1,
+    options.columnCount?.(sheet) ?? 0,
+    sheet.rows.reduce((count, cells) => Math.max(count, cells.length), 0),
+  );
   const widths = options.columnWidths?.(sheet);
-  if (widths && widths.length > 0) {
-    for (let column = 0; column < columnCount; ) {
-      const width = widths[Math.min(column, widths.length - 1)];
-      const repeat = column >= widths.length - 1 ? columnCount - column : 1;
-      let styleName = columnStyles.get(width);
+  const cellStyles = options.columnCellStyles?.(sheet);
+  const pick = <T>(list: T[] | undefined, column: number): T | undefined => (list && list.length > 0 ? list[Math.min(column, list.length - 1)] : undefined);
+  for (let column = 0; column < columnCount; ) {
+    const width = pick(widths, column);
+    const cellStyle = pick(cellStyles, column);
+    let repeat = 1;
+    while (column + repeat < columnCount && pick(widths, column + repeat) === width && pick(cellStyles, column + repeat) === cellStyle) repeat += 1;
+    let styleName: string | undefined;
+    if (width) {
+      styleName = columnStyles.get(width);
       if (!styleName) {
         styleName = `co${columnStyles.size + 1}`;
         columnStyles.set(width, styleName);
       }
-      lines.push(`    <table:table-column table:style-name="${styleName}"${repeatAttribute("columns", repeat)}/>`);
-      column += repeat;
     }
-  } else {
-    lines.push(`    <table:table-column${repeatAttribute("columns", columnCount)}/>`);
+    const styleAttribute = styleName ? ` table:style-name="${styleName}"` : "";
+    const defaultAttribute = cellStyle ? ` table:default-cell-style-name="${escapeXml(cellStyle)}"` : "";
+    lines.push(`    <table:table-column${styleAttribute}${defaultAttribute}${repeatAttribute("columns", repeat)}/>`);
+    column += repeat;
   }
 
   if (sheet.rows.length === 0) lines.push("    <table:table-row><table:table-cell/></table:table-row>");
@@ -291,15 +320,17 @@ function writeSheet(sheet: Sheet, options: FodsWriteOptions, columnStyles: Map<s
         continue;
       }
       const style = options.cellStyle?.(sheet, rowIndex, column);
+      const validation = options.cellValidation?.(sheet, rowIndex, column);
       let repeat = 1;
       while (
         column + repeat < cells.length &&
         cells[column + repeat] === value &&
-        options.cellStyle?.(sheet, rowIndex, column + repeat) === style
+        options.cellStyle?.(sheet, rowIndex, column + repeat) === style &&
+        options.cellValidation?.(sheet, rowIndex, column + repeat) === validation
       ) {
         repeat += 1;
       }
-      lines.push(`     ${writeCell(value as CellValue, style, repeat)}`);
+      lines.push(`     ${writeCell(value as CellValue, style, validation, repeat)}`);
       column += repeat;
     }
     lines.push("    </table:table-row>");
@@ -309,19 +340,22 @@ function writeSheet(sheet: Sheet, options: FodsWriteOptions, columnStyles: Map<s
   return lines.join("\n");
 }
 
-function writeCell(value: CellValue, styleName: string | undefined, repeat: number): string {
-  const style = `${styleName ? ` table:style-name="${escapeXml(styleName)}"` : ""}${repeatAttribute("columns", repeat)}`;
+function writeCell(value: CellValue, styleName: string | undefined, validation: string | undefined, repeat: number): string {
+  const attributes =
+    `${styleName ? ` table:style-name="${escapeXml(styleName)}"` : ""}` +
+    `${validation ? ` table:content-validation-name="${escapeXml(validation)}"` : ""}` +
+    repeatAttribute("columns", repeat);
   if (typeof value === "number") {
-    return `<table:table-cell${style} office:value-type="float" office:value="${value}"><text:p>${value}</text:p></table:table-cell>`;
+    return `<table:table-cell${attributes} office:value-type="float" office:value="${value}"><text:p>${value}</text:p></table:table-cell>`;
   }
   if (typeof value === "boolean") {
-    return `<table:table-cell${style} office:value-type="boolean" office:boolean-value="${value}"><text:p>${value ? "TRUE" : "FALSE"}</text:p></table:table-cell>`;
+    return `<table:table-cell${attributes} office:value-type="boolean" office:boolean-value="${value}"><text:p>${value ? "TRUE" : "FALSE"}</text:p></table:table-cell>`;
   }
   const paragraphs = value
     .split("\n")
     .map((line) => `<text:p>${writeText(line)}</text:p>`)
     .join("");
-  return `<table:table-cell${style} office:value-type="string">${paragraphs}</table:table-cell>`;
+  return `<table:table-cell${attributes} office:value-type="string">${paragraphs}</table:table-cell>`;
 }
 
 function writeText(text: string): string {
@@ -447,6 +481,6 @@ function decodeEntities(value: string): string {
   });
 }
 
-function escapeXml(value: string): string {
+export function escapeXml(value: string): string {
   return value.replace(/[&<>"']/g, (character) => `&${{ "&": "amp", "<": "lt", ">": "gt", '"': "quot", "'": "apos" }[character]};`);
 }

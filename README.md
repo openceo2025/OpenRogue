@@ -38,13 +38,14 @@ Every run shows its seed in the menu. Open the game with `?seed=<number>` in the
 ## Game Data
 
 - **Default workbook:** `public/content/default/default.fods` defines the built-in game.
-- **Override workbook:** `public/content/override/override.fods` holds your changes. A sheet in it replaces the sheet with the same name in the default workbook.
-- **Numbers:** records are numbered sheets such as `enemy-001`, `item-002`, and `map-001`. Scenarios, maps, boards, players, and enemies refer to other records by number.
-- **Slots 1–100:** the default workbook has sheets numbered 001 to 100 for every record type. Records the built-in game does not use are placeholder slots marked `# Unused`; fill them through the override workbook. Numbers outside 1–100 are ignored.
-- **Pixel art:** players, enemies, items, and tiles are drawn in their sheet as a `[palette]` of keys and colors plus one `[frame]` per animation frame. One frame stays still; two frames play at 2 frames per second unless `frameRate` says otherwise.
-- **Fallback:** if an override sheet has a mistake, the game uses the default record with the same number and lists the problem in the menu. An override can never stop the game.
+- **Override workbook:** `public/content/override/override.fods` holds your changes. Its rows and drawings replace the ones with the same number in the default workbook.
+- **List sheets:** enemies, items, players, tiles, maps, and scenarios are rows of one sheet each, numbered 1 to 100, so you scroll down to compare them. Rows the built-in game does not use are noted as unused slots; fill them through the override workbook.
+- **Floors:** the `floors` sheet has one row per floor of each scenario, with the enemies and items that floor spawns, and their weights, written across the row.
+- **Sheets of their own:** a hand-drawn map layout (`map-001`) and an animated drawing (`enemy-art-004`, frames side by side). Still drawings of items and tiles are stacked in `item-art` and `tile-art`, and every drawing uses the keys of the `palette` sheet. One frame stays still; two frames play at 2 frames per second unless `frameRate` says otherwise.
+- **Fallback:** if an override row, drawing, or layout has a mistake, the game uses the default one with the same number and lists the problem in the menu. An override can never stop the game.
+- **Guards:** headers are locked and rows and columns cannot be inserted or deleted in the shipped workbooks, so the layout stays readable; the game still validates everything.
 
-Edit the workbooks in a spreadsheet application that saves Flat XML ODF Spreadsheet (`.fods`), such as LibreOffice Calc, where the default art shows as colored cells, or have an AI coding agent edit the XML. To change a record, copy its sheet from `default.fods` into `override.fods`, keep the sheet name, and edit the copy.
+Edit the workbooks in a spreadsheet application that saves Flat XML ODF Spreadsheet (`.fods`), such as LibreOffice Calc, where the drawings show as colored cells, or have an AI coding agent edit the XML. To change a record, copy its row from a sheet of `default.fods`, paste it below the header of the same sheet in `override.fods`, and edit the copy. `npm run migrate:workbook` converts workbooks of format version 3.
 
 The complete sheet reference, including the fixed game rules, is [docs/workbook-format.md](docs/workbook-format.md).
 

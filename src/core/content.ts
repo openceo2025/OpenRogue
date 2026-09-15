@@ -1,12 +1,5 @@
 import { findContentProblems, mapTileIds, scenarioPlayabilityProblems } from "./contentRules";
-import type {
-  BoardDefinition,
-  ContentPack,
-  EntityDefinition,
-  MapDefinition,
-  ScenarioDefinition,
-  TileDefinition,
-} from "./types";
+import type { ContentPack, EntityDefinition, MapDefinition, ScenarioDefinition, TileDefinition } from "./types";
 import { resolveWorkbooks, type WorkbookReport, type WorkbookSource } from "./workbook/resolve";
 
 export class ContentIntegrityError extends Error {
@@ -19,7 +12,6 @@ export class ContentIntegrityError extends Error {
 export class ContentCatalog {
   readonly entities = new Map<string, EntityDefinition>();
   readonly tiles = new Map<string, TileDefinition>();
-  readonly boards = new Map<string, BoardDefinition>();
   readonly maps = new Map<string, MapDefinition>();
   readonly scenarios = new Map<string, ScenarioDefinition>();
 
@@ -28,7 +20,6 @@ export class ContentCatalog {
     if (problems.length > 0) throw new ContentIntegrityError(problems);
     for (const entity of pack.entities) this.entities.set(entity.id, entity);
     for (const tile of pack.tiles) this.tiles.set(tile.id, tile);
-    for (const board of pack.boards) this.boards.set(board.id, board);
     for (const map of pack.maps) this.maps.set(map.id, map);
     for (const scenario of pack.scenarios) this.scenarios.set(scenario.id, scenario);
   }
@@ -59,9 +50,7 @@ export class ContentCatalog {
         for (const tileId of mapTileIds(map)) tileIds.add(tileId);
         if (map.kind === "fixed") for (const placement of map.placements) entityIds.add(placement.definitionId);
       }
-      for (const boardId of [floor.enemyBoardId, floor.itemBoardId]) {
-        for (const entry of this.boards.get(boardId)?.entries ?? []) entityIds.add(entry.definitionId);
-      }
+      for (const entry of [...floor.enemySpawns, ...floor.itemSpawns]) entityIds.add(entry.definitionId);
     }
     for (const id of [...entityIds]) {
       const entity = this.entities.get(id);

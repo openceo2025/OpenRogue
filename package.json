@@ -7,6 +7,7 @@
     "dev": "vite --host 127.0.0.1",
     "validate:content": "tsx scripts/validate-content.ts",
     "playtest": "tsx scripts/playtest.ts",
+    "migrate:workbook": "tsx scripts/migrate-workbook.ts",
     "build": "tsc && vite build",
     "test": "vitest run"
   },

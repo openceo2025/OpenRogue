@@ -156,24 +156,20 @@ export interface RoomsMapDefinition {
 
 export type MapDefinition = FixedMapDefinition | RoomsMapDefinition;
 
-export interface BoardEntry {
+/** One entry of a floor's random spawn list: an enemy or item and how often it is drawn. */
+export interface SpawnEntry {
   definitionId: string;
   weight: number;
 }
 
-/** A weighted table that floors draw random enemies or items from. */
-export interface BoardDefinition {
-  id: string;
-  name: string;
-  entries: BoardEntry[];
-}
-
 export interface FloorDefinition {
   mapId: string;
-  enemyBoardId: string;
+  /** How many random enemies the floor places, drawn from enemySpawns by weight. */
   enemies: number;
-  itemBoardId: string;
+  enemySpawns: SpawnEntry[];
+  /** How many random items the floor places, drawn from itemSpawns by weight. */
   items: number;
+  itemSpawns: SpawnEntry[];
 }
 
 export interface ScenarioDefinition {
@@ -205,7 +201,6 @@ export interface ContentPack {
   art: Record<string, PixelArt>;
   tiles: TileDefinition[];
   entities: EntityDefinition[];
-  boards: BoardDefinition[];
   maps: MapDefinition[];
   scenarios: ScenarioDefinition[];
 }

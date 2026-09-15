@@ -1,54 +1,315 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<office:document xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" office:version="1.3" office:mimetype="application/vnd.oasis.opendocument.spreadsheet">
+<office:document xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:config="urn:oasis:names:tc:opendocument:xmlns:config:1.0" xmlns:of="urn:oasis:names:tc:opendocument:xmlns:of:1.2" office:version="1.3" office:mimetype="application/vnd.oasis.opendocument.spreadsheet">
+ <office:settings>
+<config:config-item-set config:name="ooo:view-settings"><config:config-item-map-indexed config:name="Views"><config:config-item-map-entry><config:config-item config:name="ViewId" config:type="string">view1</config:config-item><config:config-item-map-named config:name="Tables"><config:config-item-map-entry config:name="scenarios"><config:config-item config:name="HorizontalSplitMode" config:type="short">2</config:config-item><config:config-item config:name="VerticalSplitMode" config:type="short">2</config:config-item><config:config-item config:name="HorizontalSplitPosition" config:type="int">2</config:config-item><config:config-item config:name="VerticalSplitPosition" config:type="int">1</config:config-item><config:config-item config:name="ActiveSplitRange" config:type="short">3</config:config-item><config:config-item config:name="PositionLeft" config:type="int">0</config:config-item><config:config-item config:name="PositionRight" config:type="int">2</config:config-item><config:config-item config:name="PositionTop" config:type="int">0</config:config-item><config:config-item config:name="PositionBottom" config:type="int">1</config:config-item></config:config-item-map-entry><config:config-item-map-entry config:name="maps"><config:config-item config:name="HorizontalSplitMode" config:type="short">2</config:config-item><config:config-item config:name="VerticalSplitMode" config:type="short">2</config:config-item><config:config-item config:name="HorizontalSplitPosition" config:type="int">2</config:config-item><config:config-item config:name="VerticalSplitPosition" config:type="int">1</config:config-item><config:config-item config:name="ActiveSplitRange" config:type="short">3</config:config-item><config:config-item config:name="PositionLeft" config:type="int">0</config:config-item><config:config-item config:name="PositionRight" config:type="int">2</config:config-item><config:config-item config:name="PositionTop" config:type="int">0</config:config-item><config:config-item config:name="PositionBottom" config:type="int">1</config:config-item></config:config-item-map-entry><config:config-item-map-entry config:name="players"><config:config-item config:name="HorizontalSplitMode" config:type="short">2</config:config-item><config:config-item config:name="VerticalSplitMode" config:type="short">2</config:config-item><config:config-item config:name="HorizontalSplitPosition" config:type="int">2</config:config-item><config:config-item config:name="VerticalSplitPosition" config:type="int">1</config:config-item><config:config-item config:name="ActiveSplitRange" config:type="short">3</config:config-item><config:config-item config:name="PositionLeft" config:type="int">0</config:config-item><config:config-item config:name="PositionRight" config:type="int">2</config:config-item><config:config-item config:name="PositionTop" config:type="int">0</config:config-item><config:config-item config:name="PositionBottom" config:type="int">1</config:config-item></config:config-item-map-entry><config:config-item-map-entry config:name="enemies"><config:config-item config:name="HorizontalSplitMode" config:type="short">2</config:config-item><config:config-item config:name="VerticalSplitMode" config:type="short">2</config:config-item><config:config-item config:name="HorizontalSplitPosition" config:type="int">2</config:config-item><config:config-item config:name="VerticalSplitPosition" config:type="int">1</config:config-item><config:config-item config:name="ActiveSplitRange" config:type="short">3</config:config-item><config:config-item config:name="PositionLeft" config:type="int">0</config:config-item><config:config-item config:name="PositionRight" config:type="int">2</config:config-item><config:config-item config:name="PositionTop" config:type="int">0</config:config-item><config:config-item config:name="PositionBottom" config:type="int">1</config:config-item></config:config-item-map-entry><config:config-item-map-entry config:name="items"><config:config-item config:name="HorizontalSplitMode" config:type="short">2</config:config-item><config:config-item config:name="VerticalSplitMode" config:type="short">2</config:config-item><config:config-item config:name="HorizontalSplitPosition" config:type="int">2</config:config-item><config:config-item config:name="VerticalSplitPosition" config:type="int">1</config:config-item><config:config-item config:name="ActiveSplitRange" config:type="short">3</config:config-item><config:config-item config:name="PositionLeft" config:type="int">0</config:config-item><config:config-item config:name="PositionRight" config:type="int">2</config:config-item><config:config-item config:name="PositionTop" config:type="int">0</config:config-item><config:config-item config:name="PositionBottom" config:type="int">1</config:config-item></config:config-item-map-entry><config:config-item-map-entry config:name="tiles"><config:config-item config:name="HorizontalSplitMode" config:type="short">2</config:config-item><config:config-item config:name="VerticalSplitMode" config:type="short">2</config:config-item><config:config-item config:name="HorizontalSplitPosition" config:type="int">2</config:config-item><config:config-item config:name="VerticalSplitPosition" config:type="int">1</config:config-item><config:config-item config:name="ActiveSplitRange" config:type="short">3</config:config-item><config:config-item config:name="PositionLeft" config:type="int">0</config:config-item><config:config-item config:name="PositionRight" config:type="int">2</config:config-item><config:config-item config:name="PositionTop" config:type="int">0</config:config-item><config:config-item config:name="PositionBottom" config:type="int">1</config:config-item></config:config-item-map-entry><config:config-item-map-entry config:name="floors"><config:config-item config:name="HorizontalSplitMode" config:type="short">2</config:config-item><config:config-item config:name="VerticalSplitMode" config:type="short">2</config:config-item><config:config-item config:name="HorizontalSplitPosition" config:type="int">2</config:config-item><config:config-item config:name="VerticalSplitPosition" config:type="int">1</config:config-item><config:config-item config:name="ActiveSplitRange" config:type="short">3</config:config-item><config:config-item config:name="PositionLeft" config:type="int">0</config:config-item><config:config-item config:name="PositionRight" config:type="int">2</config:config-item><config:config-item config:name="PositionTop" config:type="int">0</config:config-item><config:config-item config:name="PositionBottom" config:type="int">1</config:config-item></config:config-item-map-entry><config:config-item-map-entry config:name="palette"><config:config-item config:name="HorizontalSplitMode" config:type="short">0</config:config-item><config:config-item config:name="VerticalSplitMode" config:type="short">2</config:config-item><config:config-item config:name="HorizontalSplitPosition" config:type="int">0</config:config-item><config:config-item config:name="VerticalSplitPosition" config:type="int">1</config:config-item><config:config-item config:name="ActiveSplitRange" config:type="short">2</config:config-item><config:config-item config:name="PositionLeft" config:type="int">0</config:config-item><config:config-item config:name="PositionRight" config:type="int">0</config:config-item><config:config-item config:name="PositionTop" config:type="int">0</config:config-item><config:config-item config:name="PositionBottom" config:type="int">1</config:config-item></config:config-item-map-entry></config:config-item-map-named><config:config-item config:name="ActiveTable" config:type="string">README</config:config-item></config:config-item-map-entry></config:config-item-map-indexed></config:config-item-set>
+ </office:settings>
  <office:styles>
+  <style:style style:name="Header" style:family="table-cell"><style:table-cell-properties fo:background-color="#2b3040" style:cell-protect="protected"/><style:text-properties fo:color="#ffffff" fo:font-weight="bold"/></style:style>
+  <style:style style:name="Marker" style:family="table-cell"><style:table-cell-properties fo:background-color="#dfe4ee" style:cell-protect="none"/><style:text-properties fo:font-weight="bold"/></style:style>
+  <style:style style:name="Pixel_0" style:family="table-cell"><style:table-cell-properties fo:background-color="#1a1c2c"/><style:text-properties fo:color="#1a1c2c"/></style:style>
+  <style:style style:name="Pixel_1" style:family="table-cell"><style:table-cell-properties fo:background-color="#262b44"/><style:text-properties fo:color="#262b44"/></style:style>
+  <style:style style:name="Pixel_2" style:family="table-cell"><style:table-cell-properties fo:background-color="#333c57"/><style:text-properties fo:color="#333c57"/></style:style>
+  <style:style style:name="Pixel_3" style:family="table-cell"><style:table-cell-properties fo:background-color="#566c86"/><style:text-properties fo:color="#566c86"/></style:style>
+  <style:style style:name="Pixel_4" style:family="table-cell"><style:table-cell-properties fo:background-color="#94b0c2"/><style:text-properties fo:color="#94b0c2"/></style:style>
+  <style:style style:name="Pixel_5" style:family="table-cell"><style:table-cell-properties fo:background-color="#f4f4f4"/><style:text-properties fo:color="#f4f4f4"/></style:style>
+  <style:style style:name="Pixel_6" style:family="table-cell"><style:table-cell-properties fo:background-color="#29366f"/><style:text-properties fo:color="#29366f"/></style:style>
+  <style:style style:name="Pixel_7" style:family="table-cell"><style:table-cell-properties fo:background-color="#3b5dc9"/><style:text-properties fo:color="#3b5dc9"/></style:style>
+  <style:style style:name="Pixel_8" style:family="table-cell"><style:table-cell-properties fo:background-color="#41a6f6"/><style:text-properties fo:color="#41a6f6"/></style:style>
+  <style:style style:name="Pixel_9" style:family="table-cell"><style:table-cell-properties fo:background-color="#73eff7"/><style:text-properties fo:color="#73eff7"/></style:style>
+  <style:style style:name="Pixel_10" style:family="table-cell"><style:table-cell-properties fo:background-color="#257179"/><style:text-properties fo:color="#257179"/></style:style>
+  <style:style style:name="Pixel_11" style:family="table-cell"><style:table-cell-properties fo:background-color="#2a3d2e"/><style:text-properties fo:color="#2a3d2e"/></style:style>
+  <style:style style:name="Pixel_12" style:family="table-cell"><style:table-cell-properties fo:background-color="#38b764"/><style:text-properties fo:color="#38b764"/></style:style>
+  <style:style style:name="Pixel_13" style:family="table-cell"><style:table-cell-properties fo:background-color="#a7f070"/><style:text-properties fo:color="#a7f070"/></style:style>
+  <style:style style:name="Pixel_14" style:family="table-cell"><style:table-cell-properties fo:background-color="#ffcd75"/><style:text-properties fo:color="#ffcd75"/></style:style>
+  <style:style style:name="Pixel_15" style:family="table-cell"><style:table-cell-properties fo:background-color="#ef7d57"/><style:text-properties fo:color="#ef7d57"/></style:style>
+  <style:style style:name="Pixel_16" style:family="table-cell"><style:table-cell-properties fo:background-color="#b13e53"/><style:text-properties fo:color="#b13e53"/></style:style>
+  <style:style style:name="Pixel_17" style:family="table-cell"><style:table-cell-properties fo:background-color="#5d275d"/><style:text-properties fo:color="#5d275d"/></style:style>
+  <style:style style:name="Pixel_18" style:family="table-cell"><style:table-cell-properties fo:background-color="#9b59d0"/><style:text-properties fo:color="#9b59d0"/></style:style>
+  <style:style style:name="Pixel_19" style:family="table-cell"><style:table-cell-properties fo:background-color="#8b5a3c"/><style:text-properties fo:color="#8b5a3c"/></style:style>
+  <style:style style:name="Pixel_20" style:family="table-cell"><style:table-cell-properties fo:background-color="#4a2f23"/><style:text-properties fo:color="#4a2f23"/></style:style>
+  <style:style style:name="Pixel_21" style:family="table-cell"><style:table-cell-properties fo:background-color="#c28569"/><style:text-properties fo:color="#c28569"/></style:style>
+  <style:style style:name="Pixel_22" style:family="table-cell"><style:table-cell-properties fo:background-color="#f2c9a0"/><style:text-properties fo:color="#f2c9a0"/></style:style>
+  <style:style style:name="Tile_1" style:family="table-cell"><style:table-cell-properties fo:background-color="#333c57"/><style:text-properties fo:color="#ffffff"/></style:style>
+  <style:style style:name="Tile_2" style:family="table-cell"><style:table-cell-properties fo:background-color="#29366f"/><style:text-properties fo:color="#ffffff"/></style:style>
+  <style:style style:name="Tile_3" style:family="table-cell"><style:table-cell-properties fo:background-color="#ffcd75"/><style:text-properties fo:color="#1a1c2c"/></style:style>
+  <style:style style:name="Tile_4" style:family="table-cell"><style:table-cell-properties fo:background-color="#2a3d2e"/><style:text-properties fo:color="#ffffff"/></style:style>
+  <style:style style:name="Tile_5" style:family="table-cell"><style:table-cell-properties fo:background-color="#8b5a3c"/><style:text-properties fo:color="#ffffff"/></style:style>
  </office:styles>
  <office:automatic-styles>
   <style:style style:name="co1" style:family="table-column"><style:table-column-properties style:column-width="26cm"/></style:style>
   <style:style style:name="co2" style:family="table-column"><style:table-column-properties style:column-width="3.4cm"/></style:style>
   <style:style style:name="co3" style:family="table-column"><style:table-column-properties style:column-width="6.5cm"/></style:style>
+  <style:style style:name="co4" style:family="table-column"><style:table-column-properties style:column-width="10cm"/></style:style>
+  <style:style style:name="co5" style:family="table-column"><style:table-column-properties style:column-width="1.2cm"/></style:style>
+  <style:style style:name="co6" style:family="table-column"><style:table-column-properties style:column-width="3.8cm"/></style:style>
+  <style:style style:name="co7" style:family="table-column"><style:table-column-properties style:column-width="9cm"/></style:style>
+  <style:style style:name="co8" style:family="table-column"><style:table-column-properties style:column-width="2.4cm"/></style:style>
+  <style:style style:name="co9" style:family="table-column"><style:table-column-properties style:column-width="7cm"/></style:style>
+  <style:style style:name="co10" style:family="table-column"><style:table-column-properties style:column-width="1.9cm"/></style:style>
+  <style:style style:name="co11" style:family="table-column"><style:table-column-properties style:column-width="1.6cm"/></style:style>
+  <style:style style:name="co12" style:family="table-column"><style:table-column-properties style:column-width="2.6cm"/></style:style>
+  <style:style style:name="co13" style:family="table-column"><style:table-column-properties style:column-width="5cm"/></style:style>
+  <style:style style:name="co14" style:family="table-column"><style:table-column-properties style:column-width="2cm"/></style:style>
+  <style:style style:name="co15" style:family="table-column"><style:table-column-properties style:column-width="0.5cm"/></style:style>
+  <style:style style:name="ceHeader" style:family="table-cell" style:parent-style-name="Header"/>
+  <style:style style:name="ceMarker" style:family="table-cell" style:parent-style-name="Marker"/>
+  <style:style style:name="ceOpen" style:family="table-cell"><style:table-cell-properties style:cell-protect="none"/></style:style>
+  <style:style style:name="cePixel" style:family="table-cell"><style:table-cell-properties style:cell-protect="none"/><style:paragraph-properties fo:text-align="center"/><style:map style:condition="cell-content()=&quot;k&quot;" style:apply-style-name="Pixel_0"/><style:map style:condition="cell-content()=&quot;q&quot;" style:apply-style-name="Pixel_1"/><style:map style:condition="cell-content()=&quot;d&quot;" style:apply-style-name="Pixel_2"/><style:map style:condition="cell-content()=&quot;m&quot;" style:apply-style-name="Pixel_3"/><style:map style:condition="cell-content()=&quot;s&quot;" style:apply-style-name="Pixel_4"/><style:map style:condition="cell-content()=&quot;w&quot;" style:apply-style-name="Pixel_5"/><style:map style:condition="cell-content()=&quot;n&quot;" style:apply-style-name="Pixel_6"/><style:map style:condition="cell-content()=&quot;b&quot;" style:apply-style-name="Pixel_7"/><style:map style:condition="cell-content()=&quot;c&quot;" style:apply-style-name="Pixel_8"/><style:map style:condition="cell-content()=&quot;a&quot;" style:apply-style-name="Pixel_9"/><style:map style:condition="cell-content()=&quot;t&quot;" style:apply-style-name="Pixel_10"/><style:map style:condition="cell-content()=&quot;j&quot;" style:apply-style-name="Pixel_11"/><style:map style:condition="cell-content()=&quot;g&quot;" style:apply-style-name="Pixel_12"/><style:map style:condition="cell-content()=&quot;l&quot;" style:apply-style-name="Pixel_13"/><style:map style:condition="cell-content()=&quot;y&quot;" style:apply-style-name="Pixel_14"/><style:map style:condition="cell-content()=&quot;o&quot;" style:apply-style-name="Pixel_15"/><style:map style:condition="cell-content()=&quot;r&quot;" style:apply-style-name="Pixel_16"/><style:map style:condition="cell-content()=&quot;p&quot;" style:apply-style-name="Pixel_17"/><style:map style:condition="cell-content()=&quot;v&quot;" style:apply-style-name="Pixel_18"/><style:map style:condition="cell-content()=&quot;u&quot;" style:apply-style-name="Pixel_19"/><style:map style:condition="cell-content()=&quot;x&quot;" style:apply-style-name="Pixel_20"/><style:map style:condition="cell-content()=&quot;h&quot;" style:apply-style-name="Pixel_21"/><style:map style:condition="cell-content()=&quot;e&quot;" style:apply-style-name="Pixel_22"/></style:style>
+  <style:style style:name="ceTile" style:family="table-cell"><style:table-cell-properties style:cell-protect="none"/><style:paragraph-properties fo:text-align="center"/><style:map style:condition="cell-content()=1" style:apply-style-name="Tile_1"/><style:map style:condition="cell-content()=2" style:apply-style-name="Tile_2"/><style:map style:condition="cell-content()=3" style:apply-style-name="Tile_3"/><style:map style:condition="cell-content()=4" style:apply-style-name="Tile_4"/><style:map style:condition="cell-content()=5" style:apply-style-name="Tile_5"/></style:style>
+  <style:style style:name="ceSwatch_0" style:family="table-cell"><style:table-cell-properties fo:background-color="#1a1c2c" style:cell-protect="none"/><style:text-properties fo:color="#ffffff"/></style:style>
+  <style:style style:name="ceSwatch_1" style:family="table-cell"><style:table-cell-properties fo:background-color="#262b44" style:cell-protect="none"/><style:text-properties fo:color="#ffffff"/></style:style>
+  <style:style style:name="ceSwatch_2" style:family="table-cell"><style:table-cell-properties fo:background-color="#333c57" style:cell-protect="none"/><style:text-properties fo:color="#ffffff"/></style:style>
+  <style:style style:name="ceSwatch_3" style:family="table-cell"><style:table-cell-properties fo:background-color="#566c86" style:cell-protect="none"/><style:text-properties fo:color="#ffffff"/></style:style>
+  <style:style style:name="ceSwatch_4" style:family="table-cell"><style:table-cell-properties fo:background-color="#94b0c2" style:cell-protect="none"/><style:text-properties fo:color="#1a1c2c"/></style:style>
+  <style:style style:name="ceSwatch_5" style:family="table-cell"><style:table-cell-properties fo:background-color="#f4f4f4" style:cell-protect="none"/><style:text-properties fo:color="#1a1c2c"/></style:style>
+  <style:style style:name="ceSwatch_6" style:family="table-cell"><style:table-cell-properties fo:background-color="#29366f" style:cell-protect="none"/><style:text-properties fo:color="#ffffff"/></style:style>
+  <style:style style:name="ceSwatch_7" style:family="table-cell"><style:table-cell-properties fo:background-color="#3b5dc9" style:cell-protect="none"/><style:text-properties fo:color="#ffffff"/></style:style>
+  <style:style style:name="ceSwatch_8" style:family="table-cell"><style:table-cell-properties fo:background-color="#41a6f6" style:cell-protect="none"/><style:text-properties fo:color="#1a1c2c"/></style:style>
+  <style:style style:name="ceSwatch_9" style:family="table-cell"><style:table-cell-properties fo:background-color="#73eff7" style:cell-protect="none"/><style:text-properties fo:color="#1a1c2c"/></style:style>
+  <style:style style:name="ceSwatch_10" style:family="table-cell"><style:table-cell-properties fo:background-color="#257179" style:cell-protect="none"/><style:text-properties fo:color="#ffffff"/></style:style>
+  <style:style style:name="ceSwatch_11" style:family="table-cell"><style:table-cell-properties fo:background-color="#2a3d2e" style:cell-protect="none"/><style:text-properties fo:color="#ffffff"/></style:style>
+  <style:style style:name="ceSwatch_12" style:family="table-cell"><style:table-cell-properties fo:background-color="#38b764" style:cell-protect="none"/><style:text-properties fo:color="#ffffff"/></style:style>
+  <style:style style:name="ceSwatch_13" style:family="table-cell"><style:table-cell-properties fo:background-color="#a7f070" style:cell-protect="none"/><style:text-properties fo:color="#1a1c2c"/></style:style>
+  <style:style style:name="ceSwatch_14" style:family="table-cell"><style:table-cell-properties fo:background-color="#ffcd75" style:cell-protect="none"/><style:text-properties fo:color="#1a1c2c"/></style:style>
+  <style:style style:name="ceSwatch_15" style:family="table-cell"><style:table-cell-properties fo:background-color="#ef7d57" style:cell-protect="none"/><style:text-properties fo:color="#1a1c2c"/></style:style>
+  <style:style style:name="ceSwatch_16" style:family="table-cell"><style:table-cell-properties fo:background-color="#b13e53" style:cell-protect="none"/><style:text-properties fo:color="#ffffff"/></style:style>
+  <style:style style:name="ceSwatch_17" style:family="table-cell"><style:table-cell-properties fo:background-color="#5d275d" style:cell-protect="none"/><style:text-properties fo:color="#ffffff"/></style:style>
+  <style:style style:name="ceSwatch_18" style:family="table-cell"><style:table-cell-properties fo:background-color="#9b59d0" style:cell-protect="none"/><style:text-properties fo:color="#ffffff"/></style:style>
+  <style:style style:name="ceSwatch_19" style:family="table-cell"><style:table-cell-properties fo:background-color="#8b5a3c" style:cell-protect="none"/><style:text-properties fo:color="#ffffff"/></style:style>
+  <style:style style:name="ceSwatch_20" style:family="table-cell"><style:table-cell-properties fo:background-color="#4a2f23" style:cell-protect="none"/><style:text-properties fo:color="#ffffff"/></style:style>
+  <style:style style:name="ceSwatch_21" style:family="table-cell"><style:table-cell-properties fo:background-color="#c28569" style:cell-protect="none"/><style:text-properties fo:color="#1a1c2c"/></style:style>
+  <style:style style:name="ceSwatch_22" style:family="table-cell"><style:table-cell-properties fo:background-color="#f2c9a0" style:cell-protect="none"/><style:text-properties fo:color="#1a1c2c"/></style:style>
  </office:automatic-styles>
  <office:body>
   <office:spreadsheet>
+   <table:content-validations>
+    <table:content-validation table:name="list_enemies_ai" table:condition="of:cell-content-is-in-list(&quot;chaser&quot;;&quot;wander&quot;;&quot;guard&quot;)" table:allow-empty-cell="true" table:display-list="unsorted" table:base-cell-address="enemies.A1"><table:error-message table:message-type="stop" table:display="true"><text:p>Choose chaser, wander, guard.</text:p></table:error-message></table:content-validation>
+    <table:content-validation table:name="list_maps_generator" table:condition="of:cell-content-is-in-list(&quot;fixed&quot;;&quot;rooms&quot;)" table:allow-empty-cell="true" table:display-list="unsorted" table:base-cell-address="maps.A1"><table:error-message table:message-type="stop" table:display="true"><text:p>Choose fixed, rooms.</text:p></table:error-message></table:content-validation>
+    <table:content-validation table:name="list_items_category" table:condition="of:cell-content-is-in-list(&quot;consumable&quot;;&quot;weapon&quot;;&quot;armor&quot;)" table:allow-empty-cell="true" table:display-list="unsorted" table:base-cell-address="items.A1"><table:error-message table:message-type="stop" table:display="true"><text:p>Choose consumable, weapon, armor.</text:p></table:error-message></table:content-validation>
+    <table:content-validation table:name="list_items_effect" table:condition="of:cell-content-is-in-list(&quot;heal&quot;;&quot;attackUp&quot;;&quot;defenseUp&quot;;&quot;maxHpUp&quot;;&quot;weaponUp&quot;;&quot;armorUp&quot;;&quot;teleport&quot;;&quot;blast&quot;;&quot;reveal&quot;)" table:allow-empty-cell="true" table:display-list="unsorted" table:base-cell-address="items.A1"><table:error-message table:message-type="stop" table:display="true"><text:p>Choose heal, attackUp, defenseUp, maxHpUp, weaponUp, armorUp, teleport, blast, reveal.</text:p></table:error-message></table:content-validation>
+   </table:content-validations>
    <table:table table:name="README">
     <table:table-column table:style-name="co1"/>
     <table:table-row>
-     <table:table-cell office:value-type="string"><text:p>Open Rogue override workbook (format version 3)</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>Open Rogue override workbook (format version 4)</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
-     <table:table-cell office:value-type="string"><text:p>Sheets in this workbook replace the sheets with the same name in default.fods.</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>Rows and drawings in this workbook replace the ones with the same number in default.fods. Everything else comes from default.fods.</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell office:value-type="string"><text:p>1. Open default.fods and this file in a spreadsheet application such as LibreOffice Calc.</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
-     <table:table-cell office:value-type="string"><text:p>2. Copy a sheet from default.fods into this file without renaming it (Sheet &gt; Move or Copy Sheet).</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>2. Copy a row from a sheet of default.fods, such as enemies, and paste it under the header row of the same sheet here.</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell office:value-type="string"><text:p>3. Change the copy and save this file in the Flat XML ODF Spreadsheet (.fods) format.</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
-     <table:table-cell office:value-type="string"><text:p>4. The game reloads. A sheet with a mistake is not used: the default sheet is used and the problem is listed under Workbook.</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>4. The game reloads. A row with a mistake is not used: the default row is used and the problem is listed in the game menu.</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
-     <table:table-cell office:value-type="string"><text:p>Every record type has numbers 001 to 100 in default.fods, including placeholder slots you can fill. Other numbers are ignored.</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>To redraw something, copy its drawing: a marker row and its pixel rows from item-art or tile-art, or a whole sheet such as enemy-art-004.</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
-     <table:table-cell office:value-type="string"><text:p>Draw characters, items, and tiles in the sheet: a [palette] of keys and colors, then one [frame] per animation frame. One frame stays still.</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>To draw a map by hand, set its generator to fixed in maps and add a map-NNN sheet, copied from map-001 in default.fods.</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
-     <table:table-cell office:value-type="string"><text:p>Put your own sounds in the assets folder next to this file and write paths such as assets/my-sound.wav.</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>Put your own sounds in the assets folder next to this file and write paths such as assets/my-sound.wav in a game sheet.</text:p></table:table-cell>
     </table:table-row>
    </table:table>
-   <table:table table:name="workbook">
+   <table:table table:name="workbook" table:protected="true">
     <table:table-column table:style-name="co2"/>
     <table:table-column table:style-name="co3"/>
+    <table:table-column table:style-name="co4" table:number-columns-repeated="1022"/>
     <table:table-row>
-     <table:table-cell office:value-type="string"><text:p>format</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>format</text:p></table:table-cell>
      <table:table-cell office:value-type="string"><text:p>open-rogue-workbook</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
-     <table:table-cell office:value-type="string"><text:p>version</text:p></table:table-cell>
-     <table:table-cell office:value-type="float" office:value="3"><text:p>3</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>version</text:p></table:table-cell>
+     <table:table-cell office:value-type="float" office:value="4"><text:p>4</text:p></table:table-cell>
+    </table:table-row>
+   </table:table>
+   <table:table table:name="scenarios" table:protected="true">
+    <table:table-column table:style-name="co5" table:default-cell-style-name="ceOpen"/>
+    <table:table-column table:style-name="co6" table:default-cell-style-name="ceOpen"/>
+    <table:table-column table:style-name="co7" table:default-cell-style-name="ceOpen"/>
+    <table:table-column table:style-name="co8" table:default-cell-style-name="ceOpen" table:number-columns-repeated="2"/>
+    <table:table-column table:style-name="co9" table:default-cell-style-name="ceOpen"/>
+    <table:table-column table:style-name="co8" table:default-cell-style-name="ceOpen" table:number-columns-repeated="1018"/>
+    <table:table-row>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>no</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>name</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>objective</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>player</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>goalTile</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>note</text:p></table:table-cell>
+    </table:table-row>
+   </table:table>
+   <table:table table:name="floors" table:protected="true">
+    <table:table-column table:style-name="co10" table:default-cell-style-name="ceOpen" table:number-columns-repeated="35"/>
+    <table:table-column table:style-name="co9" table:default-cell-style-name="ceOpen"/>
+    <table:table-column table:style-name="co10" table:default-cell-style-name="ceOpen" table:number-columns-repeated="988"/>
+    <table:table-row>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>scenario</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>floor</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>map</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>enemies</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>enemy</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>weight</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>enemy</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>weight</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>enemy</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>weight</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>enemy</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>weight</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>items</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>item</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>weight</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>item</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>weight</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>item</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>weight</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>item</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>weight</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>item</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>weight</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>item</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>weight</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>item</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>weight</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>item</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>weight</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>item</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>weight</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>item</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>weight</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>item</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>weight</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>note</text:p></table:table-cell>
+    </table:table-row>
+   </table:table>
+   <table:table table:name="maps" table:protected="true">
+    <table:table-column table:style-name="co5" table:default-cell-style-name="ceOpen"/>
+    <table:table-column table:style-name="co6" table:default-cell-style-name="ceOpen"/>
+    <table:table-column table:style-name="co8" table:default-cell-style-name="ceOpen" table:number-columns-repeated="6"/>
+    <table:table-column table:style-name="co9" table:default-cell-style-name="ceOpen"/>
+    <table:table-column table:style-name="co8" table:default-cell-style-name="ceOpen" table:number-columns-repeated="1015"/>
+    <table:table-row>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>no</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>name</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>generator</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>width</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>height</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>rooms</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>floorTile</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>wallTile</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>note</text:p></table:table-cell>
+    </table:table-row>
+   </table:table>
+   <table:table table:name="players" table:protected="true">
+    <table:table-column table:style-name="co5" table:default-cell-style-name="ceOpen"/>
+    <table:table-column table:style-name="co6" table:default-cell-style-name="ceOpen"/>
+    <table:table-column table:style-name="co8" table:default-cell-style-name="ceOpen" table:number-columns-repeated="9"/>
+    <table:table-column table:style-name="co9" table:default-cell-style-name="ceOpen"/>
+    <table:table-column table:style-name="co8" table:default-cell-style-name="ceOpen" table:number-columns-repeated="1012"/>
+    <table:table-row>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>no</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>name</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>maxHp</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>attack</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>defense</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>hpPerLevel</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>attackPerLevel</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>defensePerLevel</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>regen</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>weapon</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>armor</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>note</text:p></table:table-cell>
+    </table:table-row>
+   </table:table>
+   <table:table table:name="enemies" table:protected="true">
+    <table:table-column table:style-name="co5" table:default-cell-style-name="ceOpen"/>
+    <table:table-column table:style-name="co6" table:default-cell-style-name="ceOpen"/>
+    <table:table-column table:style-name="co8" table:default-cell-style-name="ceOpen" table:number-columns-repeated="8"/>
+    <table:table-column table:style-name="co9" table:default-cell-style-name="ceOpen"/>
+    <table:table-column table:style-name="co8" table:default-cell-style-name="ceOpen" table:number-columns-repeated="1013"/>
+    <table:table-row>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>no</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>name</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>maxHp</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>attack</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>defense</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>ai</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>speed</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>exp</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>drop</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>dropChance</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>note</text:p></table:table-cell>
+    </table:table-row>
+   </table:table>
+   <table:table table:name="items" table:protected="true">
+    <table:table-column table:style-name="co5" table:default-cell-style-name="ceOpen"/>
+    <table:table-column table:style-name="co6" table:default-cell-style-name="ceOpen"/>
+    <table:table-column table:style-name="co8" table:default-cell-style-name="ceOpen" table:number-columns-repeated="6"/>
+    <table:table-column table:style-name="co7" table:default-cell-style-name="ceOpen"/>
+    <table:table-column table:style-name="co9" table:default-cell-style-name="ceOpen"/>
+    <table:table-column table:style-name="co8" table:default-cell-style-name="ceOpen" table:number-columns-repeated="1014"/>
+    <table:table-row>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>no</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>name</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>category</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>effect</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>amount</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>attack</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>critical</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>defense</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>description</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>note</text:p></table:table-cell>
+    </table:table-row>
+   </table:table>
+   <table:table table:name="tiles" table:protected="true">
+    <table:table-column table:style-name="co5" table:default-cell-style-name="ceOpen"/>
+    <table:table-column table:style-name="co6" table:default-cell-style-name="ceOpen"/>
+    <table:table-column table:style-name="co8" table:default-cell-style-name="ceOpen"/>
+    <table:table-column table:style-name="co9" table:default-cell-style-name="ceOpen"/>
+    <table:table-column table:style-name="co8" table:default-cell-style-name="ceOpen" table:number-columns-repeated="1020"/>
+    <table:table-row>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>no</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>name</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>blocks</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>note</text:p></table:table-cell>
+    </table:table-row>
+   </table:table>
+   <table:table table:name="palette" table:protected="true">
+    <table:table-column table:style-name="co11" table:default-cell-style-name="ceOpen"/>
+    <table:table-column table:style-name="co12" table:default-cell-style-name="ceOpen"/>
+    <table:table-column table:style-name="co13" table:default-cell-style-name="ceOpen" table:number-columns-repeated="1022"/>
+    <table:table-row>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>key</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>color</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>note</text:p></table:table-cell>
+    </table:table-row>
+   </table:table>
+   <table:table table:name="item-art" table:protected="true">
+    <table:table-column table:style-name="co8" table:default-cell-style-name="ceOpen"/>
+    <table:table-column table:style-name="co14" table:default-cell-style-name="ceOpen"/>
+    <table:table-column table:style-name="co15" table:default-cell-style-name="cePixel" table:number-columns-repeated="1022"/>
+    <table:table-row>
+     <table:table-cell table:style-name="ceMarker" office:value-type="string"><text:p>size</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="16"><text:p>16</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>Width and height of every drawing in this sheet, in pixels</text:p></table:table-cell>
+    </table:table-row>
+   </table:table>
+   <table:table table:name="tile-art" table:protected="true">
+    <table:table-column table:style-name="co8" table:default-cell-style-name="ceOpen"/>
+    <table:table-column table:style-name="co14" table:default-cell-style-name="ceOpen"/>
+    <table:table-column table:style-name="co15" table:default-cell-style-name="cePixel" table:number-columns-repeated="1022"/>
+    <table:table-row>
+     <table:table-cell table:style-name="ceMarker" office:value-type="string"><text:p>size</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="16"><text:p>16</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>Width and height of every drawing in this sheet, in pixels</text:p></table:table-cell>
     </table:table-row>
    </table:table>
   </office:spreadsheet>
