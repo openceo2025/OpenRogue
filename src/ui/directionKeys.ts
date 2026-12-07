@@ -55,12 +55,17 @@ export class DirectionKeys {
 
   /** `step` takes a step and returns whether holding the keys should keep stepping. */
   constructor(
-    private readonly timing: DirectionKeyTiming,
+    private timing: DirectionKeyTiming,
     private readonly step: (direction: Direction) => boolean,
   ) {}
 
   static handles(code: string): boolean {
     return code in KEYS;
+  }
+
+  /** Changes how long a first key waits for a second one. With 0 a key steps at once, and only held keys make diagonals. */
+  setChordMs(chordMs: number): void {
+    this.timing = { ...this.timing, chordMs };
   }
 
   /** A key went down. Pass only first presses, not the browser's auto-repeat; holding is handled here. */
@@ -75,7 +80,7 @@ export class DirectionKeys {
       if (this.pending.vertical !== undefined && this.pending.horizontal !== undefined) this.firePending();
       return;
     }
-    if (this.latest(key.axis === "vertical" ? "horizontal" : "vertical") !== undefined) {
+    if (this.latest(key.axis === "vertical" ? "horizontal" : "vertical") !== undefined || this.timing.chordMs <= 0) {
       this.fire(this.heldDirection());
       return;
     }

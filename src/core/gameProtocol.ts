@@ -13,13 +13,15 @@ import type {
   Stats,
 } from "./types";
 
-export const ENGINE_VERSION = "0.5.0";
+export const ENGINE_VERSION = "0.7.0";
 export const GAME_SAVE_VERSION = 3;
 export const GAME_REPLAY_VERSION = 3;
 export const DEFAULT_GAME_SEED = 0x6d2b79f5;
 export const MAX_SESSION_COMMANDS = 100000;
 export const MAX_SESSION_MESSAGES = 100000;
-export const INVENTORY_SIZE = 8;
+/** Bag slots when the player record leaves `bagSize` empty, and the most a player record may set. */
+export const DEFAULT_BAG_SIZE = 20;
+export const MAX_BAG_SIZE = 40;
 export const SIGHT_RADIUS = 8;
 
 export type GameStatus = "playing" | "won" | "lost";
@@ -28,13 +30,15 @@ export type GameStat = keyof Stats;
 /**
  * Player input. Moving and turning into a wall or an enemy only changes facing and never spends a
  * turn; attacking always swings in the facing direction and spends a turn, even when nothing is there.
- * An enemy that attacks the player turns the player toward it.
+ * An enemy that attacks the player turns the player toward it. Stepping onto the stairs only stops
+ * there; Descend takes them.
  */
 export type GameCommand =
   | { type: "MovePlayer"; direction: Direction }
   | { type: "Turn"; direction: Direction }
   | { type: "Attack" }
   | { type: "Wait" }
+  | { type: "Descend" }
   | { type: "UseItem"; slot: number }
   | { type: "DropItem"; slot: number }
   | { type: "Unequip"; slot: EquipmentSlot };
@@ -186,6 +190,13 @@ export interface MapRevealedEvent extends DomainEventBase {
   floor: number;
 }
 
+/** The player stepped onto the stairs and can take them with the Descend command. */
+export interface StairsReachedEvent extends DomainEventBase {
+  type: "StairsReached";
+  actorId: string;
+  at: Position;
+}
+
 export interface FloorChangedEvent extends DomainEventBase {
   type: "FloorChanged";
   floor: number;
@@ -220,7 +231,7 @@ export interface ScenarioCompletedEvent extends DomainEventBase {
 export interface CommandIgnoredEvent extends DomainEventBase {
   type: "CommandIgnored";
   command: GameCommand;
-  reason: "scenario-ended" | "no-item" | "bag-full" | "cannot-drop" | "nothing-equipped";
+  reason: "scenario-ended" | "no-item" | "bag-full" | "cannot-drop" | "nothing-equipped" | "not-on-stairs";
 }
 
 export type GameEvent =
@@ -243,6 +254,7 @@ export type GameEvent =
   | LevelGainedEvent
   | TeleportedEvent
   | MapRevealedEvent
+  | StairsReachedEvent
   | FloorChangedEvent
   | RandomDrawnEvent
   | MessageAddedEvent

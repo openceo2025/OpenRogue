@@ -1,3 +1,4 @@
+import { MAX_BAG_SIZE } from "../gameProtocol";
 import type { CellValue, Sheet, Workbook } from "./fods";
 import type {
   EnemyAi,
@@ -49,7 +50,7 @@ export const LIST_SHEETS: Record<ListKind, string> = {
 export const LIST_COLUMNS: Record<ListKind, readonly string[]> = {
   scenario: ["no", "name", "objective", "player", "goalTile"],
   map: ["no", "name", "generator", "width", "height", "rooms", "floorTile", "wallTile"],
-  player: ["no", "name", "maxHp", "attack", "defense", "hpPerLevel", "attackPerLevel", "defensePerLevel", "regen", "weapon", "armor"],
+  player: ["no", "name", "maxHp", "attack", "defense", "hpPerLevel", "attackPerLevel", "defensePerLevel", "regen", "bagSize", "weapon", "armor"],
   enemy: ["no", "name", "maxHp", "attack", "defense", "ai", "speed", "exp", "drop", "dropChance"],
   item: ["no", "name", "category", "effect", "amount", "attack", "critical", "defense", "description"],
   tile: ["no", "name", "blocks"],
@@ -543,6 +544,7 @@ function readPlayerRow(reader: FieldReader, id: string): EntityDefinition | unde
   const attackPerLevel = reader.integer("attackPerLevel", 0, 99);
   const defensePerLevel = reader.integer("defensePerLevel", 0, 99);
   const regen = reader.integer("regen", 0, 100);
+  const bagSize = reader.integer("bagSize", 1, MAX_BAG_SIZE, false);
   const weapon = reader.reference("weapon", "item", false);
   const armor = reader.reference("armor", "item", false);
   if (
@@ -565,6 +567,7 @@ function readPlayerRow(reader: FieldReader, id: string): EntityDefinition | unde
     stats: { hp: maxHp, maxHp, attack, defense },
     growth: { hp: hpPerLevel, attack: attackPerLevel, defense: defensePerLevel },
     regen,
+    ...(bagSize !== undefined ? { bagSize } : {}),
     ...(weapon !== undefined ? { weaponId: recordId("item", weapon) } : {}),
     ...(armor !== undefined ? { armorId: recordId("item", armor) } : {}),
     blocks: true,

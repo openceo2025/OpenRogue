@@ -19,10 +19,11 @@ import {
   statesEqual,
 } from "./gameSerialization";
 import {
+  DEFAULT_BAG_SIZE,
   ENGINE_VERSION,
   GAME_REPLAY_VERSION,
   GAME_SAVE_VERSION,
-  INVENTORY_SIZE,
+  MAX_BAG_SIZE,
   MAX_SESSION_COMMANDS,
   MAX_SESSION_MESSAGES,
   SIGHT_RADIUS,
@@ -146,6 +147,9 @@ export class GameEngine {
         case "Wait":
           this.endPlayerTurn(events);
           break;
+        case "Descend":
+          this.executeDescend(events);
+          break;
         case "UseItem":
           this.executeUseItem(recordedCommand.slot, events);
           break;
@@ -181,6 +185,10 @@ export class GameEngine {
     return this.dispatch({ type: "Wait" });
   }
 
+  descend(): GameCommandResult {
+    return this.dispatch({ type: "Descend" });
+  }
+
   useItem(slot: number): GameCommandResult {
     return this.dispatch({ type: "UseItem", slot });
   }
@@ -209,6 +217,8 @@ export class GameEngine {
       entities,
       player,
       inventory: this.state.inventory.map(cloneInventoryItem),
+      bagSize: this.bagSize(),
+      onStairs: this.onStairs(),
       equipment: cloneEquipment(this.state.equipment),
       combat: this.combatPower(),
       progress: { ...this.state.progress },
@@ -286,7 +296,7 @@ export class GameEngine {
     if (this.playerDefinition.armorId) this.state.equipment.armor = this.createInventoryItem(this.playerDefinition.armorId);
     this.enterFloor(1, player);
     this.logMessage({
-      text: `${this.scenario.name}: ${this.scenario.objective}`,
+      text: `${this.scenario.name}：${this.scenario.objective}`,
       speakerName: "Open Rogue",
       soundKey: "se.message",
       tone: "info",
@@ -399,10 +409,7 @@ export class GameEngine {
     }
     this.moveEntity(player, target, events);
     this.pickUpItem(player, events);
-    if (this.tileAt(player.position)?.id === this.scenario.goalTileId) {
-      this.reachGoal(player, events);
-      return;
-    }
+    if (this.onStairs()) this.reachStairs(player, events);
     this.endPlayerTurn(events);
   }
 
@@ -410,6 +417,38 @@ export class GameEngine {
     const player = this.player();
     player.facing = direction;
     this.emit(events, { type: "ActorTurned", actorId: player.id, facing: direction });
+  }
+
+  /** Stepping onto the stairs only stops there, so they are never taken by accident. */
+  private reachStairs(player: EntityInstance, events: GameEvent[]): void {
+    this.emit(events, { type: "StairsReached", actorId: player.id, at: { ...player.position } });
+    const last = this.state.floor >= this.scenario.floors.length;
+    this.logMessage(
+      {
+        text: last ? "ここが出口だ。" : `${this.state.floor + 1}階へ下りる階段がある。`,
+        speakerName: player.name,
+        artKey: player.artKey,
+        tone: "floor",
+      },
+      events,
+    );
+  }
+
+  /** Takes the stairs the player stands on: down to the next floor, or out of the dungeon from the last one. */
+  private executeDescend(events: GameEvent[]): void {
+    if (!this.onStairs()) {
+      this.emit(events, { type: "CommandIgnored", command: { type: "Descend" }, reason: "not-on-stairs" });
+      return;
+    }
+    this.reachGoal(this.player(), events);
+  }
+
+  private onStairs(): boolean {
+    return this.state.status === "playing" && this.tileAt(this.player().position)?.id === this.scenario.goalTileId;
+  }
+
+  private bagSize(): number {
+    return this.playerDefinition.bagSize ?? DEFAULT_BAG_SIZE;
   }
 
   /** Swings at the cell the player faces. A swing always spends a turn, which lets the player wait for an approaching enemy. */
@@ -446,7 +485,7 @@ export class GameEngine {
     if (needs && !this.state.equipment[needs]) {
       this.emit(events, { type: "CommandIgnored", command: { type: "UseItem", slot }, reason: "nothing-equipped" });
       this.logMessage(
-        { text: `${item.name} only works on equipped ${needs}. Equip ${needs === "weapon" ? "a weapon" : "armor"} first.`, speakerName: item.name, artKey: item.artKey, tone: "info" },
+        { text: `${item.name}は装備中の${needs === "weapon" ? "武器" : "防具"}にしか使えない。先に${needs === "weapon" ? "武器" : "防具"}を装備しよう。`, speakerName: item.name, artKey: item.artKey, tone: "info" },
         events,
       );
       return;
@@ -480,9 +519,9 @@ export class GameEngine {
       slot: equipmentSlot,
       ...(previous ? { replacedItemId: previous.id } : {}),
     });
-    const swapped = previous ? ` ${itemDisplayName(previous)} goes back into the bag.` : "";
+    const swapped = previous ? `${itemDisplayName(previous)}はバッグに戻した。` : "";
     this.logMessage(
-      { text: `You equip ${itemDisplayName(item)}.${swapped}`, speakerName: item.name, artKey: item.artKey, soundKey: "se.equip", tone: "loot" },
+      { text: `${itemDisplayName(item)}を装備した。${swapped}`, speakerName: item.name, artKey: item.artKey, soundKey: "se.equip", tone: "loot" },
       events,
     );
     this.endPlayerTurn(events);
@@ -495,15 +534,15 @@ export class GameEngine {
       this.emit(events, { type: "CommandIgnored", command: { type: "Unequip", slot }, reason: "nothing-equipped" });
       return;
     }
-    if (this.state.inventory.length >= INVENTORY_SIZE) {
+    if (this.state.inventory.length >= this.bagSize()) {
       this.emit(events, { type: "CommandIgnored", command: { type: "Unequip", slot }, reason: "bag-full" });
-      this.logMessage({ text: `Your bag is full, so you cannot take off ${itemDisplayName(item)}.`, speakerName: player.name, artKey: player.artKey, tone: "info" }, events);
+      this.logMessage({ text: `バッグがいっぱいで、${itemDisplayName(item)}を外せない。`, speakerName: player.name, artKey: player.artKey, tone: "info" }, events);
       return;
     }
     delete this.state.equipment[slot];
     this.state.inventory.push(item);
     this.emit(events, { type: "ItemUnequipped", actorId: player.id, itemId: item.id, slot });
-    this.logMessage({ text: `You take off ${itemDisplayName(item)}.`, speakerName: item.name, artKey: item.artKey, soundKey: "se.equip", tone: "info" }, events);
+    this.logMessage({ text: `${itemDisplayName(item)}を外した。`, speakerName: item.name, artKey: item.artKey, soundKey: "se.equip", tone: "info" }, events);
     this.endPlayerTurn(events);
   }
 
@@ -516,7 +555,7 @@ export class GameEngine {
     const player = this.player();
     if (this.itemAt(player.position)) {
       this.emit(events, { type: "CommandIgnored", command: { type: "DropItem", slot }, reason: "cannot-drop" });
-      this.logMessage({ text: "Something already lies here. Step onto an empty spot to drop an item.", speakerName: player.name, artKey: player.artKey, tone: "info" }, events);
+      this.logMessage({ text: "ここにはもう物が落ちている。何もない場所で置こう。", speakerName: player.name, artKey: player.artKey, tone: "info" }, events);
       return;
     }
     this.state.inventory.splice(slot, 1);
@@ -534,7 +573,7 @@ export class GameEngine {
       blocks: false,
     });
     this.emit(events, { type: "ItemDropped", itemId: id, definitionId, at: { ...player.position }, droppedById: player.id });
-    this.logMessage({ text: `You drop ${itemDisplayName(item)}.`, speakerName: player.name, artKey, tone: "info" }, events);
+    this.logMessage({ text: `${itemDisplayName(item)}を足元に置いた。`, speakerName: player.name, artKey, tone: "info" }, events);
     this.endPlayerTurn(events);
   }
 
@@ -550,14 +589,14 @@ export class GameEngine {
         const hp = Math.min(stats.maxHp, stats.hp + amount);
         const restored = hp - stats.hp;
         this.writeStat(player, "hp", hp, reason, events);
-        say(restored > 0 ? `${item.name} restores ${restored} HP.` : `${item.name} has no effect: your HP is already full.`);
+        say(restored > 0 ? `${item.name}でHPが${restored}回復した。` : `${item.name}を使ったが、HPはもう満タンだ。`);
         return;
       }
       case "maxHpUp": {
         const before = stats.maxHp;
         this.writeStat(player, "maxHp", stats.maxHp + amount, reason, events);
         this.writeStat(player, "hp", stats.hp + amount, reason, events);
-        say(`${item.name}: max HP +${amount} (${before} → ${stats.maxHp}).`);
+        say(`${item.name}で最大HPが${amount}上がった（${before} → ${stats.maxHp}）。`);
         return;
       }
       case "attackUp":
@@ -565,7 +604,7 @@ export class GameEngine {
         const stat = type === "attackUp" ? "attack" : "defense";
         const before = stats[stat];
         this.writeStat(player, stat, stats[stat] + amount, reason, events);
-        say(`${item.name}: ${stat} +${amount} for good (${before} → ${stats[stat]}).`);
+        say(`${item.name}で${stat === "attack" ? "攻撃力" : "防御力"}が${amount}上がった（${before} → ${stats[stat]}）。`);
         return;
       }
       case "weaponUp":
@@ -575,20 +614,20 @@ export class GameEngine {
         if (!equipped) return;
         equipped.plus += amount;
         this.emit(events, { type: "ItemUpgraded", itemId: equipped.id, slot, plus: equipped.plus });
-        say(`${item.name} strengthens your ${slot}: it is now ${itemDisplayName(equipped)}.`);
+        say(`${item.name}で${slot === "weapon" ? "武器" : "防具"}が強くなり、${itemDisplayName(equipped)}になった。`);
         return;
       }
       case "teleport": {
         const positions = this.openPositions(player.position, TELEPORT_MIN_DISTANCE);
         if (positions.length === 0) {
-          say(`${item.name} fizzles.`);
+          say(`${item.name}を使ったが、何も起こらなかった。`);
           return;
         }
         const from = { ...player.position };
         const to = positions[this.randomInt(positions.length, "teleport", events)];
         player.position = { ...to };
         this.emit(events, { type: "Teleported", actorId: player.id, from, to: { ...to } });
-        say(`${player.name} vanishes and reappears elsewhere on the floor.`);
+        say(`${player.name}はフロアのどこかへワープした。`);
         return;
       }
       case "blast": {
@@ -596,17 +635,17 @@ export class GameEngine {
           (entity) => entity.kind === "enemy" && this.canSee(player.position, entity.position),
         );
         if (targets.length === 0) {
-          say("Thunder rumbles, but no enemy is in sight.");
+          say("雷鳴がとどろいたが、見える範囲に敵はいない。");
           return;
         }
-        say(`Thunder strikes ${targets.length} ${targets.length === 1 ? "enemy" : "enemies"}!`);
+        say(`雷が敵${targets.length}体に落ちた！`);
         for (const target of targets) this.dealDamage(player, target, amount, false, item.name, events);
         return;
       }
       case "reveal":
         this.state.explored = this.state.explored.map((row) => "1".repeat(row.length));
         this.emit(events, { type: "MapRevealed", floor: this.state.floor });
-        say(`The layout of ${this.state.map.name} appears on your map.`);
+        say(`${this.state.map.name}の地図が明らかになった。`);
         return;
     }
   }
@@ -614,10 +653,10 @@ export class GameEngine {
   private pickUpItem(player: EntityInstance, events: GameEvent[]): void {
     const item = this.itemAt(player.position);
     if (!item?.item) return;
-    if (this.state.inventory.length >= INVENTORY_SIZE) {
+    if (this.state.inventory.length >= this.bagSize()) {
       this.emit(events, { type: "InventoryFull", actorId: player.id, itemId: item.id });
       this.logMessage(
-        { text: `Your bag is full, so ${itemDisplayName(item)} stays on the floor.`, speakerName: player.name, artKey: player.artKey, tone: "info" },
+        { text: `バッグがいっぱいで、${itemDisplayName(item)}を拾えない。`, speakerName: player.name, artKey: player.artKey, tone: "info" },
         events,
       );
       return;
@@ -635,7 +674,7 @@ export class GameEngine {
     this.emit(events, { type: "ItemPickedUp", actorId: player.id, itemId: item.id, definitionId: item.definitionId, slot });
     this.emit(events, { type: "EntityRemoved", entityId: item.id, reason: "picked-up" });
     this.logMessage(
-      { text: `You pick up ${itemDisplayName(item)}.`, speakerName: item.name, artKey: item.artKey, soundKey: "se.pickup", tone: "loot" },
+      { text: `${itemDisplayName(item)}を拾った。`, speakerName: item.name, artKey: item.artKey, soundKey: "se.pickup", tone: "loot" },
       events,
     );
   }
@@ -647,7 +686,7 @@ export class GameEngine {
       this.emit(events, { type: "FloorChanged", floor: next, mapId: this.state.map.mapId });
       this.logMessage(
         {
-          text: `You descend to floor ${next}: ${this.state.map.name}.`,
+          text: `${next}階「${this.state.map.name}」へ下りた。`,
           speakerName: player.name,
           artKey: player.artKey,
           soundKey: "se.stairs",
@@ -662,7 +701,7 @@ export class GameEngine {
     this.emit(events, { type: "ScenarioCompleted", scenarioId: this.scenario.id, result: "won" });
     this.logMessage(
       {
-        text: "You found the way out. The delve is complete!",
+        text: "出口にたどり着いた。探索成功だ！",
         speakerName: player.name,
         artKey: player.artKey,
         soundKey: "se.clear",
@@ -743,7 +782,7 @@ export class GameEngine {
     });
     this.logMessage(
       {
-        text: `${critical ? "Critical! " : ""}${sourceName} hits ${defender.name} for ${amount} damage.`,
+        text: `${critical ? "会心の一撃！ " : ""}${sourceName}は${defender.name}に${amount}のダメージを与えた。`,
         speakerName: attacker.name,
         artKey: attacker.artKey,
         soundKey: attacker.kind === "player" ? "se.attack" : "se.hit",
@@ -759,8 +798,8 @@ export class GameEngine {
       this.emit(events, { type: "ScenarioCompleted", scenarioId: this.scenario.id, result: "lost" });
       this.logMessage(
         {
-          text: `${defender.name} has fallen on floor ${this.state.floor}.`,
-          speakerName: "Game Over",
+          text: `${defender.name}は${this.state.floor}階で力尽きた…`,
+          speakerName: "ゲームオーバー",
           artKey: defender.artKey,
           soundKey: "se.gameover",
           tone: "danger",
@@ -771,7 +810,7 @@ export class GameEngine {
     }
     this.logMessage(
       {
-        text: `${defender.name} is defeated.`,
+        text: `${defender.name}をたおした！`,
         speakerName: defender.name,
         artKey: defender.artKey,
         soundKey: "se.defeat",
@@ -796,7 +835,7 @@ export class GameEngine {
     const item = this.instantiate(drop.itemId, enemy.position);
     this.state.entities.push(item);
     this.emit(events, { type: "ItemDropped", itemId: item.id, definitionId: item.definitionId, at: { ...item.position }, droppedById: enemy.id });
-    this.logMessage({ text: `${enemy.name} left ${item.name} behind.`, speakerName: item.name, artKey: item.artKey, tone: "loot" }, events);
+    this.logMessage({ text: `${enemy.name}は${item.name}を落としていった。`, speakerName: item.name, artKey: item.artKey, tone: "loot" }, events);
   }
 
   private gainExperience(player: EntityInstance, amount: number, events: GameEvent[]): void {
@@ -823,7 +862,7 @@ export class GameEngine {
       this.emit(events, { type: "LevelGained", actorId: player.id, level: progress.level });
       this.logMessage(
         {
-          text: `${player.name} reached level ${progress.level}!`,
+          text: `${player.name}はレベル${progress.level}に上がった！`,
           speakerName: player.name,
           artKey: player.artKey,
           soundKey: "se.levelup",
@@ -1009,7 +1048,7 @@ export class GameEngine {
 
 function assertGameCommand(command: GameCommand): void {
   const isDirection = (value: unknown) => typeof value === "string" && Object.hasOwn(DIRECTION_DELTAS, value);
-  const isSlot = (value: unknown) => Number.isInteger(value) && (value as number) >= 0 && (value as number) < INVENTORY_SIZE;
+  const isSlot = (value: unknown) => Number.isInteger(value) && (value as number) >= 0 && (value as number) < MAX_BAG_SIZE;
   switch (command?.type) {
     case "MovePlayer":
     case "Turn":
@@ -1017,6 +1056,7 @@ function assertGameCommand(command: GameCommand): void {
       break;
     case "Attack":
     case "Wait":
+    case "Descend":
       return;
     case "UseItem":
     case "DropItem":
@@ -1027,7 +1067,7 @@ function assertGameCommand(command: GameCommand): void {
       break;
   }
   throw new Error(
-    `Unsupported game command. Expected MovePlayer or Turn with a direction, Attack, Wait, UseItem or DropItem with a slot from 0 to ${INVENTORY_SIZE - 1}, or Unequip with weapon or armor.`,
+    `Unsupported game command. Expected MovePlayer or Turn with a direction, Attack, Wait, Descend, UseItem or DropItem with a slot from 0 to ${MAX_BAG_SIZE - 1}, or Unequip with weapon or armor.`,
   );
 }
 

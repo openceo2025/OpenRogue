@@ -5,42 +5,42 @@ export const TELEPORT_MIN_DISTANCE = 8;
 
 type DescribedItem = ItemProperties & { name: string; plus?: number };
 
-/** The name shown for an item, with its upgrade level: "Bronze Sword +2". */
+/** The name shown for an item, with its upgrade level: "青銅の剣+2". */
 export function itemDisplayName(item: { name: string; plus?: number }): string {
-  return item.plus ? `${item.name} +${item.plus}` : item.name;
+  return item.plus ? `${item.name}+${item.plus}` : item.name;
 }
 
 export function itemCategoryLabel(category: ItemCategory): string {
-  return category === "weapon" ? "Weapon" : category === "armor" ? "Armor" : "Consumable";
+  return category === "weapon" ? "武器" : category === "armor" ? "防具" : "道具";
 }
 
-/** A few words for a bag slot, such as "HP +12" or "ATK +3". */
+/** A few words for a bag slot, such as "HP+12" or "攻撃+3". */
 export function itemSummary(item: DescribedItem): string {
   const plus = item.plus ?? 0;
   if (item.category === "weapon") {
-    return `ATK +${(item.attack ?? 0) + plus}${item.critical ? ` · CRIT +${item.critical}%` : ""}`;
+    return `攻撃+${(item.attack ?? 0) + plus}${item.critical ? ` · 会心+${item.critical}%` : ""}`;
   }
-  if (item.category === "armor") return `DEF +${(item.defense ?? 0) + plus}`;
+  if (item.category === "armor") return `防御+${(item.defense ?? 0) + plus}`;
   const amount = item.effect?.amount ?? 0;
   switch (item.effect?.type) {
     case "heal":
-      return `HP +${amount}`;
+      return `HP+${amount}`;
     case "attackUp":
-      return `ATK +${amount} for good`;
+      return `攻撃力+${amount}（永続）`;
     case "defenseUp":
-      return `DEF +${amount} for good`;
+      return `防御力+${amount}（永続）`;
     case "maxHpUp":
-      return `Max HP +${amount}`;
+      return `最大HP+${amount}`;
     case "weaponUp":
-      return `Weapon +${amount}`;
+      return `武器+${amount}`;
     case "armorUp":
-      return `Armor +${amount}`;
+      return `防具+${amount}`;
     case "teleport":
-      return "Warp away";
+      return "遠くへワープ";
     case "blast":
-      return `${amount} dmg to all in sight`;
+      return `見える敵に${amount}ダメージ`;
     case "reveal":
-      return "Reveal floor";
+      return "フロアの地図";
     default:
       return "";
   }
@@ -50,37 +50,34 @@ export function itemSummary(item: DescribedItem): string {
 export function describeItem(item: DescribedItem): string[] {
   const plus = item.plus ?? 0;
   if (item.category === "weapon") {
-    const lines = [`While equipped, adds ${(item.attack ?? 0) + plus} to your attack.`];
-    if (item.critical) lines.push(`Critical hits happen ${item.critical}% more often.`);
-    lines.push("Whetstones and similar items raise its bonus while it is equipped.");
+    const lines = [`装備すると攻撃力が${(item.attack ?? 0) + plus}上がる。`];
+    if (item.critical) lines.push(`会心の一撃が${item.critical}%出やすくなる。`);
+    lines.push("装備中に砥石などを使うと、さらに強くなる。");
     return lines;
   }
   if (item.category === "armor") {
-    return [
-      `While equipped, adds ${(item.defense ?? 0) + plus} to your defense.`,
-      "Iron shards and similar items raise its bonus while it is equipped.",
-    ];
+    return [`装備すると防御力が${(item.defense ?? 0) + plus}上がる。`, "装備中に鉄のかけらなどを使うと、さらに強くなる。"];
   }
   const amount = item.effect?.amount ?? 0;
   switch (item.effect?.type) {
     case "heal":
-      return [`Restores up to ${amount} HP. It cannot raise HP above your max HP.`];
+      return [`HPを最大${amount}回復する。最大HPを超えては回復しない。`];
     case "attackUp":
-      return [`Permanently raises your attack by ${amount}.`];
+      return [`攻撃力がずっと${amount}上がる。`];
     case "defenseUp":
-      return [`Permanently raises your defense by ${amount}.`];
+      return [`防御力がずっと${amount}上がる。`];
     case "maxHpUp":
-      return [`Raises your max HP by ${amount} and restores that much HP.`];
+      return [`最大HPが${amount}上がり、同じだけHPも回復する。`];
     case "weaponUp":
-      return [`Adds ${amount} to the attack bonus of the weapon you have equipped.`, "It cannot be used without a weapon."];
+      return [`装備中の武器の強さを+${amount}する。`, "武器を装備していないと使えない。"];
     case "armorUp":
-      return [`Adds ${amount} to the defense bonus of the armor you have equipped.`, "It cannot be used without armor."];
+      return [`装備中の防具の強さを+${amount}する。`, "防具を装備していないと使えない。"];
     case "teleport":
-      return [`Warps you to a random empty spot at least ${TELEPORT_MIN_DISTANCE} steps away. Good for escaping a bad fight.`];
+      return [`${TELEPORT_MIN_DISTANCE}歩以上離れた、どこかの空いている場所へワープする。危ない戦いから逃げるのに便利。`];
     case "blast":
-      return [`Deals ${amount} damage to every enemy you can see, ignoring their defense.`];
+      return [`見えているすべての敵に、防御力を無視して${amount}のダメージを与える。`];
     case "reveal":
-      return ["Reveals the layout of the whole floor, including the stairs, on your map."];
+      return ["階段を含め、フロア全体の地図が明らかになる。"];
     default:
       return [];
   }

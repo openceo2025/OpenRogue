@@ -385,6 +385,17 @@ describe("default and override workbooks", () => {
     expect(report.fallbacks[0].issues.map((issue) => issue.message)).toEqual(['"effect" is only used by consumable items.']);
   });
 
+  it("reads the bag size from the player row and rejects sizes the game cannot hold", () => {
+    const larger = loadTestContent({ override: override((book) => book.players.set(1, player({ name: "Packer", bagSize: 30 }))) });
+    expect(larger.report.overrides).toEqual(["player-001"]);
+    expect(larger.catalog.entities.get("player-001")?.bagSize).toBe(30);
+
+    const tooLarge = loadTestContent({ override: override((book) => book.players.set(1, player({ name: "Hoarder", bagSize: 99 }))) });
+    expect(tooLarge.report.fallbacks[0]).toMatchObject({ id: "player-001", sheet: "players" });
+    expect(tooLarge.report.fallbacks[0].issues[0].message).toContain("from 1 to 40");
+    expect(tooLarge.catalog.entities.get("player-001")?.bagSize).toBeUndefined();
+  });
+
   it("does not use a player override whose starting weapon is not a weapon", () => {
     const { catalog, report } = loadTestContent({
       defaults: withChanges((book) => book.items.set(2, weapon(3))),

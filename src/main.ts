@@ -2,20 +2,21 @@ import Phaser from "phaser";
 import { loadGameContent, type LoadedGameContent } from "./core/content";
 import { GameEngine } from "./core/GameEngine";
 import type { GameCommand, GameCommandResult } from "./core/gameProtocol";
-import type { Direction, EquipmentSlot, GameSnapshot } from "./core/types";
+import type { Direction, EquipmentSlot, GameSnapshot, Position } from "./core/types";
 import { formatWorkbookIssue, type WorkbookReport, type WorkbookSource } from "./core/workbook/resolve";
 import { RogueScene, VIEW_COLUMNS, VIEW_ROWS } from "./scene/RogueScene";
 import { ArtLibrary } from "./ui/art";
 import { DirectionKeys } from "./ui/directionKeys";
 import { Hud, type BestRecord, type ItemSource, type ModalState } from "./ui/hud";
+import { DEFAULT_SETTINGS, loadSettings, saveSettings, type Settings } from "./ui/settings";
 import "./styles.css";
 
 const KEY_REPEAT_MS = 110;
-/** Arrow and WASD keys wait this long for a second key that would make the step diagonal. */
-const KEY_CHORD_MS = 100;
 const KEY_HOLD_DELAY_MS = 240;
 const PAD_REPEAT_DELAY_MS = 260;
 const PAD_REPEAT_MS = 150;
+/** The stairs question waits for the step onto the stairs to finish playing. */
+const STAIRS_PROMPT_DELAY_MS = 180;
 const RESTART_CONFIRM_MS = 2200;
 const RESULT_DELAY_MS = 1100;
 const BEST_RECORD_KEY = "open-rogue.best-record";
@@ -52,12 +53,12 @@ class GameApp {
   private phase: Phase = "loading";
   private modal: ModalState | null = null;
   private turnMode = false;
-  private mapOpen = true;
+  private settings: Settings = loadSettings();
   private restartArmedAt = Number.NEGATIVE_INFINITY;
   private lastKeyAt = Number.NEGATIVE_INFINITY;
   private shiftHeld = false;
   private readonly directionKeys = new DirectionKeys(
-    { chordMs: KEY_CHORD_MS, repeatDelayMs: KEY_HOLD_DELAY_MS, repeatMs: KEY_REPEAT_MS },
+    { chordMs: this.settings.keyChordMs, repeatDelayMs: KEY_HOLD_DELAY_MS, repeatMs: KEY_REPEAT_MS },
     (direction) => this.keyStep(direction),
   );
   private readonly hud: Hud;
@@ -112,8 +113,11 @@ class GameApp {
     });
     window.addEventListener("blur", () => this.directionKeys.reset());
     document.addEventListener("click", (event) => this.onClick(event));
+    document.addEventListener("input", (event) => this.onSettingInput(event));
+    document.addEventListener("change", (event) => this.onSettingInput(event));
     this.bindPad();
     this.bindMapTouch();
+    this.applySettings(this.settings);
   }
 
   private onSceneReady(): void {
@@ -178,7 +182,7 @@ class GameApp {
     if (!this.snapshot || this.phase !== "title") return;
     this.phase = "playing";
     this.hud.hideOverlay();
-    this.hud.banner(`Floor ${this.snapshot.floor}`, this.snapshot.map.name);
+    this.hud.banner(`${this.snapshot.floor}階`, this.snapshot.map.name);
     this.scene.startBgm();
     this.scene.playSound("se.message");
     this.render();
@@ -190,7 +194,9 @@ class GameApp {
     const snapshot = result.snapshot;
     this.snapshot = snapshot;
     this.scene.present(result.events, snapshot);
-    if (result.events.some((event) => event.type === "FloorChanged")) this.hud.banner(`Floor ${snapshot.floor}`, snapshot.map.name);
+    if (result.events.some((event) => event.type === "FloorChanged")) this.hud.banner(`${snapshot.floor}階`, snapshot.map.name);
+    const stairs = result.events.find((event) => event.type === "StairsReached");
+    if (stairs?.type === "StairsReached" && snapshot.status === "playing") this.onStairsReached(stairs.at);
     this.explainIgnored(result);
     if (snapshot.status !== "playing") {
       this.phase = "ended";
@@ -208,13 +214,69 @@ class GameApp {
     if (!ignored || ignored.type !== "CommandIgnored") return;
     const message = result.events.find((event) => event.type === "MessageAdded");
     if (message?.type === "MessageAdded") this.hud.toast(message.message.text);
-    else if (ignored.reason === "no-item") this.hud.toast("That bag slot is empty.");
-    else if (ignored.reason === "nothing-equipped") this.hud.toast("Nothing is equipped there.");
+    else if (ignored.reason === "no-item") this.hud.toast("その枠は空です。");
+    else if (ignored.reason === "nothing-equipped") this.hud.toast("そこには何も装備していません。");
+    else if (ignored.reason === "not-on-stairs") this.hud.toast("階段の上に立つと下りられます。");
   }
 
   private render(): void {
     if (!this.snapshot) return;
-    this.hud.render({ snapshot: this.snapshot, seed: this.seed, modal: this.modal, turnMode: this.turnMode, mapOpen: this.mapOpen });
+    this.hud.render({ snapshot: this.snapshot, seed: this.seed, modal: this.modal, turnMode: this.turnMode, settings: this.settings });
+  }
+
+  /** Asks whether to take the stairs once the step onto them has played, or takes them at once when asking is turned off. */
+  private onStairsReached(at: Position): void {
+    window.setTimeout(() => {
+      const snapshot = this.snapshot;
+      if (!snapshot?.onStairs || this.phase !== "playing" || this.modal) return;
+      if (snapshot.player.position.x !== at.x || snapshot.player.position.y !== at.y) return;
+      if (this.settings.confirmStairs) this.openModal({ view: "stairs" });
+      else this.descend();
+    }, STAIRS_PROMPT_DELAY_MS);
+  }
+
+  private descend(): void {
+    if (this.modal?.view === "stairs") this.modal = null;
+    if (this.phase === "playing") this.play({ type: "Descend" });
+    else this.render();
+  }
+
+  /** The stairs key goes down without asking, since pressing it already is the choice. */
+  private takeStairs(): void {
+    if (this.snapshot?.onStairs) this.descend();
+    else this.hud.toast("階段の上に立つと下りられます。");
+  }
+
+  private applySettings(settings: Settings, redrawDialog = false): void {
+    this.settings = settings;
+    saveSettings(settings);
+    this.scene.setVolumes(settings.musicVolume / 100, settings.effectsVolume / 100);
+    this.directionKeys.setChordMs(settings.keyChordMs);
+    if (redrawDialog) this.hud.redrawModal();
+    this.render();
+  }
+
+  private onSettingInput(event: Event): void {
+    const input = event.target;
+    if (!(input instanceof HTMLInputElement || input instanceof HTMLSelectElement)) return;
+    const key = input.dataset.setting;
+    const settings = { ...this.settings };
+    switch (key) {
+      case "musicVolume":
+      case "effectsVolume":
+      case "keyChordMs":
+        settings[key] = Number(input.value);
+        break;
+      case "confirmStairs":
+      case "showMap":
+      case "tapToMove":
+        settings[key] = input instanceof HTMLInputElement && input.checked;
+        break;
+      default:
+        return;
+    }
+    this.applySettings(settings);
+    this.hud.showSettingValue(input);
   }
 
   private step(direction: Direction, turnOnly: boolean): void {
@@ -232,25 +294,23 @@ class GameApp {
     this.shiftHeld = event.shiftKey;
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     const key = event.key.toLowerCase();
-    if (this.phase === "title") {
-      if (key === "enter" || key === " ") {
-        event.preventDefault();
-        this.beginRun();
-      }
-      return;
-    }
-    if (this.phase === "ended") {
-      if (key === "enter" || key === " " || key === "r") {
-        event.preventDefault();
-        this.newRun(true);
-      }
-      return;
-    }
-    if (this.phase !== "playing") return;
     if (this.modal) {
       this.onModalKey(event, key);
       return;
     }
+    if (this.phase === "title" || this.phase === "ended") {
+      if (key === "o") {
+        this.openModal({ view: "settings" });
+      } else if (key === "enter" || key === " " || (this.phase === "ended" && key === "r")) {
+        if (this.phase === "title") this.beginRun();
+        else this.newRun(true);
+      } else {
+        return;
+      }
+      event.preventDefault();
+      return;
+    }
+    if (this.phase !== "playing") return;
     if (DirectionKeys.handles(event.code)) {
       event.preventDefault();
       if (!event.repeat) this.directionKeys.press(event.code);
@@ -262,15 +322,17 @@ class GameApp {
       return;
     }
     const direction = NUMPAD_DIRECTIONS[event.code] ?? DIAGONAL_KEYS[key];
-    const digit = /^Digit([1-8])$/.exec(event.code);
+    const slot = bagSlotForKey(event.code);
     let handled = true;
     if (direction) this.step(direction, event.shiftKey);
-    else if (digit) this.openItem({ kind: "bag", slot: Number(digit[1]) - 1 });
+    else if (slot !== undefined) this.openItem({ kind: "bag", slot });
     else if (key === "f" || key === "j" || key === "enter" || event.code === "Numpad0") this.play({ type: "Attack" });
     else if (key === " " || key === "." || event.code === "Numpad5") this.play({ type: "Wait" });
+    else if (key === ">" || key === "g") this.takeStairs();
     else if (key === "b" || key === "i") this.openModal({ view: "bag" });
     else if (key === "m") this.toggleMap();
     else if (key === "t") this.toggleTurnMode();
+    else if (key === "o") this.openModal({ view: "settings" });
     else if (key === "?" || key === "h") this.openModal({ view: "help" });
     else if (key === "escape") this.openModal({ view: "menu" });
     else if (key === "r") this.armRestart(now);
@@ -284,11 +346,19 @@ class GameApp {
   private onModalKey(event: KeyboardEvent, key: string): void {
     const modal = this.modal;
     if (!modal) return;
-    const digit = /^Digit([1-8])$/.exec(event.code);
+    const slot = bagSlotForKey(event.code);
     if (key === "escape" || key === "backspace") {
       this.closeModal();
-    } else if (digit && (modal.view === "item" || modal.view === "bag")) {
-      this.openItem({ kind: "bag", slot: Number(digit[1]) - 1 }, modal.view === "bag" ? "bag" : modal.returnTo);
+    } else if (modal.view === "stairs") {
+      // A key still held from walking onto the stairs never answers the question.
+      if (!event.repeat && (key === "enter" || key === " " || key === "y" || key === ">" || key === "g")) this.descend();
+      else if (!event.repeat && key === "n") this.closeModal();
+      else if (!event.repeat) return;
+    } else if (modal.view === "settings") {
+      if (key !== "o") return;
+      this.closeModal();
+    } else if (slot !== undefined && (modal.view === "item" || modal.view === "bag")) {
+      this.openItem({ kind: "bag", slot }, modal.view === "bag" ? "bag" : modal.returnTo);
     } else if (modal.view === "item" && (key === "enter" || key === "u" || key === " ")) {
       this.useSelected();
     } else if (modal.view === "item" && (key === "x" || key === "delete")) {
@@ -307,18 +377,20 @@ class GameApp {
     const action = target.dataset.action;
     if (action === "start") this.beginRun();
     else if (action === "restart") this.newRun(true);
-    else if (this.phase !== "playing") return;
+    else if (action === "settings") this.openModal({ view: "settings" });
+    else if (action === "reset-settings") this.applySettings({ ...DEFAULT_SETTINGS }, true);
+    else if (action === "close-modal") this.closeModal();
+    else if (action === "modal-backdrop") {
+      if (event.target === target) this.closeModal();
+    } else if (this.phase !== "playing") return;
     else if (action === "inspect-bag") this.openItem({ kind: "bag", slot: Number(target.dataset.slot) }, this.modal?.view === "bag" ? "bag" : undefined);
     else if (action === "inspect-equipment") {
       this.openItem({ kind: "equipment", slot: target.dataset.slot as EquipmentSlot }, this.modal?.view === "bag" ? "bag" : undefined);
     } else if (action === "use-item") this.useSelected();
     else if (action === "drop-item") this.dropSelected();
-    else if (action === "close-modal") this.closeModal();
-    else if (action === "modal-backdrop") {
-      if (event.target === target) this.closeModal();
-    } else if (action === "menu") this.openModal({ view: "menu" });
+    else if (action === "descend") this.descend();
+    else if (action === "menu") this.openModal({ view: "menu" });
     else if (action === "help") this.openModal({ view: "help" });
-    else if (action === "toggle-map") this.toggleMap();
   }
 
   private bindPad(): void {
@@ -380,7 +452,7 @@ class GameApp {
       aim = undefined;
     };
     root.addEventListener("pointerdown", (event) => {
-      if (event.pointerType === "mouse" || pointerId !== undefined || this.phase !== "playing" || this.modal) return;
+      if (event.pointerType === "mouse" || !this.settings.tapToMove || pointerId !== undefined || this.phase !== "playing" || this.modal) return;
       event.preventDefault();
       pointerId = event.pointerId;
       root.setPointerCapture(event.pointerId);
@@ -428,15 +500,16 @@ class GameApp {
     }
   }
 
+  /** Opens a dialog. Only settings open outside a run, on the title and result screens. */
   private openModal(modal: ModalState): void {
-    if (this.phase !== "playing") return;
+    if (!this.snapshot || (this.phase !== "playing" && modal.view !== "settings")) return;
     this.modal = modal;
     this.render();
   }
 
   private openItem(source: ItemSource, returnTo?: "bag"): void {
     if (source.kind === "bag" && !this.snapshot?.inventory[source.slot]) {
-      this.hud.toast(`Bag slot ${source.slot + 1} is empty.`);
+      this.hud.toast(`バッグの${source.slot + 1}番目は空です。`);
       return;
     }
     this.openModal({ view: "item", source, ...(returnTo ? { returnTo } : {}) });
@@ -468,13 +541,12 @@ class GameApp {
 
   private toggleTurnMode(): void {
     this.turnMode = !this.turnMode;
-    this.hud.toast(this.turnMode ? "Turn lock on: directions turn you without moving." : "Turn lock off: directions move you.");
+    this.hud.toast(this.turnMode ? "向き固定オン：方向を押すと向きだけ変わります。" : "向き固定オフ：方向を押すと移動します。");
     this.render();
   }
 
   private toggleMap(): void {
-    this.mapOpen = !this.mapOpen;
-    this.render();
+    this.applySettings({ ...this.settings, showMap: !this.settings.showMap });
   }
 
   private armRestart(now: number): void {
@@ -484,7 +556,7 @@ class GameApp {
       return;
     }
     this.restartArmedAt = now;
-    this.hud.toast("Press R again to start a new dungeon.");
+    this.hud.toast("もう一度Rを押すと、新しいダンジョンを始めます。");
   }
 }
 
@@ -494,6 +566,14 @@ interface ViewSize {
   tilePixels: number;
   deviceWidth: number;
   deviceHeight: number;
+}
+
+/** Number keys open bag slots: 1–9 the first nine and 0 the tenth. */
+function bagSlotForKey(code: string): number | undefined {
+  const match = /^Digit(\d)$/.exec(code);
+  if (!match) return undefined;
+  const digit = Number(match[1]);
+  return digit === 0 ? 9 : digit - 1;
 }
 
 function cssSize(element: HTMLElement): { width: number; height: number } {
@@ -548,7 +628,7 @@ async function fetchText(url: string, required: boolean): Promise<string | undef
   const response = await fetch(url, { cache: "no-store" });
   if (!response.ok) {
     if (!required && response.status === 404) return undefined;
-    throw new Error(`Could not load ${url} (HTTP ${response.status}).`);
+    throw new Error(`${url} を読み込めませんでした（HTTP ${response.status}）。`);
   }
   return response.text();
 }
@@ -568,9 +648,9 @@ function renderStartupError(error: unknown): void {
   const panel = document.createElement("main");
   panel.className = "startup-error";
   const heading = document.createElement("h1");
-  heading.textContent = "Game data could not be loaded";
+  heading.textContent = "ゲームデータを読み込めませんでした";
   const help = document.createElement("p");
-  help.textContent = "Fix the problems below and save the workbook. The development server reloads the page automatically.";
+  help.textContent = "下の問題を直してワークブックを保存してください。開発サーバーが自動で再読み込みします。";
   const details = document.createElement("pre");
   details.textContent = error instanceof Error ? error.message : String(error);
   panel.append(heading, help, details);

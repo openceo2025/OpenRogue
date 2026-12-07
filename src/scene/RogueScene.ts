@@ -25,7 +25,11 @@ const SECTOR_DIRECTIONS: Direction[] = ["east", "southeast", "south", "southwest
 const MOVE_MS = 140;
 const ENEMY_PHASE_MS = 120;
 const ENEMY_ATTACK_GAP_MS = 240;
-const FONT = "ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif";
+const FONT = "ui-sans-serif, system-ui, -apple-system, 'Segoe UI', 'Hiragino Sans', 'Yu Gothic UI', Meiryo, sans-serif";
+/** Loudness at the top of the volume settings. */
+const MUSIC_VOLUME = 0.46;
+const EFFECT_VOLUME = 0.8;
+const SWING_VOLUME = 0.56;
 
 interface ActorView {
   entity: EntityInstance;
@@ -56,7 +60,9 @@ export class RogueScene extends Phaser.Scene {
   private timers: Phaser.Time.TimerEvent[] = [];
   private marker?: Phaser.GameObjects.Graphics;
   private readonly soundTimes = new Map<string, number>();
-  private bgmStarted = false;
+  private bgm?: Phaser.Sound.NoAudioSound | Phaser.Sound.HTML5AudioSound | Phaser.Sound.WebAudioSound;
+  private musicLevel = 1;
+  private effectsLevel = 1;
 
   constructor(
     private readonly pack: ContentPack,
@@ -296,10 +302,10 @@ export class RogueScene extends Phaser.Scene {
           if (event.actorId === playerId && event.reason.startsWith("item:")) at(160, () => this.statText(event));
           break;
         case "ItemEquipped":
-          at(0, () => this.sparkleRing(0xffcd75, "Equipped"));
+          at(0, () => this.sparkleRing(0xffcd75, "装備した"));
           break;
         case "ItemUnequipped":
-          at(0, () => this.floatAtPlayer("Unequipped", "#94b0c2", 13));
+          at(0, () => this.floatAtPlayer("外した", "#94b0c2", 13));
           break;
         case "ItemUpgraded":
           at(180, () => this.upgradeEffect(event));
@@ -308,7 +314,7 @@ export class RogueScene extends Phaser.Scene {
           at(0, () => this.cameras.main.flash(320, 80, 150, 255));
           break;
         case "InventoryFull":
-          at(MOVE_MS, () => this.floatAtPlayer("Bag full", "#ffcd75", 14));
+          at(MOVE_MS, () => this.floatAtPlayer("バッグがいっぱい", "#ffcd75", 14));
           break;
         case "MessageAdded": {
           const soundKey = event.message.soundKey;
@@ -590,7 +596,7 @@ export class RogueScene extends Phaser.Scene {
     }
     this.burst(view.sprite.x, view.sprite.y, playerHit ? 0xff6b6b : 0xffe2a8, event.critical ? 12 : 7, event.critical ? 30 : 20);
     if (event.critical) {
-      this.floatText(view.sprite.x, view.sprite.y - TILE * 0.38, "CRITICAL", "#ffcd75", 12);
+      this.floatText(view.sprite.x, view.sprite.y - TILE * 0.38, "会心！", "#ffcd75", 12);
       this.floatText(view.sprite.x, view.sprite.y, `${event.amount}`, "#ffcd75", 28);
       this.cameras.main.shake(140, 0.008);
     } else {
@@ -720,10 +726,10 @@ export class RogueScene extends Phaser.Scene {
     const change = event.value - event.previousValue;
     if (change <= 0) return;
     const labels: Record<string, [string, string]> = {
-      hp: [`+${change} HP`, "#56d364"],
-      maxHp: [`MAX HP +${change}`, "#ff8fb1"],
-      attack: [`ATK +${change}`, "#ef7d57"],
-      defense: [`DEF +${change}`, "#41a6f6"],
+      hp: [`HP+${change}`, "#56d364"],
+      maxHp: [`最大HP+${change}`, "#ff8fb1"],
+      attack: [`攻撃+${change}`, "#ef7d57"],
+      defense: [`防御+${change}`, "#41a6f6"],
     };
     const [text, color] = labels[event.stat];
     if (event.stat === "hp" && this.snapshot?.player.stats && event.value === this.snapshot.player.stats.maxHp && change < 1) return;
@@ -731,7 +737,7 @@ export class RogueScene extends Phaser.Scene {
   }
 
   private upgradeEffect(event: ItemUpgradedEvent): void {
-    this.sparkleRing(event.slot === "weapon" ? 0xef7d57 : 0x41a6f6, `${event.slot === "weapon" ? "Weapon" : "Armor"} +${event.plus}`);
+    this.sparkleRing(event.slot === "weapon" ? 0xef7d57 : 0x41a6f6, `${event.slot === "weapon" ? "武器" : "防具"}+${event.plus}`);
   }
 
   private levelUpEffect(level: number): void {
@@ -741,7 +747,7 @@ export class RogueScene extends Phaser.Scene {
     this.ring(x, y, 0xffcd75);
     this.time.delayedCall(120, () => this.ring(x, y, 0xffffff));
     this.rise(x, y, 0xffcd75, 16);
-    this.floatText(x, y - TILE * 0.3, `LEVEL ${level}!`, "#ffcd75", 26, 1300);
+    this.floatText(x, y - TILE * 0.3, `レベル${level}！`, "#ffcd75", 26, 1300);
     this.cameras.main.flash(260, 255, 214, 120);
   }
 
@@ -863,19 +869,26 @@ export class RogueScene extends Phaser.Scene {
     }
   }
 
+  /** Sets how loud music and sound effects play, each from 0 (silent) to 1 (loudest). */
+  setVolumes(music: number, effects: number): void {
+    this.musicLevel = music;
+    this.effectsLevel = effects;
+    this.bgm?.setVolume(MUSIC_VOLUME * music);
+  }
+
   playSound(soundKey: string): void {
-    if (!this.cache.audio.exists(soundKey)) return;
+    if (this.effectsLevel <= 0 || !this.cache.audio.exists(soundKey)) return;
     const now = this.time.now;
     if (now - (this.soundTimes.get(soundKey) ?? Number.NEGATIVE_INFINITY) < 60) return;
     this.soundTimes.set(soundKey, now);
-    this.sound.play(soundKey, { volume: soundKey === "se.swing" ? 0.35 : 0.5 });
+    this.sound.play(soundKey, { volume: (soundKey === "se.swing" ? SWING_VOLUME : EFFECT_VOLUME) * this.effectsLevel });
   }
 
   startBgm(): void {
     const bgmKey = this.pack.bgmKey;
-    if (this.bgmStarted || this.sound.locked || !bgmKey || !this.cache.audio.exists(bgmKey)) return;
-    this.bgmStarted = true;
-    this.sound.play(bgmKey, { loop: true, volume: 0.28 });
+    if (this.bgm || this.sound.locked || !bgmKey || !this.cache.audio.exists(bgmKey)) return;
+    this.bgm = this.sound.add(bgmKey, { loop: true, volume: MUSIC_VOLUME * this.musicLevel });
+    this.bgm.play();
   }
 }
 

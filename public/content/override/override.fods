@@ -93,31 +93,31 @@
    <table:table table:name="README">
     <table:table-column table:style-name="co1"/>
     <table:table-row>
-     <table:table-cell office:value-type="string"><text:p>Open Rogue override workbook (format version 4)</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>Open Rogue 上書きワークブック（形式バージョン4）</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
-     <table:table-cell office:value-type="string"><text:p>Rows and drawings in this workbook replace the ones with the same number in default.fods. Everything else comes from default.fods.</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>このワークブックの行や絵は、default.fods の同じ番号のものを置き換えます。それ以外はすべて default.fods の内容が使われます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
-     <table:table-cell office:value-type="string"><text:p>1. Open default.fods and this file in a spreadsheet application such as LibreOffice Calc.</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>1. default.fods とこのファイルを、LibreOffice Calc などの表計算ソフトで開きます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
-     <table:table-cell office:value-type="string"><text:p>2. Copy a row from a sheet of default.fods, such as enemies, and paste it under the header row of the same sheet here.</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>2. default.fods の enemies などのシートから行をコピーし、ここの同じシートの見出し行の下に貼り付けます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
-     <table:table-cell office:value-type="string"><text:p>3. Change the copy and save this file in the Flat XML ODF Spreadsheet (.fods) format.</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>3. コピーした行を書き換え、このファイルを Flat XML ODF Spreadsheet（.fods）形式で保存します。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
-     <table:table-cell office:value-type="string"><text:p>4. The game reloads. A row with a mistake is not used: the default row is used and the problem is listed in the game menu.</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>4. ゲームが読み込み直されます。間違いのある行は使われず、初期データの行が使われます。問題はゲームのメニューに表示されます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
-     <table:table-cell office:value-type="string"><text:p>To redraw something, copy its drawing: a marker row and its pixel rows from item-art or tile-art, or a whole sheet such as enemy-art-004.</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>絵を描き直すときは、item-art や tile-art の目印の行とピクセルの行、または enemy-art-004 のようなシートを丸ごとコピーします。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
-     <table:table-cell office:value-type="string"><text:p>To draw a map by hand, set its generator to fixed in maps and add a map-NNN sheet, copied from map-001 in default.fods.</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>マップを手で描くときは、maps で generator を fixed にし、default.fods の map-001 をコピーして map-NNN シートを追加します。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
-     <table:table-cell office:value-type="string"><text:p>Put your own sounds in the assets folder next to this file and write paths such as assets/my-sound.wav in a game sheet.</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>自分の音声は、このファイルの隣の assets フォルダーに置き、game シートに assets/my-sound.wav のようにパスを書きます。</text:p></table:table-cell>
     </table:table-row>
    </table:table>
    <table:table table:name="workbook" table:protected="true">
@@ -213,9 +213,9 @@
    <table:table table:name="players" table:protected="true">
     <table:table-column table:style-name="co5" table:default-cell-style-name="ceOpen"/>
     <table:table-column table:style-name="co6" table:default-cell-style-name="ceOpen"/>
-    <table:table-column table:style-name="co8" table:default-cell-style-name="ceOpen" table:number-columns-repeated="9"/>
+    <table:table-column table:style-name="co8" table:default-cell-style-name="ceOpen" table:number-columns-repeated="10"/>
     <table:table-column table:style-name="co9" table:default-cell-style-name="ceOpen"/>
-    <table:table-column table:style-name="co8" table:default-cell-style-name="ceOpen" table:number-columns-repeated="1012"/>
+    <table:table-column table:style-name="co8" table:default-cell-style-name="ceOpen" table:number-columns-repeated="1011"/>
     <table:table-row>
      <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>no</text:p></table:table-cell>
      <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>name</text:p></table:table-cell>
@@ -226,6 +226,7 @@
      <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>attackPerLevel</text:p></table:table-cell>
      <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>defensePerLevel</text:p></table:table-cell>
      <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>regen</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>bagSize</text:p></table:table-cell>
      <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>weapon</text:p></table:table-cell>
      <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>armor</text:p></table:table-cell>
      <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>note</text:p></table:table-cell>
@@ -301,7 +302,7 @@
     <table:table-row>
      <table:table-cell table:style-name="ceMarker" office:value-type="string"><text:p>size</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="16"><text:p>16</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>Width and height of every drawing in this sheet, in pixels</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>このシートのすべての絵の幅と高さ（ピクセル）</text:p></table:table-cell>
     </table:table-row>
    </table:table>
    <table:table table:name="tile-art" table:protected="true">
@@ -311,7 +312,7 @@
     <table:table-row>
      <table:table-cell table:style-name="ceMarker" office:value-type="string"><text:p>size</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="16"><text:p>16</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>Width and height of every drawing in this sheet, in pixels</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>このシートのすべての絵の幅と高さ（ピクセル）</text:p></table:table-cell>
     </table:table-row>
    </table:table>
   </office:spreadsheet>

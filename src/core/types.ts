@@ -85,9 +85,10 @@ export interface EntityDefinition {
   speed?: number;
   exp?: number;
   drop?: EnemyDrop;
-  /** Players: stats gained per level, turns per regenerated HP (0 for none), and starting equipment. */
+  /** Players: stats gained per level, turns per regenerated HP (0 for none), bag slots, and starting equipment. */
   growth?: Growth;
   regen?: number;
+  bagSize?: number;
   weaponId?: string;
   armorId?: string;
   /** Items: what the item is and does. */
@@ -267,6 +268,10 @@ export interface GameSnapshot {
   entities: EntityInstance[];
   player: EntityInstance;
   inventory: InventoryItem[];
+  /** How many items the bag holds. */
+  bagSize: number;
+  /** Whether the player stands on the stairs and can take them with the Descend command. */
+  onStairs: boolean;
   equipment: Equipment;
   combat: CombatPower;
   progress: Progress;

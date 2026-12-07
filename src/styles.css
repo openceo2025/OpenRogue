@@ -14,7 +14,7 @@
   --violet: #9b59d0;
   --pad-size: clamp(46px, 13vw, 60px);
   --side-width: clamp(300px, 25vw, 370px);
-  font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif;
   font-variant-numeric: tabular-nums;
 }
 
@@ -36,6 +36,13 @@ button {
   font: inherit;
   color: inherit;
   cursor: pointer;
+}
+
+button:focus-visible,
+input:focus-visible,
+select:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 2px;
 }
 
 h1,
@@ -363,7 +370,7 @@ code {
 
 .bag-grid {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   gap: 5px;
 }
 
@@ -424,6 +431,16 @@ code {
 
 .bag-grid.large .bag-name {
   font-size: 11px;
+}
+
+/* The sidebar shows icons only, so a large bag still fits beside the play area. */
+.bag-grid.compact .bag-slot {
+  min-height: 40px;
+  padding: 9px 2px 2px;
+}
+
+#app:not(.map-open) #sidebar .panel.map {
+  display: none;
 }
 
 .panel.map canvas,
@@ -494,6 +511,12 @@ code {
   line-height: 1.9;
 }
 
+@media (max-height: 820px) {
+  .panel.keys {
+    display: none;
+  }
+}
+
 /* The compact status bar, map, and messages used when the sidebar is hidden. */
 .chip {
   flex: none;
@@ -544,18 +567,6 @@ code {
   margin-left: 3px;
   color: var(--text);
   font-size: 14px;
-}
-
-#status-bar .map-button {
-  width: auto;
-  padding: 0 8px;
-  font-size: 11px;
-  letter-spacing: 0.04em;
-}
-
-#status-bar .map-button.active {
-  border-color: #9ecbff;
-  color: #9ecbff;
 }
 
 #minimap-panel {
@@ -667,6 +678,30 @@ code {
   transform: translate(-50%, 0);
 }
 
+#stage.on-stairs #toast {
+  bottom: 64px;
+}
+
+#stairs-button {
+  position: absolute;
+  bottom: 14px;
+  inset-inline: 0;
+  z-index: 4;
+  width: max-content;
+  margin-inline: auto;
+  border: 1px solid #ffd996;
+  border-radius: 999px;
+  background: linear-gradient(#ffd98f, #f0a94b);
+  padding: 9px 20px;
+  color: #1a1c2c;
+  font-weight: 900;
+  letter-spacing: 0.02em;
+  box-shadow:
+    0 4px 0 #9b6420,
+    0 0 0 4px rgb(6 7 11 / 55%);
+  animation: breathe 1.6s ease-in-out infinite;
+}
+
 #overlay {
   position: absolute;
   inset: 0;
@@ -752,6 +787,14 @@ code {
   .tips .touch-tip {
     display: none;
   }
+}
+
+.title-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
 }
 
 .primary-button,
@@ -1050,6 +1093,135 @@ code {
 
 .problems strong {
   color: var(--gold);
+}
+
+/* The stairs question. */
+.stairs-head {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.stairs-icon {
+  display: grid;
+  place-items: center;
+  width: 56px;
+  height: 56px;
+  flex: none;
+  border: 1px solid #806020;
+  border-radius: 12px;
+  background: radial-gradient(circle, #4a3b12, #1f190a);
+  color: var(--gold);
+  font-size: 26px;
+}
+
+.stairs-head .eyebrow {
+  letter-spacing: 0.12em;
+}
+
+.stairs-head h2 {
+  font-size: 21px;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+
+/* Settings. */
+.setting {
+  display: grid;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.setting-label {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.setting-label output {
+  color: var(--gold);
+  font-weight: 800;
+}
+
+.setting input[type="range"] {
+  width: 100%;
+  margin: 0;
+  accent-color: var(--gold);
+}
+
+.setting.toggle {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  border-radius: 10px;
+  background: var(--panel-raised);
+  padding: 10px 12px;
+  cursor: pointer;
+}
+
+.setting-text {
+  display: grid;
+  gap: 2px;
+}
+
+.setting-text b {
+  font-size: 14px;
+}
+
+.setting-text small {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.setting.toggle input[type="checkbox"] {
+  position: relative;
+  width: 44px;
+  height: 26px;
+  margin: 0;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: #0b0e16;
+  cursor: pointer;
+  appearance: none;
+  transition: background 0.15s ease;
+}
+
+.setting.toggle input[type="checkbox"]::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--muted);
+  transition:
+    transform 0.15s ease,
+    background 0.15s ease;
+}
+
+.setting.toggle input[type="checkbox"]:checked {
+  border-color: #ffd996;
+  background: #6b4b16;
+}
+
+.setting.toggle input[type="checkbox"]:checked::after {
+  background: var(--gold);
+  transform: translateX(18px);
+}
+
+.setting select {
+  width: 100%;
+  min-height: 40px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  background: var(--panel-raised);
+  padding: 0 10px;
+  color: var(--text);
+  font: inherit;
 }
 
 table.controls {

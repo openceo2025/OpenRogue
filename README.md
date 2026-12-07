@@ -4,15 +4,15 @@ Open Rogue is a browser-playable roguelike whose game data lives in spreadsheets
 
 ## The Game
 
-The built-in scenario, First Delving, is a five-floor descent:
+The game's text is in Japanese. The built-in scenario, はじまりの迷宮 (First Delving), is a five-floor descent:
 
-- **Floors 1–4** are generated anew every run as rooms and corridors: two floors of Upper Halls, then two of Deep Caves.
-- **Floor 5** is the hand-drawn Foundry Approach, where the Door Warden guards the way out.
+- **Floors 1–4** are generated anew every run as rooms and corridors: two floors of 上層の回廊 (Upper Halls), then two of 深層の洞窟 (Deep Caves).
+- **Floor 5** is the hand-drawn 鋳造所への道 (Foundry Approach), where 扉の番人 (the Door Warden) guards the way out.
 - **Face, then strike:** walking into an enemy only turns you toward it. The attack button swings at the tile you face, and a swing always passes a turn, so you can let an enemy step in and strike first.
 - **Sight:** you only see what is in your line of sight, and explored areas stay on the map.
 - **Enemies:** they hunt you once they spot you. Some patrol erratically, some wait on guard, and fast ones act twice per turn. Some leave items behind.
 - **Growth:** defeating enemies earns experience, and each level raises your HP, attack, and defense.
-- **Equipment and items:** equip a weapon and armor, sharpen them with whetstones and iron shards, and carry herbs and scrolls in an eight-slot bag. Inspecting an item shows exactly what it does and how it would change your stats.
+- **Equipment and items:** equip a weapon and armor, sharpen them with whetstones and iron shards, and carry herbs and scrolls in a twenty-slot bag (the players sheet sets its size). Inspecting an item shows exactly what it does and how it would change your stats.
 
 ## Play
 
@@ -28,11 +28,12 @@ The built-in scenario, First Delving, is a five-floor descent:
 | Turn without moving | Shift + direction, or T to lock turning | TURN in the center of the pad locks turning |
 | Attack the tile you face | F or Enter | ATTACK |
 | Wait a turn | Space or Numpad 5 | WAIT |
-| Inspect a bag item, then use, equip, or drop it | 1–8, then Enter or X | BAG, then tap the item |
-| Map, menu, controls | M, Esc, ? | Map and ☰ buttons |
+| Take the stairs you stand on | Enter when asked, or > or G later | Go down, in the question or on the map |
+| Inspect a bag item, then use, equip, or drop it | 1–9 and 0 for the first ten slots, then Enter or X | BAG, then tap the item |
+| Settings, map, menu, controls | O, M, Esc, ? | ⚙ and ☰ buttons |
 | New dungeon | R twice | Menu |
 
-An enemy that attacks you turns you toward it, so your next attack strikes back. Find the stairs on each floor to go down. Your best run is remembered in the browser.
+An enemy that attacks you turns you toward it, so your next attack strikes back. Find the stairs on each floor; stepping onto them asks whether to go down. Settings (⚙ or O, also on the title screen) adjust music and sound volume, the stairs question, the map, how long arrow keys wait to make a diagonal, and tapping the map. Your best run is remembered in the browser.
 
 Every run shows its seed in the menu. Open the game with `?seed=<number>` in the URL, such as `http://127.0.0.1:5180/?seed=12345`, to play that same dungeon again.
 

@@ -85,6 +85,7 @@ function decide(snapshot: GameSnapshot): GameCommand {
   const player = snapshot.player;
   const stats = player.stats;
   if (!stats) return { type: "Wait" };
+  if (snapshot.onStairs) return { type: "Descend" };
   const blocked = (position: Position) => {
     const tileId = snapshot.map.cells[position.y]?.[position.x];
     return !tileId || catalog.tiles.get(tileId)?.blocks !== false;

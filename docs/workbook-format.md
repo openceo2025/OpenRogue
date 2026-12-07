@@ -59,8 +59,8 @@ Parts are independent. An override `enemies` row that only changes stats keeps t
 | | A | B | C | D |
 | --- | --- | --- | --- | --- |
 | 1 | no | name | maxHp | attack |
-| 2 | 1 | Rustling | 7 | 4 |
-| 3 | 2 | Door Warden | 60 | 13 |
+| 2 | 1 | ガサゴソ | 7 | 4 |
+| 3 | 2 | 扉の番人 | 60 | 13 |
 
 - **Header row:** the first row that is not blank and does not start with `#` names the columns, in any order and not case-sensitive. A column named `note` or starting with `#` is ignored.
 - **Header mistakes:** an unknown column name or a missing required column makes the whole sheet unreadable, so none of its rows are used. The problem names the header cell and suggests the intended column.
@@ -118,7 +118,7 @@ A field sheet.
 | `name` | yes | Text, up to 60 characters |
 | `objective` | yes | Text, up to 300 characters |
 | `player` | yes | Player number |
-| `goalTile` | yes | Tile number. Stepping onto it descends to the next floor, or clears the scenario on the last floor. |
+| `goalTile` | yes | Tile number of the stairs. Taking them from a floor leads to the next floor, or clears the scenario on the last floor. |
 
 Every scenario needs its floors in the `floors` sheet.
 
@@ -181,6 +181,7 @@ A field sheet with the hand-drawn layout of a map.
 | `attackPerLevel` | yes | Attack gained each level, 0–99 |
 | `defensePerLevel` | yes | Defense gained each level, 0–99 |
 | `regen` | yes | Turns to regenerate 1 HP, 0–100, or 0 for none |
+| `bagSize` | no | How many items the bag holds, 1–40, or 20 when empty |
 | `weapon` | no | Item number of the weapon equipped at the start; the item's category must be `weapon` |
 | `armor` | no | Item number of the armor equipped at the start; the item's category must be `armor` |
 
@@ -300,7 +301,8 @@ These rules are fixed in the engine and apply to every workbook:
 - **Sight:** the player sees 8 tiles in every direction, and blocking tiles hide what is behind them. Seen tiles stay on the map.
 - **Combat:** a hit deals attack minus defense (at least 1), varied by up to a quarter either way. The player's attack and defense include the equipped weapon and armor. A hit is critical, for 1.5 times the damage, 8% of the time plus the weapon's `critical` bonus.
 - **Levels:** reaching the next level takes 8 experience, plus 7 more for each level after the first.
-- **Bag and equipment:** the player carries up to 8 items and has one weapon slot and one armor slot. Items are picked up by walking onto them. Equipping swaps the bag item with whatever was equipped.
+- **Bag and equipment:** the player carries as many items as the player's `bagSize` (20 when empty) and has one weapon slot and one armor slot. Items are picked up by walking onto them. Equipping swaps the bag item with whatever was equipped.
+- **Stairs:** stepping onto the scenario's goal tile takes a turn like any step and stops there. Taking the stairs is a separate command that leads to the next floor, or clears the scenario on the last floor, and takes no further turn. The game asks the player first unless they turn that off in its settings.
 
 ## How the Override Workbook Is Applied
 

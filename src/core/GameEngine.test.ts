@@ -18,7 +18,7 @@ import {
   withChanges,
 } from "./fixtures/testWorkbooks";
 import { experienceForLevel, GameEngine } from "./GameEngine";
-import { INVENTORY_SIZE } from "./gameProtocol";
+import { DEFAULT_BAG_SIZE } from "./gameProtocol";
 
 /** A walled room three tiles tall with the start at (1, 1) and the goal in the bottom-right corner. */
 function room(width: number): number[][] {
@@ -76,7 +76,8 @@ describe("GameEngine", () => {
 
     expect(engine.movePlayer("southeast").snapshot.player.position).toEqual({ x: 1, y: 1 });
     engine.movePlayer("south");
-    expect(engine.movePlayer("east").snapshot.status).toBe("won");
+    expect(engine.movePlayer("east").snapshot.onStairs).toBe(true);
+    expect(engine.descend().snapshot.status).toBe("won");
   });
 
   it("only turns toward an enemy that is bumped into, and attacks with the attack command", () => {
@@ -148,7 +149,7 @@ describe("GameEngine", () => {
     expect(result.events.some((event) => event.type === "DamageDealt" && event.attackerId === result.snapshot.player.id)).toBe(false);
   });
 
-  it("descends through every floor before the scenario is cleared", () => {
+  it("stops on the stairs and takes them only with the descend command, through every floor", () => {
     const engine = engineFor((book) => {
       layout(book, { placements: [] });
       book.floors = [
@@ -157,13 +158,22 @@ describe("GameEngine", () => {
       ];
     });
 
-    engine.movePlayer("southeast");
-    const descended = engine.movePlayer("southeast");
-    expect(descended.events.map((event) => event.type)).toContain("FloorChanged");
-    expect(descended.snapshot).toMatchObject({ floor: 2, floorCount: 2, status: "playing", player: { position: { x: 1, y: 1 } } });
+    const early = engine.descend();
+    expect(early.events).toEqual([expect.objectContaining({ type: "CommandIgnored", reason: "not-on-stairs" })]);
 
     engine.movePlayer("southeast");
-    expect(engine.movePlayer("southeast").snapshot.status).toBe("won");
+    const arrived = engine.movePlayer("southeast");
+    expect(arrived.events.map((event) => event.type)).toContain("StairsReached");
+    expect(arrived.events.map((event) => event.type)).not.toContain("FloorChanged");
+    expect(arrived.snapshot).toMatchObject({ floor: 1, onStairs: true, status: "playing", turn: 3 });
+
+    const descended = engine.descend();
+    expect(descended.events.map((event) => event.type)).toContain("FloorChanged");
+    expect(descended.snapshot).toMatchObject({ floor: 2, floorCount: 2, onStairs: false, status: "playing", player: { position: { x: 1, y: 1 } } });
+
+    engine.movePlayer("southeast");
+    expect(engine.movePlayer("southeast").snapshot).toMatchObject({ status: "playing", onStairs: true });
+    expect(engine.descend().snapshot).toMatchObject({ status: "won", onStairs: false });
   });
 
   it("generates connected rooms maps from the seed", () => {
@@ -195,7 +205,7 @@ describe("GameEngine", () => {
 
     expect(result.snapshot.status).toBe("lost");
     expect(result.snapshot.player.stats?.hp).toBe(0);
-    expect(result.snapshot.latestMessage.text).toContain("has fallen");
+    expect(result.snapshot.latestMessage.text).toContain("力尽きた");
   });
 
   it("never lets enemies attack each other", () => {
@@ -254,18 +264,24 @@ describe("GameEngine", () => {
     expect(used.snapshot.inventory).toEqual([]);
   });
 
-  it("stops picking items up when the bag is full", () => {
-    const grid = [[2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2], [2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 3, 2], [2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2]];
-    const placements = Array.from({ length: INVENTORY_SIZE + 1 }, (_, index): Row => ["item", 1, index + 2, 1]);
-    const engine = engineFor((book) => layout(book, { grid, placements }));
+  it("stops picking items up when the bag, sized by the player record, is full", () => {
+    expect(engineFor().snapshot().bagSize).toBe(DEFAULT_BAG_SIZE);
+
+    const grid = [[2, 2, 2, 2, 2, 2, 2, 2], [2, 1, 1, 1, 1, 1, 3, 2], [2, 2, 2, 2, 2, 2, 2, 2]];
+    const placements = Array.from({ length: 4 }, (_, index): Row => ["item", 1, index + 2, 1]);
+    const engine = engineFor((book) => {
+      book.players.set(1, player({ bagSize: 3 }));
+      layout(book, { grid, placements });
+    });
+    expect(engine.snapshot().bagSize).toBe(3);
 
     let last = engine.snapshot();
-    for (let step = 0; step <= INVENTORY_SIZE; step += 1) {
+    for (let step = 0; step < 4; step += 1) {
       const result = engine.movePlayer("east");
       last = result.snapshot;
-      if (step === INVENTORY_SIZE) expect(result.events.map((event) => event.type)).toContain("InventoryFull");
+      if (step === 3) expect(result.events.map((event) => event.type)).toContain("InventoryFull");
     }
-    expect(last.inventory).toHaveLength(INVENTORY_SIZE);
+    expect(last.inventory).toHaveLength(3);
     expect(last.entities.filter((entity) => entity.kind === "item")).toHaveLength(1);
   });
 

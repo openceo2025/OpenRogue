@@ -97,6 +97,16 @@ describe("DirectionKeys", () => {
     expect(steps).toEqual(["northeast"]);
   });
 
+  it("steps at once when the chord wait is off, and still steps diagonally with a held key", () => {
+    const { keys, steps } = keysRecording();
+    keys.setChordMs(0);
+
+    keys.press("ArrowUp");
+    expect(steps).toEqual(["north"]);
+    keys.press("ArrowRight");
+    expect(steps).toEqual(["north", "northeast"]);
+  });
+
   it("forgets pressed and held keys on reset", () => {
     const { keys, steps } = keysRecording();
 
