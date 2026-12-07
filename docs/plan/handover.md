@@ -177,11 +177,9 @@ LibreOffice は `C:\Program Files\LibreOffice\program\soffice.exe` にありま�
 
 ## 既知の不具合と負債
 
-- `README.md` の冒頭に、もう無い「spawn board」と「1記録1シート」の説明が残っています。操作の表のボタン名も英語のまま（ATTACK、WAIT、BAG、TURN）です。
-- `docs/workbook-format.md` の例に、日本語化する前の名前（Rustling、Big Herb、Bronze Sword +2）が残っています。強化値の表示は、いまは `青銅の剣+2` のように空白なしです。
 - 道具の「防具」（`armor`）は、初期データではすべて盾です。
 - ワークブックの問題表示、`validate:content` の出力、`migrate:workbook` の出力は英語です。
 - 状態の中のメッセージは10万件まで溜まります（`MAX_SESSION_MESSAGES`）。長い冒険ではセーブが大きくなります。
 - シードを URL で指定できるのは最初の1回だけで、画面から指定する手段はありません。
 - 最高記録は全体で1つだけで、シナリオ別ではありません。
-- 音声13個のうち8個は2026年7月の最初のコミットからあり、作り方の記録がありません。残り5個は9月にこのプロジェクトのスクリプトで合成しました。そのスクリプトも失われています。
+- 音声13個のうち5個（9月に合成）は、作ったスクリプトが失われています。残り8個は `npm run make:sounds` で作り直せます（[docs/asset-provenance.md](../asset-provenance.md)）。

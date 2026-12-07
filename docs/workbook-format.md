@@ -230,7 +230,7 @@ A cell that belongs to another category, such as `effect` on a weapon, is a mist
 | `blast` | Deals `amount` damage to every enemy the player can see, ignoring defense |
 | `reveal` | Marks the whole floor as explored |
 
-Upgrades from `weaponUp` and `armorUp` stay with the item, which shows them after its name, such as `Bronze Sword +2`.
+Upgrades from `weaponUp` and `armorUp` stay with the item, which shows them after its name, such as `青銅の剣+2`.
 
 ## tiles
 
@@ -258,7 +258,7 @@ Players, enemies, items, and tiles are drawn as pixel art. A record without a dr
 | | A | B | C | D | E | F |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | size | 16 | | | | |
-| 2 | [item 5] | Big Herb | 0 | 1 | 2 | 3 |
+| 2 | [item 5] | 大薬草 | 0 | 1 | 2 | 3 |
 | 3 | 0 | | | k | k | |
 | 4 | 1 | | k | g | g | k |
 
@@ -350,7 +350,7 @@ A `.fods` file is plain XML, so an AI agent or a script can edit it without a sp
  </table:table-row>
  <table:table-row>
   <table:table-cell office:value-type="float" office:value="1"><text:p>1</text:p></table:table-cell>
-  <table:table-cell office:value-type="string"><text:p>Rustling</text:p></table:table-cell>
+  <table:table-cell office:value-type="string"><text:p>ガサゴソ</text:p></table:table-cell>
  </table:table-row>
 </table:table>
 ```

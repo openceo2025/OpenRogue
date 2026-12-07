@@ -1,73 +1,77 @@
 # Open Rogue
 
-Open Rogue is a browser-playable roguelike whose game data lives in spreadsheets. Every enemy, item, tile, map, spawn board, and scenario is a sheet in a flat OpenDocument spreadsheet (`.fods`), and even the pixel art is drawn in those sheets, one cell per pixel. Rules live in renderer-independent TypeScript, and Phaser only draws the world.
+ブラウザで遊べる、ターン制のダンジョン探索ゲームです。敵も道具もマップもドット絵も、すべて表計算ソフトのワークブック（`.fods`）に書かれていて、誰でも書き換えて自分のダンジョンを作れます。書き間違えても、その部分が元のデータに戻るだけで、ゲームは止まりません。
 
-## The Game
+PC でもスマホでも、同じ条件で遊べます。
 
-The game's text is in Japanese. The built-in scenario, はじまりの迷宮 (First Delving), is a five-floor descent:
+## 遊ぶ
 
-- **Floors 1–4** are generated anew every run as rooms and corridors: two floors of 上層の回廊 (Upper Halls), then two of 深層の洞窟 (Deep Caves).
-- **Floor 5** is the hand-drawn 鋳造所への道 (Foundry Approach), where 扉の番人 (the Door Warden) guards the way out.
-- **Face, then strike:** walking into an enemy only turns you toward it. The attack button swings at the tile you face, and a swing always passes a turn, so you can let an enemy step in and strike first.
-- **Sight:** you only see what is in your line of sight, and explored areas stay on the map.
-- **Enemies:** they hunt you once they spot you. Some patrol erratically, some wait on guard, and fast ones act twice per turn. Some leave items behind.
-- **Growth:** defeating enemies earns experience, and each level raises your HP, attack, and defense.
-- **Equipment and items:** equip a weapon and armor, sharpen them with whetstones and iron shards, and carry herbs and scrolls in a twenty-slot bag (the players sheet sets its size). Inspecting an item shows exactly what it does and how it would change your stats.
+組み込みのダンジョン「はじまりの迷宮」は5階建てです。
 
-## Play
+- **1〜4階**は、遊ぶたびに形が変わる部屋と通路のフロアです（上層の回廊が2階、深層の洞窟が2階）。
+- **5階**は手で描いた「鋳造所への道」で、扉の番人が出口を守っています。
+- **向いてから攻撃：** 敵に向かって歩くと、その方を向くだけです。攻撃ボタンは向いているマスを攻撃し、何もなくても1ターン進みます。近づいてくる敵に、空振りで間合いを合わせて先手を取れます。
+- **視界：** 見通せる範囲だけが見え、歩いた場所は地図に残ります。どの画面でも、周りの17×11マスが見えます。
+- **成長と道具：** 敵をたおすとレベルが上がります。武器と盾を装備し、砥石や鉄のかけらで鍛え、薬草や巻物を20枠のバッグに入れて進みます。道具は調べると効果が分かります。
 
-1. Run `npm run dev -- --port 5180 --strictPort` and open the printed URL. The layout adapts to desktop windows, tablets, and phones in portrait or landscape. Every screen shows the same 17 × 11 tiles around you, so a phone sees exactly as much of the dungeon as a computer.
-2. Press Enter or tap Start.
-3. Use these controls:
+### 操作
 
-| Action | Keyboard | Touch |
+| すること | キーボード | タッチ |
 | --- | --- | --- |
-| Move | Arrow keys, WASD, or the numeric keypad | Pad |
-| Move diagonally | Two direction keys pressed together (such as ↑ and →) or one pressed while the other is held; Q, E, Z, C; or the numeric keypad | Diagonal pad buttons |
-| Face a spot, then step toward it | — | Touch the map to face that way, slide to aim, and let go to step |
-| Turn without moving | Shift + direction, or T to lock turning | TURN in the center of the pad locks turning |
-| Attack the tile you face | F or Enter | ATTACK |
-| Wait a turn | Space or Numpad 5 | WAIT |
-| Take the stairs you stand on | Enter when asked, or > or G later | Go down, in the question or on the map |
-| Inspect a bag item, then use, equip, or drop it | 1–9 and 0 for the first ten slots, then Enter or X | BAG, then tap the item |
-| Settings, map, menu, controls | O, M, Esc, ? | ⚙ and ☰ buttons |
-| New dungeon | R twice | Menu |
+| 移動 | 矢印キー、WASD、テンキー | 画面下のパッド |
+| 斜め移動 | 方向キーを2つ同時に押す（↑と→など）、片方を押したままもう片方、Q・E・Z・C、テンキー | パッドの斜めボタン |
+| その方向を向いて1歩進む | — | マップに触れて向きを決め、指を離す |
+| 向きだけ変える | Shift + 方向、T で向き固定 | パッド中央の「向き」で向き固定 |
+| 攻撃 | F または Enter | 攻撃 |
+| 1ターン待つ | Space、テンキーの5 | 待機 |
+| 階段を下りる | 確認で Enter、あとからなら > か G | 確認の「下りる」、マップ下の「階段を下りる」 |
+| 道具を調べて使う・置く | 1〜9、0（最初の10枠）、Enter で使う、X で置く | バッグ → 道具をタップ |
+| 設定、地図、メニュー、操作方法 | O、M、Esc、? | ⚙、☰ |
+| 新しいダンジョン | R を2回 | メニュー |
 
-An enemy that attacks you turns you toward it, so your next attack strikes back. Find the stairs on each floor; stepping onto them asks whether to go down. Settings (⚙ or O, also on the title screen) adjust music and sound volume, the stairs question, the map, how long arrow keys wait to make a diagonal, and tapping the map. Your best run is remembered in the browser.
+設定（⚙ か O、タイトル画面にもあります）では、音楽と効果音の音量、階段で確認するか、地図の表示、斜め入力の待ち時間、マップのタップ移動を変えられます。設定と最高記録はブラウザに保存されます。
 
-Every run shows its seed in the menu. Open the game with `?seed=<number>` in the URL, such as `http://127.0.0.1:5180/?seed=12345`, to play that same dungeon again.
+冒険ごとのシードはメニューに出ます。URL に `?seed=12345` のように付けて開くと、同じ1階から始まります。
 
-## Game Data
+## 改造する
 
-- **Default workbook:** `public/content/default/default.fods` defines the built-in game.
-- **Override workbook:** `public/content/override/override.fods` holds your changes. Its rows and drawings replace the ones with the same number in the default workbook.
-- **List sheets:** enemies, items, players, tiles, maps, and scenarios are rows of one sheet each, numbered 1 to 100, so you scroll down to compare them. Rows the built-in game does not use are noted as unused slots; fill them through the override workbook.
-- **Floors:** the `floors` sheet has one row per floor of each scenario, with the enemies and items that floor spawns, and their weights, written across the row.
-- **Sheets of their own:** a hand-drawn map layout (`map-001`) and an animated drawing (`enemy-art-004`, frames side by side). Still drawings of items and tiles are stacked in `item-art` and `tile-art`, and every drawing uses the keys of the `palette` sheet. One frame stays still; two frames play at 2 frames per second unless `frameRate` says otherwise.
-- **Fallback:** if an override row, drawing, or layout has a mistake, the game uses the default one with the same number and lists the problem in the menu. An override can never stop the game.
-- **Guards:** headers are locked and rows and columns cannot be inserted or deleted in the shipped workbooks, so the layout stays readable; the game still validates everything.
+ゲームのデータは2つのワークブックにあります。
 
-Edit the workbooks in a spreadsheet application that saves Flat XML ODF Spreadsheet (`.fods`), such as LibreOffice Calc, where the drawings show as colored cells, or have an AI coding agent edit the XML. To change a record, copy its row from a sheet of `default.fods`, paste it below the header of the same sheet in `override.fods`, and edit the copy. `npm run migrate:workbook` converts workbooks of format version 3.
+- **初期ワークブック：** `public/content/default/default.fods` が組み込みのゲームです。
+- **上書きワークブック：** `public/content/override/override.fods` に書いた行や絵が、初期ワークブックの同じ番号のものを置き換えます。
+- **一覧シート：** 敵（enemies）、道具（items）、プレイヤー（players）、タイル（tiles）、マップ（maps）、シナリオ（scenarios）は、1行に1件で、1〜100番まで並んでいます。組み込みのゲームが使っていない番号は空き枠で、自分の記録に使えます。
+- **フロア：** `floors` シートには、シナリオの各階が1行ずつ並び、その階に出る敵と道具と出やすさが横に書かれています。
+- **絵：** ドット絵はセル1つが1ピクセルです。アイテムやタイルの静止画は `item-art` などに積み重ね、動く絵は `enemy-art-004` のように1枚ずつのシートに、コマを横に並べます。色は `palette` シートのキーで指定します。
+- **間違えたら：** 上書きの行や絵に間違いがあると、その部分だけ初期データが使われ、どのシートのどのセルが問題かがゲームのメニューに出ます。
 
-The complete sheet reference, including the fixed game rules, is [docs/workbook-format.md](docs/workbook-format.md).
+編集には、`.fods`（Flat XML ODF Spreadsheet）を開いて保存できる表計算ソフトを使います。LibreOffice Calc なら絵やマップのセルに色が付いて見えます。AI のコーディングエージェントに XML を直接編集してもらうこともできます。
 
-## Commands
+1. `default.fods` の、変えたい行をコピーします。
+2. `override.fods` の同じ名前のシートの、見出しの下に貼り付けて書き換えます。
+3. 保存すると、開発サーバーで動いているゲームが読み込み直されます。
+
+シートと列の説明は [docs/workbook-format.md](docs/workbook-format.md) にあります（英語）。
+
+## 開発
 
 ```sh
 npm install
-npm run dev -- --port 5180 --strictPort
-npm run validate:content
-npm run playtest
-npm test
-npm run build
+npm run dev -- --port 5180 --strictPort   # 開発サーバー。ワークブックを保存すると再読み込みされる
+npm test                                  # 単体テスト
+npm run validate:content                  # ワークブックをゲームと同じ手順で読み、問題を一覧にする
+npm run playtest                          # 自動プレイで脱出率と倒れた階を調べる
+npm run build                             # 本番ビルド（dist/）
+npm run build:standalone                  # ワークブックと音を埋め込んだ1ファイル版（dist-standalone/）
+npm run make:sounds                       # BGM と効果音を合成し直す
+npm run migrate:workbook                  # 形式バージョン3のワークブックを変換する
 ```
 
-- **Validate:** `npm run validate:content` loads both workbooks the same way the game does. It lists every override sheet that falls back to default data, with the cell to fix, and reports missing sound files. It exits with an error when anything needs fixing, so agents can run it after editing. Pass `--default <file>`, `--override <file>`, or `--no-override` to check other files.
-- **Playtest:** `npm run playtest` plays the start scenario headlessly with a simple bot over many seeds and reports how often it escapes and where it falls. Pass `--runs`, `--seed`, and the same workbook options.
+- **内容の検査：** `npm run validate:content` は、上書きで使われなかった部分と直すべきセル、見つからない音声ファイルを一覧にし、直すことがあれば失敗で終わります。`--default <file>`、`--override <file>`、`--no-override` で別のファイルを調べられます。
+- **自動プレイ：** `npm run playtest` は、開始シナリオを簡単なボットで何度も遊び、脱出率と倒れた階を出します。`--runs` と `--seed` で回数と最初のシードを変えられます。
+- **同じシードなら同じ結果：** 入力はすべて型の決まったコマンドとしてエンジンに入り、番号付きのイベントの列が返ります。乱数はシードから引くので、同じシードと同じ操作で同じ冒険になります。`GameEngine.serialize()` はセーブを、`serializeReplay()` はシードと操作だけのリプレイを書き出し、`GameEngine.restore()` と `GameEngine.replay()` は読み込む前に、バージョンと内容が合っているかを確かめます。
 
-## Deterministic Sessions
+開発の方針は [AGENTS.md](AGENTS.md)、開発計画は [docs/plan/](docs/plan/README.md)、素材の出どころは [docs/asset-provenance.md](docs/asset-provenance.md) にあります。
 
-- **Commands and events:** player input enters the core as typed commands (move, turn, attack, wait, use, drop, unequip) and returns ordered, numbered domain events. The renderer animates those events instead of comparing snapshots.
-- **Seeded runs:** each run is built from a seed. Generated floors, spawns, combat rolls, drops, and enemy wandering all come from it, so the same seed and commands reproduce the same run.
-- **Saves and replays:** `GameEngine.serialize()` produces a versioned save, and `GameEngine.serializeReplay()` produces a smaller seed-and-command replay.
-- **Restoring:** `GameEngine.restore(...)` and `GameEngine.replay(...)` validate the document, the engine version, and a hash of the resolved workbook content before rebuilding the run. Restoring a save also replays its commands and rejects the file if the reproduced state differs from the stored state.
+## ライセンス
+
+[MIT](LICENSE)
