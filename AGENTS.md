@@ -141,11 +141,14 @@ As of December 2026, the useful foundation is:
 - `src/core/GameEngine.ts` contains renderer-independent turn-based rules: eight-direction movement with facing, an attack command whose swings always spend a turn, field of view with explored memory, enemy AI with pathfinding (chaser, wander, guard, and two-action speed), combat with variance and critical hits, experience and levels, weapon and armor equipment with upgrades, enemy drops, dropping items, a bag sized by the player record with declarative item effects, and multi-floor scenarios whose stairs are taken with a descend command, with seeded rooms-and-corridors generation (`src/core/mapGenerator.ts`). `src/core/itemText.ts` explains items in plain sentences.
 - The Phaser scene (`src/scene/RogueScene.ts`) turns workbook pixel art into textures and animations and animates domain events: walking with a bob, swings, hits and critical hits, deaths, drops, pickups, item effects, level-ups, and floor transitions, with fog of war, enemy HP bars, and a facing marker.
 - The HTML interface (`src/ui/`, wired up in `src/main.ts`) adapts to desktop, tablet, and phone portrait and landscape layouts around a fixed 17 × 11 tile view: a sidebar or status bar, a touch pad and touch-to-step on the map that send the same commands as the keyboard, a bag with item details and equipment comparisons, a stairs question, a settings screen whose preferences are kept in the browser, a minimap, a log, a menu, and title and result screens.
-- `npm run playtest` plays the start scenario headlessly with a simple bot over many seeds and reports how often it escapes and where it falls.
+- `npm run playtest` plays the start scenario headlessly with the bot in `src/core/playtestBot.ts` over many seeds and reports how often it escapes and where it falls. Tests play whole runs with the same bot: one must save, restore, and replay to the same state, and five fixed seeds must reach recorded outcomes.
+- `npm run workbook` edits the shipped workbooks in place (rows, columns, floors, drawings as text, map layouts as text), checks the result the way the game reads it, and writes nothing when there is a problem; `src/core/workbook/edit.ts` holds its core.
+- `npm run make:sounds` synthesizes the background music and eight of the sound effects from waveforms; `docs/asset-provenance.md` records where every drawing, sound, and bundled library comes from.
+- GitHub Actions workflows check every push (tests, workbooks, both builds, a short playtest) and publish `main` to GitHub Pages; the build loads everything by relative paths, so it runs from a subfolder.
 - `GameEngine` accepts typed commands, emits ordered domain events, records seeded randomness, and supports versioned save/restore and replay documents.
 - Save restoration verifies engine and content compatibility and reproduces the saved state from its command history before accepting it.
 - Vitest covers the `.fods` reader and writer (including a LibreOffice-saved fixture), list sheets and header problems, floors and spawn lists, layouts, stacked and animated drawings, the palette, part-by-part override resolution and fallback, version 3 migration, number ranges, movement, facing and attacks, combat, equipment and upgrades, drops, spawns, item effects, win/loss, save/restore, replay, and corrupt-session rejection. The tests and production build pass.
-- The workspace is a Git repository.
+- The workspace is a Git repository, licensed under MIT, with a Japanese README for players and modders.
 - There is no AI integration in the codebase, by decision (see Decision Record).
 
 This is a playable prototype, not yet a finished authoring product. Important gaps include:
@@ -156,10 +159,11 @@ This is a playable prototype, not yet a finished authoring product. Important ga
 - there is no in-game save UI, no export of a playable package, and no way to load a different override workbook without replacing the file;
 - only the start scenario can be played, and nothing pressures the player to keep moving: enemies appear only when a floor is entered, HP regenerates for free, and there is no hunger;
 - the same seed reproduces only the first floor, because floor generation draws from the same random stream as combat, so later floors depend on what the player did;
-- the save and replay JSON Schemas list every command, effect, category, and state field, so each addition must be mirrored there; a missing `Descend` entry made multi-floor saves impossible to restore until December 2026, and no test yet round-trips a full run;
+- the save and replay JSON Schemas list every command, effect, category, and state field, so each addition must be mirrored there; a missing `Descend` entry made multi-floor saves impossible to restore until December 2026, and a whole-run test now catches such omissions;
+- the content hash that saves and replays are checked against includes sound URLs, which differ between the dev server, the published site, and the standalone build, so a session recorded in one cannot be loaded in another;
 - workbook problem messages and command-line output are English while the game is Japanese;
-- the repository has no remote, no continuous checks, no license file, and no asset provenance record;
-- the scripts that once generated `default.fods` are gone, so the workbook is its own only original, and there is no in-repo tool for bulk edits yet;
+- the repository has no remote yet, so the workflows have not run and the game has no public URL;
+- the scripts that once generated `default.fods` are gone, so the workbook is its own only original, and five of the sound effects cannot be regenerated;
 - the HUD is rebuilt as HTML after each turn, and every floor change rebuilds all tile images;
 - LibreOffice colors only the default palette keys in pixel cells; keys a creator adds show as plain letters unless they add conditional formatting;
 - the production bundle is large for the size of the experience;

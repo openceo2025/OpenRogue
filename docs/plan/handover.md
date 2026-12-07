@@ -1,6 +1,6 @@
 # 実装者への引き継ぎメモ
 
-コードの地図と、これまでの開発ではまった所をまとめます。2026年12月7日時点の内容です。コードが変わったら、このメモも直してください。
+コードの地図と、これまでの開発ではまった所をまとめます。2026年12月8日時点の内容です。コードが変わったら、このメモも直してください。
 
 ## リポジトリの地図
 
@@ -24,6 +24,8 @@
 | `src/core/workbook/resolve.ts` | 初期と上書きを部品ごとに重ね、だめな上書きは初期値に戻す。 |
 | `src/core/workbook/presentation.ts` | 表計算ソフトでの見え方（見出しの保護、色、選択肢の一覧）。ゲームは読まない。 |
 | `src/core/workbook/migrate.ts` | 形式バージョン3から4への移行。 |
+| `src/core/workbook/edit.ts` | ワークブックを書き換える部品（行、列、フロア、絵、マップ）と、書き戻し。`npm run workbook` が使う。 |
+| `src/core/playtestBot.ts` | 自動プレイのボット。`npm run playtest` とテストが使う。 |
 | `src/core/fixtures/testWorkbooks.ts` | テスト用のワークブックを組み立てる部品。 |
 | `src/scene/RogueScene.ts` | Phaser の描画。イベントを順に演出する。ルールは判断しない。 |
 | `src/ui/hud.ts` | まわりの HTML（状態、装備、バッグ、ログ、各種ダイアログ、タイトル、結果）。 |
@@ -35,7 +37,11 @@
 | `scripts/validate-content.ts` | `npm run validate:content`。 |
 | `scripts/playtest.ts` | `npm run playtest`。自動プレイ。 |
 | `scripts/migrate-workbook.ts` | `npm run migrate:workbook`。 |
+| `scripts/workbook.ts` | `npm run workbook`。初期ワークブックとひな形を書き換える道具。 |
+| `scripts/make-sounds.ts` | `npm run make:sounds`。BGM と効果音8つを波形から合成する。 |
 | `schemas/` | セーブとリプレイの JSON Schema。 |
+| `.github/workflows/` | `check.yml`（push のたびにテストなど）と `pages.yml`（`main` を GitHub Pages に公開）。 |
+| `docs/asset-provenance.md` | ドット絵、音声、ライブラリの出どころ。素材を足したら更新する。 |
 
 ## データの流れ
 
@@ -63,7 +69,7 @@ override.fods ┘      (fods.ts)   (records.ts)     (resolve.ts)                
 - **メッセージは状態の一部。** ログの文も状態に入り、セーブの照合に使われます。文言を変えると、同じ操作でも状態が変わります。
 - **バージョン。** ルール、乱数の使い方、メッセージ、状態の形のどれかを変えたら `ENGINE_VERSION` を上げます。古いセーブとリプレイは読み込めなくなります（公開前なので許容しています）。
 - **セーブ。** `serialize()` はシード、全コマンド、最終状態を書き出します。`GameEngine.restore()` は全コマンドを再生し、最終状態が一致しなければ拒否します。内容のハッシュが違うワークブックでは復元できません。
-- **スキーマは厳格。** `schemas/` の2つのファイルは、コマンドの種類、道具の効果、カテゴリ、敵の行動の種類、状態の項目を全部列挙していて、知らない項目を拒否します。**コマンド、効果、カテゴリ、状態の項目を足したら、必ず両方のスキーマを直してください。** 2026年9月に「階段を下りる」コマンドを足した時にこれを忘れ、階を移動したセーブが全部復元できなくなっていました（12月7日に修正）。第0段階で、自動プレイの1回分を保存して復元するテストを足し、同じ漏れを自動で見つけられるようにします。
+- **スキーマは厳格。** `schemas/` の2つのファイルは、コマンドの種類、道具の効果、カテゴリ、敵の行動の種類、状態の項目を全部列挙していて、知らない項目を拒否します。**コマンド、効果、カテゴリ、状態の項目を足したら、必ず両方のスキーマを直してください。** 2026年9月に「階段を下りる」コマンドを足した時にこれを忘れ、階を移動したセーブが全部復元できなくなっていました（12月7日に修正）。いまは `src/core/playtestBot.test.ts` が組み込みのゲームを1回通して保存・復元するので、同じ漏れはテストで見つかります。
 - **`snapshot` は全部見えている。** `snapshot.entities` には視界の外の敵も入っています。隠すのは描画側です。罠のように「知らないはずのもの」を足す時は、`snapshot` に入れないでください。自動プレイも `snapshot` を読みます。
 
 計測値（開発用 PC、2026年12月7日）：
@@ -106,8 +112,27 @@ override.fods ┘      (fods.ts)   (records.ts)     (resolve.ts)                
 `default.fods` を作っていたスクリプトは失われました。今後は必ず今のファイルを読んで直します。
 
 - **表計算ソフトで直す：** LibreOffice Calc で開いて編集し、Flat XML ODF Spreadsheet（`.fods`）のまま保存します。LibreOffice が保存したファイルもゲームは同じように読めます（テストあり）。
-- **スクリプトで直す：** `parseFods` で読み、`Sheet[]`（シート名と、セルの値の2次元配列）を書き換え、`writeFods(workbook, workbookPresentation({ role, sheets, palette, tileColors }))` で書き戻します。`scripts/migrate-workbook.ts` が同じ流れの見本です。第0段階でこれを道具にします（作業 0-7）。
-- **`workbookPresentation` に渡すもの：** `palette` はパレットのキーと色の対応、`tileColors` はタイル番号と色の対応です。`tileColors` を渡さないと、手描きマップのセルに色が付きません。以前は手書きの表（1 `#333c57`、2 `#29366f`、3 `#ffcd75`、4 `#2a3d2e`、5 `#8b5a3c`）でした。道具ではタイルの絵で一番多い色から求めるのがよいでしょう。
+- **道具で直す：** `npm run workbook -- <コマンド>` が、読み込み、1つの変更、ゲームと同じ手順での検査、書き戻しを行います。検査で問題が出たら何も書きません。書き戻した後、ゲームが読む内容のうち変わった記録の ID を表示します（例：`Changed: enemy-001`）。
+
+  ```sh
+  npm run workbook -- row enemies 4 attack=6 name=青スライム        # 行を変える・足す（空の値はセルを消す）
+  npm run workbook -- column players bagSize                     # 列を足す（note の前に入る。--after で位置を指定）
+  npm run workbook -- floor 2 10 map=3 enemies=8 items=6 enemySpawns=4:3,5:2 itemSpawns=1:5
+  npm run workbook -- art-get enemy 4 enemy-4.txt                # 絵を文字で取り出す（ファイル名を省くと画面に出す）
+  npm run workbook -- art-set enemy 4 enemy-4.txt                # 文字から絵を描く
+  npm run workbook -- layout-get 1 map-1.txt                     # 手描きマップを文字で取り出す
+  npm run workbook -- layout-set 1 map-1.txt
+  npm run workbook -- --dry-run row enemies 4 attack=6           # 検査と変わる記録の表示だけ
+  npm run workbook -- --file override row enemies 4 attack=6     # 上書きのひな形を直す
+  ```
+
+  - **対象：** 既定は `default.fods`、`--file override` でひな形の `override.fods`。どちらもその場で書き換えます。ほかのワークブックは `--file <パス>` で読み、結果は必ず `--out <別のファイル>` に書きます（既にあるファイルは `--force` がないと上書きしません）。
+  - **絵の文字の形：** 先頭に `size 16`、コマが複数なら `frameRate 4`（省くとコマ数と同じ）。そのあと空行で区切ってコマごとに、1行1ピクセル列の並びを書きます。1文字が1ピクセルで、`.` は透明です。2〜3文字のキーを使う時は、その行をキーごとに空白で区切ります。`#` で始まる行は注釈です。
+  - **絵の置き場所：** 1コマで、積み上げ式のシート（`item-art` など）と大きさが同じなら、そこに積みます。複数コマなら `enemy-art-004` のような専用のシートを作り、積み上げ式の方からは消します。同じ記録の絵が2か所に残ることはありません。
+  - **マップの文字の形：** `startX 3`、`startY 3`、`grid` の行の後にタイル番号を空白区切りで1行ずつ、`placements` の行の後に `enemy 2 27 22` のような配置を1行ずつ。
+  - **新しい列：** 読み込み側（`records.ts`）が知らない列名を足すと、そのシート全体が読めなくなるので、道具は書きません。先に読み込み側に列を足してから使います。
+  - **書き戻しの約束：** 何も変えずに書き戻すと、同じバイト列になります（2026年12月8日に一度書き戻して、行末の空セルだけを取り除きました）。LibreOffice で開いて保存し直したファイルも、ゲームは同じ内容として読みます。
+- **色の扱い：** 書き戻しでは、パレットの色でピクセルのセルを、タイルの色で手描きマップのセルを塗ります。タイルの色は、ワークブックに書かれていた色（`Tile_N` のスタイル）をそのまま使い、新しく描いたタイルは絵で一番多い色を使います。
 - **書き戻しで失われるもの：** セルの値は全部残ります。列幅や色などの見た目は `workbookPresentation` が作り直します。人が LibreOffice で付けた独自の書式は消えます。だから、この方法を使うのは自分たちの `default.fods` とひな形の `override.fods` だけにし、他人の上書きワークブックは上書き保存しないでください（`migrate:workbook` と同じく、別のファイルに書き出します）。
 - **大きさの上限：** 1ファイル2,000万文字、2,000シート、1シート2,000行、1,024列です（`WORKBOOK_LIMITS`）。積み上げ式の絵のシートは16ピクセルの絵1つで18行ほど使うので、1シートに100個ほどが上限です。
 
@@ -140,7 +165,8 @@ LibreOffice は `C:\Program Files\LibreOffice\program\soffice.exe` にありま�
 
 - **テスト用のワークブック。** `testWorkbooks.ts` の `defaultTestBook()` は、5×5の部屋にスライム1体と薬草1つの小さなゲームです。`withChanges((book) => { ... })` で書き換え、`loadTestContent({ defaults, override })` で本物の読み書きと解決を通します。`player()`、`enemy()`、`herb()`、`weapon()`、`armor()`、`roomsMap()`、`smallGrid()` が行やレイアウトを作ります。
 - **問題の文言のテスト。** `resolve.test.ts` は英語の文言の一部を見ています。文言を変えたらテストも直します。
-- **自動プレイ。** `scripts/playtest.ts` の `decide` が1手を決めます。回復、装備、強化、雷、階段探し、未探索への移動を知っています。数字を比べる時は、同じ `--runs` と `--seed` で変更前後を取ります。
+- **自動プレイ。** `src/core/playtestBot.ts` の `PlaytestBot.choose` が1手を決めます。回復、装備、強化、雷、階段探し、未探索への移動を知っています。`playRun(catalog, scenarioId, seed)` が1回分を最後まで遊びます。数字を比べる時は、同じ `--runs` と `--seed` で変更前後を取ります。8,000コマンドで終わらなかった回は「Unfinished」として別に数えます。
+- **結果の見張り。** `src/core/playtestBot.test.ts` は、組み込みのゲームの1回分を保存・復元・リプレイし、シード1〜5の結末（到達階、ターン数、レベルなど）を `src/core/__snapshots__/playtestBot.test.ts.snap` と比べます。ルールや初期データを意図して変えた時は `npx vitest run -u src/core/playtestBot.test.ts` で記録を更新し、コミットにそう書きます。意図していないのに変わった時は原因を調べます。
 - **ブラウザ。** `.claude/launch.json` は追跡していません。無ければ次の内容で作ります。
 
   ```json
@@ -153,6 +179,8 @@ LibreOffice は `C:\Program Files\LibreOffice\program\soffice.exe` にありま�
   }
   ```
 
+  公開サイトのようにサブフォルダから動くかを確かめるには、`dist/` を一時フォルダの `<root>/open-rogue/` にコピーし、そのフォルダを静的に配る小さなサーバー（Node の `http` で20行ほど）を設定に足して、`http://localhost:<port>/open-rogue/` を開きます。
+
 - **ブラウザでの確認のこつ。**
   - 画面が裏に回っていると描画が止まり、スクリーンショットが真っ黒になることがあります。その時は DOM の文字（ターン数、ログ、ダイアログの見出し）で確かめます。
   - キャンバスの中の文字は DOM から読めません。演出の確認はスクリーンショットで行います。
@@ -162,7 +190,9 @@ LibreOffice は `C:\Program Files\LibreOffice\program\soffice.exe` にありま�
 ## ビルドと配布
 
 - **開発：** `npm run dev`。`public/content/` のファイルを保存するとページが再読み込みされます。
-- **通常ビルド：** `npm run build` が `dist/` に出します。ワークブックと音声は別ファイルで、今は `/content/...` という絶対パスで読み込みます。サブフォルダで公開するには相対パスに直す必要があります（作業 0-6）。
+- **通常ビルド：** `npm run build` が `dist/` に出します。ワークブックと音声は別ファイルのままで、スクリプト、ワークブック、音声はページからの相対パスで読み込むので、どのフォルダに置いても動きます。
+- **自動チェック：** `.github/workflows/check.yml` が、push とプルリクエストのたびに、テスト、内容チェック、2つのビルド、30回の自動プレイを行います。
+- **公開サイト：** `.github/workflows/pages.yml` が、`main` が変わるたびにテストと内容チェックを通してから `dist/` を GitHub Pages に公開します。リポジトリの設定で Pages の公開元を「GitHub Actions」にする必要があります。公開サイトからは `content/default/default.fods` をそのままダウンロードできます。
 - **1ファイル版：** `npm run build:standalone` が `dist-standalone/` に出します。ワークブックは文字列として、音声は data URL として1つのスクリプトに入ります。ファイルを取りに行けない場所（Claude のアーティファクトなど）で動かすためのものです。音声は Phaser のローダーを通さず WebAudio で直接デコードしています。
 - **アーティファクト：** オーナーは1ファイル版をアーティファクトとして公開し、リンクでテスターに渡しています。中身は2026年9月19日時点のビルドです。ページは、タイトル、ビルドされた CSS を入れた `<style>`、`<div id="app">`、`game.js` を読む `<script type="module">` だけの HTML と、ビルドされたスクリプトを `game.js` として添えたものでした。**更新はオーナーに頼まれた時だけ**にしてください。
 - **大きさ：** 1ファイル版のスクリプトは約3.8MB（gzip で約0.8MB）です。
@@ -183,3 +213,4 @@ LibreOffice は `C:\Program Files\LibreOffice\program\soffice.exe` にありま�
 - シードを URL で指定できるのは最初の1回だけで、画面から指定する手段はありません。
 - 最高記録は全体で1つだけで、シナリオ別ではありません。
 - 音声13個のうち5個（9月に合成）は、作ったスクリプトが失われています。残り8個は `npm run make:sounds` で作り直せます（[docs/asset-provenance.md](../asset-provenance.md)）。
+- **内容のハッシュに音声の URL が入っています。** `contentHash`（`gameSerialization.ts`）は解決した `ContentPack` 全体から作られ、音声の URL も含みます。URL は読み込み方で変わる（開発サーバー、公開サイト、1ファイル版の data URL）ので、同じワークブックでも環境ごとにハッシュが違い、ある環境のセーブやリプレイを別の環境で読めません。中断セーブ（作業 1-2）は同じ環境で読むので困りませんが、リプレイや救助のコードを人に渡す前（第4段階）に、ルールに関わる内容だけからハッシュを作るよう直してください。
