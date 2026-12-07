@@ -58,7 +58,7 @@
           "additionalProperties": false,
           "required": ["type"],
           "properties": {
-            "type": { "enum": ["Attack", "Wait"] }
+            "type": { "enum": ["Attack", "Wait", "Descend"] }
           }
         },
         {
@@ -67,7 +67,7 @@
           "required": ["type", "slot"],
           "properties": {
             "type": { "enum": ["UseItem", "DropItem"] },
-            "slot": { "type": "integer", "minimum": 0, "maximum": 7 }
+            "slot": { "type": "integer", "minimum": 0, "maximum": 39 }
           }
         },
         {

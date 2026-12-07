@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { ContentCatalog } from "./content";
-import { enemy, loadTestContent, withChanges } from "./fixtures/testWorkbooks";
+import { enemy, loadTestContent, smallGrid, withChanges } from "./fixtures/testWorkbooks";
 import { GameEngine } from "./GameEngine";
 import { SessionCompatibilityError, SessionIntegrityError, SessionValidationError } from "./gameSerialization";
-import type { GameCommand, GameCommandResult, GameSave } from "./gameProtocol";
+import { MAX_BAG_SIZE, type GameCommand, type GameCommandResult, type GameSave } from "./gameProtocol";
 
 describe("deterministic game sessions", () => {
   it("routes commands through ordered, numbered domain events", () => {
@@ -107,6 +107,30 @@ describe("deterministic game sessions", () => {
     const nextOriginal = original.dispatch({ type: "MovePlayer", direction: "southeast" });
     const nextRestored = restored.dispatch({ type: "MovePlayer", direction: "southeast" });
     expect(projectResult(nextRestored)).toEqual(projectResult(nextOriginal));
+  });
+
+  it("restores and replays sessions that take the stairs and use any bag slot", () => {
+    const { catalog } = loadTestContent({
+      defaults: withChanges((book) => {
+        book.grids.set(1, smallGrid({ placements: [] }));
+        book.floors = [
+          { scenario: 1, floor: 1, map: 1 },
+          { scenario: 1, floor: 2, map: 1 },
+        ];
+      }),
+    });
+    const original = new GameEngine(catalog, "scenario-001", { seed: 2024 });
+    original.dispatch({ type: "MovePlayer", direction: "southeast" });
+    original.dispatch({ type: "MovePlayer", direction: "southeast" });
+    original.dispatch({ type: "Descend" });
+    original.dispatch({ type: "UseItem", slot: MAX_BAG_SIZE - 1 });
+    original.dispatch({ type: "DropItem", slot: 12 });
+    expect(original.snapshot().floor).toBe(2);
+
+    const restored = GameEngine.restore(catalog, original.serialize(), "stairs save");
+    expect(restored.snapshot()).toEqual(original.snapshot());
+    const replayed = GameEngine.replay(catalog, original.serializeReplay(), "stairs replay");
+    expect(replayed.engine.snapshot()).toEqual(original.snapshot());
   });
 
   it("replays the command log to the same events and final snapshot", () => {
