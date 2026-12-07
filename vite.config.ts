@@ -31,6 +31,8 @@ export default defineConfig(({ mode }) =>
         },
       }
     : {
+        // Relative asset paths, so the build runs from any folder.
+        base: "./",
         plugins: [reloadOnContentChange()],
         server: {
           port: 5173,

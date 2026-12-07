@@ -21,8 +21,9 @@ const RESTART_CONFIRM_MS = 2200;
 const RESULT_DELAY_MS = 1100;
 const BEST_RECORD_KEY = "open-rogue.best-record";
 
-const defaultWorkbook = { url: "/content/default/default.fods", source: "default.fods", baseUrl: "/content/default/" };
-const overrideWorkbook = { url: "/content/override/override.fods", source: "override.fods", baseUrl: "/content/override/" };
+// Relative to the page, so the game also runs from a subfolder such as a GitHub Pages project site.
+const defaultWorkbook = { url: "content/default/default.fods", source: "default.fods", baseUrl: "content/default/" };
+const overrideWorkbook = { url: "content/override/override.fods", source: "override.fods", baseUrl: "content/override/" };
 
 const NUMPAD_DIRECTIONS: Record<string, Direction> = {
   Numpad8: "north",

@@ -1,0 +1,25 @@
+# Runs the same checks as a developer before every merge: tests, the workbooks, both builds, and a short playtest.
+name: Check
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run validate:content
+      - run: npm run build
+      - run: npm run build:standalone
+      - run: npm run playtest -- --runs 30
