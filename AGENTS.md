@@ -6,9 +6,11 @@ This file is the product and engineering authority for future work in this works
 
 The current proof of concept is evidence and reusable scaffolding, not a finished product specification. If code and this direction disagree, preserve user data and working behavior, then move the code toward this direction in small, tested steps.
 
+The roadmap, its tasks, and the notes an implementer needs live in `docs/plan/` (written in Japanese). Start with `docs/plan/README.md`.
+
 ## Product Definition
 
-Open Rogue is a spreadsheet-driven roguelike with an immediately playable runtime. Creators define the whole game in spreadsheet workbooks, and people and external AI coding agents work on the same workbook files.
+Open Rogue is a spreadsheet-driven roguelike with an immediately playable runtime. Its built-in game is a turn-based dungeon crawl in the tradition of Japanese mystery-dungeon games, and it comes first: it must be worth playing for its own sake, because it is both what people play and the template creators start from (see the 2026-12-07 decision). Creators define the whole game in spreadsheet workbooks, and people and external AI coding agents work on the same workbook files.
 
 Its first customer is a creator who has characters, enemies, items, and scenario ideas but does not want to learn a general-purpose game engine before trying those ideas. The product must help that creator go from an idea to a short, shareable roguelike scenario, then revise it through play.
 
@@ -22,7 +24,7 @@ The initial promise is deliberately narrow:
 
 Open Rogue is not:
 
-- a single roguelike whose content happens to be configurable;
+- a closed game: the built-in dungeons are the flagship, and every enemy, item, floor, and drawing in them stays workbook data that an override can replace;
 - a general-purpose 2D or 3D game engine;
 - a chat wrapper that produces uninspectable game code;
 - an AI client: Open Rogue itself does not call AI models or embed an assistant (see Decision Record);
@@ -90,6 +92,27 @@ This supersedes "Each record occupies exactly one sheet" and the spawn boards of
 - The play view always shows 17 × 11 tiles around the player (`VIEW_COLUMNS` and `VIEW_ROWS` in `src/scene/RogueScene.ts`): 17 columns cover the sight radius on both sides, and 11 rows match what computer screens showed before. Screen size changes how large the tiles are drawn, never how much of the dungeon is visible, so a run is equally hard on a phone and a computer. Spare space goes to the interface, not to more map.
 - On touch screens, touching the map faces the player toward the touch without spending a turn, sliding re-aims, and lifting the finger steps one tile that way. The touch pad remains.
 
+### 2026-09-17: Stairs Are Taken On Purpose, And Settings Are Preferences
+
+- Stepping onto the stairs only stops there. A `Descend` command takes them, and the interface asks first unless the player turns the question off.
+- Bag size is player data: the `bagSize` column of the players sheet, 20 when empty and at most 40.
+- The settings screen (sound, the stairs question, the map, the diagonal key wait, tapping the map) holds presentation and input preferences kept in the browser. Settings never change rules or difficulty; anything that would belongs in the workbooks.
+
+### 2026-09-19: The Game Is In Japanese
+
+- Everything a player sees is Japanese: the interface, game messages, item explanations, and the built-in content and in-sheet guidance of the shipped workbooks.
+- Workbook column names, sheet names, and choice values stay English because they are identifiers. Workbook problem messages, command-line tools, and developer documents are still English.
+
+### 2026-12-07: The Game Comes First, In Public
+
+- The target experience is a turn-based dungeon crawl in the tradition of Japanese mystery-dungeon games; the owner's reference is Shiren the Wanderer. This matches the owner's 2025 plans for the earlier Pyxel versions of OpenRogue: an open-source roguelike that anyone can add monsters and items to, mod distribution, turn and time records, replays, and a Shiren-style rescue system.
+- Development order: (0) secure the foundation, (1) long dungeons with suspend saves and a 99-floor scenario, (2) mystery-dungeon mechanics, (3) modding and distribution from the browser, (4) records, replays, and rescue. `docs/plan/` is the roadmap, written in Japanese so the owner can steer it. This supersedes the earlier order, which proved the creator loop before adding game depth, and the earlier advice not to expand combat depth first.
+- Every new mechanic is workbook data: a column, a row, or a sheet that an override can change, documented and validated like the rest. Game depth and what creators can build grow together.
+- Hunger, unidentified items, and shops are all in scope.
+- The repository will be public. The license and what happens to the existing history are settled with the owner before publishing (see `docs/plan/stage-0-foundation.md`).
+- Hosted accounts, paid plans, and a marketplace stay deferred until creators actually share mods.
+- Implementation is delegated to an AI coding agent (Claude Opus 5.5 at the time of this decision); the documents in `docs/plan/` are its brief.
+
 ## Commercial Thesis
 
 Generic no-code game creation and generic AI assistance are already crowded categories. Open Rogue should not compete on the number of genres, export targets, or generated asset types. Its advantage must be that a constrained roguelike model makes every edit—in a spreadsheet application or by an external AI agent—understandable, validation strong, playtesting immediate, and completed creations more likely.
@@ -107,7 +130,7 @@ AI generation is not the product. The product is the creator's confidence that t
 
 ## Current Repository Reality
 
-As of September 2026, the useful foundation is:
+As of December 2026, the useful foundation is:
 
 - TypeScript, Vite, and Phaser provide a browser-playable prototype.
 - All game data, including pixel art, is read from `public/content/default/default.fods` and `public/content/override/override.fods` in workbook format version 4: list sheets with one row per record, a floors sheet with spawn lists across each row, `map-NNN` layout sheets, a shared palette, stacked still drawings, and one sheet per animated drawing. `docs/workbook-format.md` documents every sheet and the override rules.
@@ -115,9 +138,9 @@ As of September 2026, the useful foundation is:
 - The game refuses to start when the default workbook is invalid; override problems are shown in the in-game menu and never stop the game.
 - `npm run validate:content` runs the same resolution for people and agents, reports missing sound files, and notes records drawn with placeholder art.
 - The Vite dev server reloads the page when a workbook or content file is saved.
-- `src/core/GameEngine.ts` contains renderer-independent turn-based rules: eight-direction movement with facing, an attack command whose swings always spend a turn, field of view with explored memory, enemy AI with pathfinding (chaser, wander, guard, and two-action speed), combat with variance and critical hits, experience and levels, weapon and armor equipment with upgrades, enemy drops, dropping items, an eight-slot bag with declarative item effects, and multi-floor scenarios with seeded rooms-and-corridors generation (`src/core/mapGenerator.ts`). `src/core/itemText.ts` explains items in plain sentences.
+- `src/core/GameEngine.ts` contains renderer-independent turn-based rules: eight-direction movement with facing, an attack command whose swings always spend a turn, field of view with explored memory, enemy AI with pathfinding (chaser, wander, guard, and two-action speed), combat with variance and critical hits, experience and levels, weapon and armor equipment with upgrades, enemy drops, dropping items, a bag sized by the player record with declarative item effects, and multi-floor scenarios whose stairs are taken with a descend command, with seeded rooms-and-corridors generation (`src/core/mapGenerator.ts`). `src/core/itemText.ts` explains items in plain sentences.
 - The Phaser scene (`src/scene/RogueScene.ts`) turns workbook pixel art into textures and animations and animates domain events: walking with a bob, swings, hits and critical hits, deaths, drops, pickups, item effects, level-ups, and floor transitions, with fog of war, enemy HP bars, and a facing marker.
-- The HTML interface (`src/ui/`, wired up in `src/main.ts`) adapts to desktop, tablet, and phone portrait and landscape layouts around a fixed 17 × 11 tile view: a sidebar or status bar, a touch pad and touch-to-step on the map that send the same commands as the keyboard, a bag with item details and equipment comparisons, a minimap, a log, a menu, and title and result screens.
+- The HTML interface (`src/ui/`, wired up in `src/main.ts`) adapts to desktop, tablet, and phone portrait and landscape layouts around a fixed 17 × 11 tile view: a sidebar or status bar, a touch pad and touch-to-step on the map that send the same commands as the keyboard, a bag with item details and equipment comparisons, a stairs question, a settings screen whose preferences are kept in the browser, a minimap, a log, a menu, and title and result screens.
 - `npm run playtest` plays the start scenario headlessly with a simple bot over many seeds and reports how often it escapes and where it falls.
 - `GameEngine` accepts typed commands, emits ordered domain events, records seeded randomness, and supports versioned save/restore and replay documents.
 - Save restoration verifies engine and content compatibility and reproduces the saved state from its command history before accepting it.
@@ -127,10 +150,16 @@ As of September 2026, the useful foundation is:
 
 This is a playable prototype, not yet a finished authoring product. Important gaps include:
 
-- the built-in First Delving uses 1 scenario, 3 maps, 7 boards, 1 player, 8 enemies, 15 items, and 5 tiles; every other 1–100 slot is a deliberately plain placeholder;
+- the built-in はじまりの迷宮 (First Delving) uses 1 scenario of 5 floors, 3 maps, 1 player, 8 enemies, 15 items, and 5 tiles, and a scenario can have at most 20 floors; every other 1–100 slot is a deliberately plain placeholder;
 - item effects are limited to heal, attackUp, defenseUp, maxHpUp, weaponUp, armorUp, teleport, blast, and reveal, and enemy AI to chaser, wander, and guard; there are no status effects, ranged attacks, thrown items, or shops;
 - balance has been checked with the headless playtest bot (`npm run playtest`), not yet by observing players, and the bot times its swings better than a new player;
 - there is no in-game save UI, no export of a playable package, and no way to load a different override workbook without replacing the file;
+- only the start scenario can be played, and nothing pressures the player to keep moving: enemies appear only when a floor is entered, HP regenerates for free, and there is no hunger;
+- the same seed reproduces only the first floor, because floor generation draws from the same random stream as combat, so later floors depend on what the player did;
+- the save and replay JSON Schemas list every command, effect, category, and state field, so each addition must be mirrored there; a missing `Descend` entry made multi-floor saves impossible to restore until December 2026, and no test yet round-trips a full run;
+- workbook problem messages and command-line output are English while the game is Japanese;
+- the repository has no remote, no continuous checks, no license file, and no asset provenance record;
+- the scripts that once generated `default.fods` are gone, so the workbook is its own only original, and there is no in-repo tool for bulk edits yet;
 - the HUD is rebuilt as HTML after each turn, and every floor change rebuilds all tile images;
 - LibreOffice colors only the default palette keys in pixel cells; keys a creator adds show as plain letters unless they add conditional formatting;
 - the production bundle is large for the size of the experience;
@@ -185,7 +214,7 @@ Do not build editor screens (see Decision Record). Introduce a component UI fram
 - **Guards are not validation.** Shipped workbooks may lock headers, block row and column insertion, and offer value lists, but the reader must never depend on them.
 - **Safe sound paths.** Sound paths are relative to the workbook's folder; reject absolute paths, URLs, `..`, and unsupported file types. When an override sound cannot be loaded at runtime, use the default record's file.
 - **Safe reading.** Treat workbooks as hostile input: allow no document type declarations or custom entity expansion, and cap the file size, sheets, rows, and columns.
-- **Format changes.** When the format changes, bump the workbook `version`, document the change, and provide a migration for existing workbooks.
+- **Format changes.** Add new columns, sheets, and choice values as optional additions that leave existing override workbooks readable; these do not change the workbook `version`. A change that would stop existing override workbooks from being read, such as a renamed or newly required column or a changed meaning, bumps the `version`, is documented, and ships with a migration.
 
 ### Authoring Contract
 
@@ -244,47 +273,32 @@ Open Rogue does not call AI providers locally or through hosted services, so it 
 
 Treat every workbook and asset as untrusted input, whether it was edited in a spreadsheet application, changed by an external AI agent, or received from someone else. Sanitize rendered text, restrict asset types and URLs, defend archive extraction against path traversal and decompression abuse, cap file and project sizes, and fail closed on executable content.
 
+Open Rogue borrows mechanics, not names: do not use other companies' titles, characters, monster names, or art in the game, its workbooks, or its public pages.
+
 Track asset origin, author, license, and AI-generation status. Before public publishing, implement reporting, unpublish/takedown, moderation state, blocklists where appropriate, and an operator audit trail. Establish terms, privacy handling, age assumptions, and a copyright process before accepting public user content or payment.
 
 ## Development Roadmap And Gates
 
-The dates are less important than the exit criteria. Do not advance a phase because a checklist looks busy; advance when the user outcome is demonstrated.
+The roadmap is `docs/plan/` (see the 2026-12-07 decision). Its stages, in order:
 
-### Phase 0: Make The Foundation Safe To Extend
+0. **Foundation.** Commit and publish the repository, add continuous checks and a public URL, and add a tool for editing the default workbook in place.
+1. **Long dungeons.** Suspend saves, dungeons that depend only on the seed and the floor number, scenario selection, up to 99 floors, hunger and natural enemy spawns, recolored drawings for enemy tiers, and a first 99-floor scenario.
+2. **Mystery-dungeon mechanics.** Throwing and arrows, status effects, staves, enemy abilities, traps, unidentified items, monster houses, and shops, each as workbook data.
+3. **Modding and distribution.** Loading an override workbook in the browser, Japanese problem messages, sharing a mod as a file, a link, or a single HTML file, and a first-mod guide tested with real people.
+4. **Records, replays, and rescue.** Per-scenario records, a timer, a daily dungeon, replay codes, and rescue by code.
 
-Completed so far:
+Each stage document lists its tasks and exit criteria. The dates are less important than the exit criteria. Do not advance a stage because a checklist looks busy; advance when its outcome is demonstrated.
+
+### Foundation Already In Place
 
 - Git was initialized on `main` with the original PoC as a baseline commit.
 - Typed commands, ordered domain events, seeded randomness, versioned save/restore, and replay were added without changing the visible play loop.
 - Save and replay JSON Schemas plus deterministic, corruption, and compatibility tests were added.
-- Game data moved from a JSON content pack to default and override `.fods` workbooks with per-record fallback, cell-level diagnostics, a validation CLI, and reload on save.
+- Game data moved from a JSON content pack to default and override `.fods` workbooks with fallback part by part, cell-level diagnostics, a validation CLI, reload on save, and a migration tool for format version 3.
 
-Build next:
+### The Creator Loop Gate
 
-1. Add continuous checks for workbook validation, tests, and the production build.
-2. Add migration tooling when the workbook format version changes.
-3. Establish asset provenance and an explicit project/content license decision before external distribution.
-
-Exit gate:
-
-- the default workbook passes validation and loads through the versioned workbook format;
-- invalid default data never reaches the renderer, invalid override data falls back, and both receive actionable diagnostics;
-- the same resolution runs in tests, the CLI, and the game;
-- a recorded headless run is deterministic;
-- core tests cover movement, collision, combat, enemy turns, items, objectives, win/loss, save/load, and malformed workbooks.
-
-### Phase 1: Prove The Creator Loop
-
-Build next:
-
-1. A polished starter workbook whose sheets explain themselves, and a first-override tutorial.
-2. Placeholder slots that are easy to find and fill, with guidance on which sheets to copy for a new enemy, item, map, or scenario.
-3. Loading a chosen override workbook and its assets in the browser without a development server.
-4. Problem reports that a non-programmer can act on, refined by observing real users.
-5. Lossless export of a playable package with both workbooks and all assets.
-6. CLI checks for external agents: workbook validation and headless playtest runs.
-
-Exit gate:
+Stage 3 is where the creator loop is proven. Its exit gate:
 
 - at least five target users can make a distinct playable scenario without developer intervention;
 - median time from a fresh copy to first successful playtest of a change is at most 15 minutes;
@@ -292,9 +306,11 @@ Exit gate:
 - no test session loses creator data;
 - every workbook change, including one made by an external agent, is validated before play, and every problem can be traced to a sheet and cell.
 
-### Phase 2: Private Alpha And Sharing
+### Later: Hosted And Commercial Phases
 
-Build only after Phase 1 evidence:
+Build these only after the creator loop gate is passed and creators actually share what they make.
+
+#### Private Alpha And Sharing
 
 - stable project IDs and local version history;
 - hosted project storage as an optional convenience;
@@ -312,7 +328,7 @@ Exit gate for an invited cohort of at least 20 target creators:
 - support issues and hosting cost per activated creator are measurable;
 - critical publish, privacy, moderation, and data-recovery paths are tested.
 
-### Phase 3: Paid Beta
+#### Paid Beta
 
 The free product should retain local creation, playtesting, export, and basic public play. Charge for recurring service value such as:
 
@@ -326,7 +342,7 @@ Do not use export lock-in, data recovery, or essential bug fixes as monetization
 
 Before calling the product commercially validated, observe repeated use and willingness to pay. A useful early gate is at least five unrelated paying customers who have each completed the create -> playtest -> keep/share loop. Revenue without creator activation is not sufficient evidence.
 
-### Phase 4: Ecosystem, Only After Retention
+#### Ecosystem, Only After Retention
 
 Collaboration, remix graphs, creator profiles, template discovery, marketplace revenue share, and trusted extension APIs may become defensible advantages. Build them only after creators repeatedly finish and share projects. A marketplace with too few good creations creates moderation and operational cost without user value.
 
@@ -370,30 +386,22 @@ A feature is not complete merely because the happy path renders once.
 - Performance work should measure workbook loading, playtest startup, and bundle/loading cost on ordinary hardware.
 - A changed creation workflow must be tested by actually editing a workbook and playing the result, not only by running the build.
 
-Prefer a small number of polished, composable primitives over many unfinished systems. Do not add multiplayer, 3D, procedural world generation, native mobile apps, a public marketplace, or arbitrary scripting before the Phase 1 creator loop passes its gate.
+Prefer a small number of polished, composable primitives over many unfinished systems: finish one mechanic through data, documentation, default content, interface, bot, and tests before starting the next. Do not add multiplayer, 3D, native mobile apps, accounts, a public marketplace, or arbitrary scripting before the creator loop gate is passed.
 
-## First Implementation Order
+## Implementation Order
 
-Workbook-based game data with per-record fallback and the deterministic command/event/save/replay engine have landed. Unless current evidence reveals a more urgent data-loss or security defect, continue with:
+Follow the stages of `docs/plan/` in order, unless current evidence reveals a more urgent data-loss or security defect. Within a stage, take one task through its whole path before starting the next: types and engine, workbook parsing, `docs/workbook-format.md`, the default workbook, Japanese text, interface and input, the playtest bot, tests, and the save schemas.
 
-1. Grow the default workbook into a polished starter game within the 1–100 number ranges.
-2. Improve in-sheet guidance and the Workbook panel by observing creators make a first override.
-3. Load a chosen override workbook and its assets in the browser without a development server.
-4. Export a playable package with both workbooks and all assets.
-5. Extend declarative content (item effects, enemy behaviors, scenario rules) through the workbook format.
-6. Add headless playtest commands for external agents.
-7. Add optional hosted publishing and measure the activation funnel.
+Game depth is welcome (see the 2026-12-07 decision), but only as workbook data and one mechanic at a time. Do not add mechanics that a creator cannot change from a workbook, and do not generate many assets to make a demo look busier.
 
-Do not begin by expanding combat depth or generating many assets. Those can make the demo look busier without proving that people can finish creations.
-
-## Codex Working Rules
+## Agent Working Rules
 
 Before changing code:
 
-- read this file, `README.md`, `package.json`, and the files governing the affected layer;
+- read this file, `docs/plan/README.md`, `docs/plan/handover.md`, the plan document of the stage you are working on, `README.md`, `package.json`, and the files governing the affected layer;
 - inspect the actual workspace state and do not assume Git exists or the worktree is clean;
-- identify which phase and exit criterion the change advances;
-- preserve unrelated user work and do not initialize, commit, publish, or deploy unless requested.
+- identify which stage, task, and exit criterion the change advances;
+- preserve unrelated user work and do not initialize, commit, push, publish, or deploy unless requested.
 
 While changing code:
 
@@ -401,12 +409,16 @@ While changing code:
 - do not add built-in AI features, AI provider SDKs, or AI credentials (see Decision Record);
 - do not build in-app data editors (see Decision Record);
 - make content changes through the canonical workbooks under `public/content`, never by editing `dist`;
+- never regenerate `public/content/default/default.fods` from scratch: read it, change it, and write it back (see `docs/plan/handover.md`);
 - extend the workbook parser, `docs/workbook-format.md`, and tests before relying on new content fields;
 - never write to a creator's workbooks from the game, and make tools that write workbooks preserve content they do not understand;
 - preserve backwards compatibility or provide an explicit migration;
+- mirror every new command, effect, category, and state field in the save and replay schemas, and bump `ENGINE_VERSION` when rules, messages, or state change;
+- write everything a player sees in Japanese, and keep identifiers in English;
 - add tests proportional to the risk;
 - keep error messages actionable for a non-programmer;
-- avoid unrelated rewrites and speculative abstractions.
+- avoid unrelated rewrites and speculative abstractions;
+- when a task is finished or the plan changes, update the status and the change log in `docs/plan/`.
 
 Baseline verification is:
 
@@ -416,16 +428,17 @@ npm run validate:content
 npm run build
 ```
 
-Add relevant integration, browser, export, or security checks as those surfaces appear. Report bundle warnings and other degraded checks; do not hide them by weakening thresholds without measurement.
+When rules or built-in content change, also run `npm run playtest` before and after and report both results. Add relevant integration, browser, export, or security checks as those surfaces appear. Report bundle warnings and other degraded checks; do not hide them by weakening thresholds without measurement.
 
 When choosing between tasks, ask in order:
 
-1. Does this help a target creator reach a shareable playable result faster?
-2. Does it make a creator's project safer, clearer, more portable, or more recoverable?
-3. Does it improve the quality of the thing they can make, not just the tool's feature count?
-4. Does it produce evidence about activation, retention, willingness to pay, reliability, or cost?
+1. Does this advance the current stage of `docs/plan/` toward its exit criteria?
+2. Does this help a target creator reach a shareable playable result faster?
+3. Does it make a creator's project safer, clearer, more portable, or more recoverable?
+4. Does it improve the quality of the thing they can make, not just the tool's feature count?
+5. Does it produce evidence about activation, retention, willingness to pay, reliability, or cost?
 
-If the answer to all four is no, keep the task out of the near-term roadmap.
+If the answer to all five is no, keep the task out of the near-term roadmap.
 
 ## Commercial V1 Definition Of Done
 
