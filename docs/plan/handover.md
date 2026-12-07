@@ -189,6 +189,7 @@ LibreOffice は `C:\Program Files\LibreOffice\program\soffice.exe` にありま�
 
 ## ビルドと配布
 
+- **リポジトリと公開サイト：** https://github.com/openceo2025/OpenRogue 、https://openceo2025.github.io/OpenRogue/ 。2025年の Pyxel 版は `openceo2025/OpenRogue-pyxel`（アーカイブ済み、読むだけ）。
 - **開発：** `npm run dev`。`public/content/` のファイルを保存するとページが再読み込みされます。
 - **通常ビルド：** `npm run build` が `dist/` に出します。ワークブックと音声は別ファイルのままで、スクリプト、ワークブック、音声はページからの相対パスで読み込むので、どのフォルダに置いても動きます。
 - **自動チェック：** `.github/workflows/check.yml` が、push とプルリクエストのたびに、テスト、内容チェック、2つのビルド、30回の自動プレイを行います。

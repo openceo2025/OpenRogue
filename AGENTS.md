@@ -148,7 +148,7 @@ As of December 2026, the useful foundation is:
 - `GameEngine` accepts typed commands, emits ordered domain events, records seeded randomness, and supports versioned save/restore and replay documents.
 - Save restoration verifies engine and content compatibility and reproduces the saved state from its command history before accepting it.
 - Vitest covers the `.fods` reader and writer (including a LibreOffice-saved fixture), list sheets and header problems, floors and spawn lists, layouts, stacked and animated drawings, the palette, part-by-part override resolution and fallback, version 3 migration, number ranges, movement, facing and attacks, combat, equipment and upgrades, drops, spawns, item effects, win/loss, save/restore, replay, and corrupt-session rejection. The tests and production build pass.
-- The workspace is a Git repository, licensed under MIT, with a Japanese README for players and modders.
+- The workspace is a Git repository, public at https://github.com/openceo2025/OpenRogue under the MIT license, with a Japanese README for players and modders. The game is published at https://openceo2025.github.io/OpenRogue/ whenever `main` changes.
 - There is no AI integration in the codebase, by decision (see Decision Record).
 
 This is a playable prototype, not yet a finished authoring product. Important gaps include:
@@ -162,7 +162,6 @@ This is a playable prototype, not yet a finished authoring product. Important ga
 - the save and replay JSON Schemas list every command, effect, category, and state field, so each addition must be mirrored there; a missing `Descend` entry made multi-floor saves impossible to restore until December 2026, and a whole-run test now catches such omissions;
 - the content hash that saves and replays are checked against includes sound URLs, which differ between the dev server, the published site, and the standalone build, so a session recorded in one cannot be loaded in another;
 - workbook problem messages and command-line output are English while the game is Japanese;
-- the repository has no remote yet, so the workflows have not run and the game has no public URL;
 - the scripts that once generated `default.fods` are gone, so the workbook is its own only original, and five of the sound effects cannot be regenerated;
 - the HUD is rebuilt as HTML after each turn, and every floor change rebuilds all tile images;
 - LibreOffice colors only the default palette keys in pixel cells; keys a creator adds show as plain letters unless they add conditional formatting;
