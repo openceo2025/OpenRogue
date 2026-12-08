@@ -176,6 +176,45 @@ describe("GameEngine", () => {
     expect(engine.descend().snapshot).toMatchObject({ status: "won", onStairs: false });
   });
 
+  it("lays out every floor from the seed and the floor number alone, whatever the player did before", () => {
+    // A wandering enemy shut in a pocket draws from the run's random numbers every turn.
+    const grid = [...room(12).slice(0, 4), [2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2], [2, 1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2], [2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2]];
+    const { catalog } = loadTestContent({
+      defaults: withChanges((book) => {
+        book.enemies.set(1, enemy({ ai: "wander" }));
+        layout(book, { grid, placements: [["enemy", 1, 1, 5]] });
+        book.maps.set(2, roomsMap({ width: 30, height: 20, rooms: 5 }));
+        book.floors = [
+          { scenario: 1, floor: 1, map: 1 },
+          { scenario: 1, floor: 2, map: 2, enemies: 3, enemySpawns: [[1, 1]], items: 3, itemSpawns: [[1, 1]] },
+        ];
+      }),
+    });
+    const secondFloor = (waits: number) => {
+      const engine = new GameEngine(catalog, "scenario-001", { seed: 4242 });
+      for (let wait = 0; wait < waits; wait += 1) engine.wait();
+      engine.movePlayer("southeast");
+      engine.movePlayer("southeast");
+      for (let step = 0; step < 7; step += 1) engine.movePlayer("east");
+      const snapshot = engine.descend().snapshot;
+      expect(snapshot.floor).toBe(2);
+      return {
+        cells: snapshot.map.cells,
+        start: snapshot.map.playerStart,
+        placed: snapshot.entities.filter((entity) => entity.kind !== "player").map((entity) => [entity.definitionId, entity.position]),
+        draws: engine.serializableState().random.draws,
+      };
+    };
+
+    const direct = secondFloor(0);
+    const delayed = secondFloor(3);
+
+    expect(delayed.draws).toBeGreaterThan(direct.draws);
+    expect(delayed.cells).toEqual(direct.cells);
+    expect(delayed.start).toEqual(direct.start);
+    expect(delayed.placed).toEqual(direct.placed);
+  });
+
   it("generates connected rooms maps from the seed", () => {
     const changes = (book: TestBook) => {
       book.maps.set(2, roomsMap({ width: 40, height: 24, rooms: 6 }));

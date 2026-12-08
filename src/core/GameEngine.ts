@@ -38,7 +38,7 @@ import {
 } from "./gameProtocol";
 import { itemDisplayName, TELEPORT_MIN_DISTANCE } from "./itemText";
 import { generateRoomsMap } from "./mapGenerator";
-import { createRandomState, drawRandomInt } from "./seededRandom";
+import { createRandomState, deriveSeed, drawRandomInt } from "./seededRandom";
 import type {
   CombatPower,
   Direction,
@@ -304,9 +304,19 @@ export class GameEngine {
     return this.state;
   }
 
-  /** Lays out a floor, places the player at its start, and spawns the floor's enemies and items. */
-  private enterFloor(floorNumber: number, player: EntityInstance, events?: GameEvent[]): void {
+  /**
+   * Lays out a floor, places the player at its start, and spawns the floor's enemies and items. All of it comes
+   * from a stream of random numbers made from the run's seed and the floor number alone, so everyone who plays a
+   * seed gets the same floors whatever they did on the floors before.
+   */
+  private enterFloor(floorNumber: number, player: EntityInstance): void {
     const floor = this.scenario.floors[floorNumber - 1];
+    let random = createRandomState(deriveSeed(this.state.random.seed, floorNumber));
+    const roll = (range: number) => {
+      const draw = drawRandomInt(random, range);
+      random = draw.state;
+      return draw.value;
+    };
     const definition = this.catalog.maps.get(floor.mapId);
     if (!definition) throw new Error(`Unknown map ${floor.mapId}`);
     const map: FloorMap =
@@ -319,11 +329,7 @@ export class GameEngine {
             cells: definition.cells.map((row) => [...row]),
             playerStart: { ...definition.playerStart },
           }
-        : generateRoomsMap(
-            definition,
-            this.scenario.goalTileId,
-            this.randomInt(0x7fffffff, `floor:${floorNumber}:layout`, events),
-          );
+        : generateRoomsMap(definition, this.scenario.goalTileId, roll(0x7fffffff));
     this.state.floor = floorNumber;
     this.state.map = map;
     this.state.explored = Array.from({ length: map.height }, () => "0".repeat(map.width));
@@ -334,18 +340,18 @@ export class GameEngine {
         this.state.entities.push(this.instantiate(placement.definitionId, placement));
       }
     }
-    this.spawnFrom(floor.enemySpawns, floor.enemies, `floor:${floorNumber}:enemies`, events);
-    this.spawnFrom(floor.itemSpawns, floor.items, `floor:${floorNumber}:items`, events);
+    this.spawnFrom(floor.enemySpawns, floor.enemies, roll);
+    this.spawnFrom(floor.itemSpawns, floor.items, roll);
     this.updateExplored();
   }
 
-  private spawnFrom(entries: SpawnEntry[], count: number, purpose: string, events?: GameEvent[]): void {
+  private spawnFrom(entries: SpawnEntry[], count: number, roll: (range: number) => number): void {
     if (entries.length === 0) return;
     for (let index = 0; index < count; index += 1) {
       const positions = this.openPositions(this.state.map.playerStart, SPAWN_MIN_DISTANCE);
       if (positions.length === 0) return;
-      const definitionId = pickSpawn(entries, this.randomInt(totalWeight(entries), `${purpose}:entry`, events));
-      const position = positions[this.randomInt(positions.length, `${purpose}:position`, events)];
+      const definitionId = pickSpawn(entries, roll(totalWeight(entries)));
+      const position = positions[roll(positions.length)];
       this.state.entities.push(this.instantiate(definitionId, position));
     }
   }
@@ -682,7 +688,7 @@ export class GameEngine {
   private reachGoal(player: EntityInstance, events: GameEvent[]): void {
     if (this.state.floor < this.scenario.floors.length) {
       const next = this.state.floor + 1;
-      this.enterFloor(next, player, events);
+      this.enterFloor(next, player);
       this.emit(events, { type: "FloorChanged", floor: next, mapId: this.state.map.mapId });
       this.logMessage(
         {
