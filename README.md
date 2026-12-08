@@ -73,7 +73,7 @@ npm run migrate:workbook                  # 形式バージョン3のワーク�
 ```
 
 - **内容の検査：** `npm run validate:content` は、上書きで使われなかった部分と直すべきセル、見つからない音声ファイルを一覧にし、直すことがあれば失敗で終わります。`--default <file>`、`--override <file>`、`--no-override` で別のファイルを調べられます。
-- **自動プレイ：** `npm run playtest` は、開始シナリオを簡単なボットで何度も遊び、脱出率と倒れた階を出します。`--runs` と `--seed` で回数と最初のシードを変えられます。
+- **自動プレイ：** `npm run playtest` は、開始シナリオを簡単なボットで何度も遊び、脱出率、倒れた階と相手、餓死の数、節目の階に着いたターンとレベルを出します。`--scenario 2` で別のシナリオを、`--runs` と `--seed` で回数と最初のシードを変えられます。
 - **同じシードなら同じ結果：** 入力はすべて型の決まったコマンドとしてエンジンに入り、番号付きのイベントの列が返ります。乱数はシードから引くので、同じシードと同じ操作で同じ冒険になります。`GameEngine.serialize()` はセーブを、`serializeReplay()` はシードと操作だけのリプレイを書き出し、`GameEngine.restore()` と `GameEngine.replay()` は読み込む前に、バージョンと内容が合っているかを確かめます。
 
 開発の方針は [AGENTS.md](AGENTS.md)、開発計画は [docs/plan/](docs/plan/README.md)、素材の出どころは [docs/asset-provenance.md](docs/asset-provenance.md) にあります。

@@ -7,12 +7,32 @@ import type { EntityInstance, GameSnapshot, InventoryItem, Position } from "./ty
 /**
  * A simple bot that plays a scenario, for balance checks and tests. It heals when hurt, eats when hungry,
  * equips better gear, faces and attacks adjacent enemies, swings at the air to let approaching enemies step
- * in, rests out of sight unless starving, and otherwise heads for known stairs or the nearest unexplored area.
+ * in, rests out of sight unless short of food, picks up what it sees, and otherwise heads for known stairs or the
+ * nearest unexplored area.
  */
+
+/** Air swings at an enemy that stays where it is before the bot stops waiting for it to come closer. */
+const MAX_AIR_SWINGS = 2;
+/** Copies of an item other than food the bot carries before it leaves more behind. */
+const MAX_COPIES = 2;
 
 /** Commands in a row that did not advance the turn before the bot waits instead. */
 const STALL_LIMIT = 12;
+/** The fewest commands a run may take before it is called unfinished. */
 export const DEFAULT_MAX_STEPS = 8000;
+/** Commands allowed per floor, for scenarios long enough that the fewest is too few. */
+const STEPS_PER_FLOOR = 400;
+
+/** The command limit for a scenario of this many floors. */
+export function defaultMaxSteps(floors: number): number {
+  return Math.max(DEFAULT_MAX_STEPS, floors * STEPS_PER_FLOOR);
+}
+
+export interface FloorArrival {
+  floor: number;
+  turn: number;
+  level: number;
+}
 
 export interface BotRun {
   seed: number;
@@ -25,6 +45,10 @@ export interface BotRun {
   defense: number;
   /** Commands the bot sent, including ones that did not spend a turn. */
   commands: number;
+  /** The turn and level on arriving at each floor, the first included. */
+  arrivals: FloorArrival[];
+  /** What defeated the player when the run was lost: an enemy's name, "hunger", or "unknown". */
+  defeatedBy?: string;
 }
 
 /** Plays one run of a scenario from a seed until it ends or `maxSteps` commands are sent. */
@@ -32,19 +56,34 @@ export function playRun(
   catalog: ContentCatalog,
   scenarioId: string,
   seed: number,
-  maxSteps = DEFAULT_MAX_STEPS,
+  maxSteps?: number,
 ): { engine: GameEngine; result: BotRun } {
   const scenario = catalog.scenarios.get(scenarioId);
   if (!scenario) throw new Error(`Scenario ${scenarioId} does not exist.`);
+  const limit = maxSteps ?? defaultMaxSteps(scenario.floors.length);
   const bot = new PlaytestBot(catalog, scenario.goalTileId);
   const engine = new GameEngine(catalog, scenarioId, { seed });
   let snapshot = engine.snapshot();
+  const arrivals: FloorArrival[] = [{ floor: snapshot.floor, turn: snapshot.turn, level: snapshot.progress.level }];
+  let defeatedBy: string | undefined;
   let stalled = 0;
   let commands = 0;
-  for (; commands < maxSteps && snapshot.status === "playing"; commands += 1) {
+  for (; commands < limit && snapshot.status === "playing"; commands += 1) {
     const turn = snapshot.turn;
-    snapshot = engine.dispatch(stalled >= STALL_LIMIT ? { type: "Wait" } : bot.choose(snapshot)).snapshot;
+    const before = snapshot;
+    const { events, snapshot: after } = engine.dispatch(stalled >= STALL_LIMIT ? { type: "Wait" } : bot.choose(snapshot));
+    snapshot = after;
     stalled = snapshot.turn === turn ? stalled + 1 : 0;
+    if (snapshot.floor !== before.floor) arrivals.push({ floor: snapshot.floor, turn: snapshot.turn, level: snapshot.progress.level });
+    const defeat = events.find((event) => event.type === "ActorDefeated" && event.actorId === snapshot.player.id);
+    if (defeat?.type === "ActorDefeated") {
+      const attackerId = defeat.defeatedByActorId;
+      defeatedBy = attackerId
+        ? (before.entities.find((entity) => entity.id === attackerId)?.name ?? attackerId)
+        : snapshot.fullness?.value === 0
+          ? "hunger"
+          : "unknown";
+    }
   }
   return {
     engine,
@@ -58,11 +97,18 @@ export function playRun(
       attack: snapshot.combat.attack,
       defense: snapshot.combat.defense,
       commands,
+      arrivals,
+      ...(defeatedBy === undefined ? {} : { defeatedBy }),
     },
   };
 }
 
 export class PlaytestBot {
+  /** Where each enemy stood when the bot last swung at the air for it, and how many swings it has waited there. */
+  private readonly airSwings = new Map<string, { floor: number; x: number; y: number; swings: number }>();
+  /** The item the bot is walking to. */
+  private itemTarget?: string;
+
   constructor(
     private readonly catalog: ContentCatalog,
     private readonly goalTileId: string,
@@ -79,7 +125,9 @@ export class PlaytestBot {
     };
     const canStep = (from: Position, to: Position) =>
       !blocked(to) && (from.x === to.x || from.y === to.y || (!blocked({ x: to.x, y: from.y }) && !blocked({ x: from.x, y: to.y })));
+    // Only what stands next to the player blocks a path: farther enemies move, may be out of sight, and are fought on the way.
     const occupied = (position: Position) =>
+      chebyshevDistance(position, player.position) === 1 &&
       snapshot.entities.some(
         (entity) => entity.blocks && entity.kind !== "player" && entity.position.x === position.x && entity.position.y === position.y,
       );
@@ -131,13 +179,58 @@ export class PlaytestBot {
       const target = adjacent.reduce((weakest, enemy) => ((enemy.stats?.hp ?? 0) < (weakest.stats?.hp ?? 0) ? enemy : weakest));
       return faceAndAttack(player, target);
     }
+    // An enemy that cannot see the player, such as one behind a corner, never steps in, so stop waiting for it.
     const approaching = visibleEnemies.find(
-      (enemy) => enemy.ai !== "wander" && chebyshevDistance(enemy.position, player.position) === 2,
+      (enemy) =>
+        enemy.ai !== "wander" && chebyshevDistance(enemy.position, player.position) === 2 && !this.holdsStill(snapshot.floor, enemy),
     );
-    if (approaching && health >= 0.5) return faceAndAttack(player, approaching);
-    if (health < 0.55 && visibleEnemies.length === 0 && !starving) return { type: "Wait" };
+    if (approaching && health >= 0.5) {
+      const command = faceAndAttack(player, approaching);
+      if (command.type === "Attack") this.noteAirSwing(snapshot.floor, approaching);
+      return command;
+    }
+    // Resting costs food, so with little left and none in the bag, rest only when badly hurt.
+    const hungry = fullness !== undefined && fullness.value <= fullness.max * 0.3 && slotOf((item) => item.effect?.type === "food") === -1;
+    if (health < (hungry ? 0.3 : 0.55) && visibleEnemies.length === 0 && !starving) return { type: "Wait" };
     const reveal = use(["reveal"]);
     if (reveal) return reveal;
+
+    // Pick up what is in sight: better gear, food, and other items while fewer than MAX_COPIES of them are carried.
+    // When the bag is full, make room by dropping worse gear or an extra copy, which the bot then leaves alone.
+    const copies = (definitionId: string) => snapshot.inventory.filter((item) => item.definitionId === definitionId).length;
+    const wanted = (entity: EntityInstance) => {
+      const item = entity.item;
+      if (item?.category === "weapon") return (item.attack ?? 0) + (entity.plus ?? 0) > bonus(snapshot.equipment.weapon, "attack");
+      if (item?.category === "armor") return (item.defense ?? 0) + (entity.plus ?? 0) > bonus(snapshot.equipment.armor, "defense");
+      return item?.effect?.type === "food" || copies(entity.definitionId) < MAX_COPIES;
+    };
+    const items = snapshot.entities
+      .filter((entity) => entity.kind === "item" && snapshot.visible[entity.position.y][entity.position.x] === "1" && wanted(entity))
+      .sort((a, b) => chebyshevDistance(a.position, player.position) - chebyshevDistance(b.position, player.position));
+    const somethingUnderfoot = snapshot.entities.some(
+      (entity) => entity.kind === "item" && entity.position.x === player.position.x && entity.position.y === player.position.y,
+    );
+    if (items.length > 0 && snapshot.inventory.length >= snapshot.bagSize && visibleEnemies.length === 0 && !somethingUnderfoot) {
+      const spare = slotOf(
+        (item) =>
+          (item.category === "weapon" && bonus(item, "attack") <= bonus(snapshot.equipment.weapon, "attack")) ||
+          (item.category === "armor" && bonus(item, "defense") <= bonus(snapshot.equipment.armor, "defense")) ||
+          (item.effect?.type !== "food" && copies(item.definitionId) > MAX_COPIES),
+      );
+      if (spare !== -1) return { type: "DropItem", slot: spare };
+    }
+    if (snapshot.inventory.length < snapshot.bagSize) {
+      // Keep going for the item chosen before, even out of sight, so two items in turn do not pull the bot back and forth.
+      const chosen = snapshot.entities.find((entity) => entity.id === this.itemTarget && entity.kind === "item" && wanted(entity));
+      for (const item of chosen ? [chosen, ...items] : items) {
+        const step = findFirstStep(player.position, item.position, canStep, (position) => !occupied(position), 2000);
+        if (step) {
+          this.itemTarget = item.id;
+          return move(player.position, step);
+        }
+      }
+    }
+    this.itemTarget = undefined;
 
     const stairs = this.findExploredGoal(snapshot);
     if (stairs) {
@@ -146,6 +239,17 @@ export class PlaytestBot {
     }
     const frontier = stepTowardUnexplored(snapshot, canStep, occupied);
     return frontier ? move(player.position, frontier) : { type: "Wait" };
+  }
+
+  private holdsStill(floor: number, enemy: EntityInstance): boolean {
+    const seen = this.airSwings.get(enemy.id);
+    return seen !== undefined && seen.floor === floor && seen.x === enemy.position.x && seen.y === enemy.position.y && seen.swings >= MAX_AIR_SWINGS;
+  }
+
+  private noteAirSwing(floor: number, enemy: EntityInstance): void {
+    const seen = this.airSwings.get(enemy.id);
+    const same = seen !== undefined && seen.floor === floor && seen.x === enemy.position.x && seen.y === enemy.position.y;
+    this.airSwings.set(enemy.id, { floor, x: enemy.position.x, y: enemy.position.y, swings: same ? seen.swings + 1 : 1 });
   }
 
   private findExploredGoal(snapshot: GameSnapshot): Position | undefined {

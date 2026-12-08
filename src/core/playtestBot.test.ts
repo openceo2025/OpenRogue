@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { loadGameContent, type LoadedGameContent } from "./content";
+import { enemy, loadTestContent, player, smallGrid, withChanges } from "./fixtures/testWorkbooks";
 import { GameEngine } from "./GameEngine";
 import { playRun } from "./playtestBot";
 
@@ -24,7 +25,7 @@ beforeAll(() => {
 describe("the built-in game played by the bot", () => {
   it("saves and restores, and replays, a whole run", () => {
     const { catalog } = content;
-    // The first seed whose run ends; a few runs stall until the bot's command limit.
+    // The first seed whose run ends.
     const runs = [1, 2, 3, 4, 5].map((seed) => playRun(catalog, catalog.pack.entryScenarioId, seed));
     const { engine, result } = runs.find((run) => run.result.status !== "playing") ?? runs[0];
     expect(result.status).not.toBe("playing");
@@ -64,5 +65,32 @@ describe("the built-in game played by the bot", () => {
     const { catalog } = content;
     const outcomes = [1, 2, 3, 4, 5].map((seed) => playRun(catalog, catalog.pack.entryScenarioId, seed).result);
     expect(outcomes).toMatchSnapshot();
+  });
+
+  it("records the turn and level on reaching each floor, and what defeated the player", () => {
+    const twoFloors = withChanges((book) => {
+      book.floors.push({ scenario: 1, floor: 2, map: 1 });
+    });
+    const won = playRun(loadTestContent({ defaults: twoFloors }).catalog, "scenario-001", 1).result;
+    expect(won.status).toBe("won");
+    expect(won.arrivals.map((arrival) => arrival.floor)).toEqual([1, 2]);
+    expect(won.arrivals[0]).toEqual({ floor: 1, turn: 1, level: 1 });
+    expect(won.arrivals[1].turn).toBeGreaterThan(won.arrivals[0].turn);
+    expect(won).not.toHaveProperty("defeatedBy");
+
+    const strongSlime = withChanges((book) => {
+      book.enemies.set(1, enemy({ maxHp: 99, attack: 99 }));
+    });
+    const slain = playRun(loadTestContent({ defaults: strongSlime }).catalog, "scenario-001", 1).result;
+    expect(slain).toMatchObject({ status: "lost", defeatedBy: "Slime" });
+
+    // A corridor far longer than a starving player can walk.
+    const corridor = [Array(12).fill(2), [2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 3, 2], Array(12).fill(2)];
+    const hungry = withChanges((book) => {
+      book.players.set(1, player({ maxHp: 3, fullness: 1, hungerTurns: 1 }));
+      book.grids.set(1, smallGrid({ grid: corridor, placements: [] }));
+    });
+    const starved = playRun(loadTestContent({ defaults: hungry }).catalog, "scenario-001", 1).result;
+    expect(starved).toMatchObject({ status: "lost", defeatedBy: "hunger" });
   });
 });
