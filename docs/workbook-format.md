@@ -105,7 +105,7 @@ A field sheet.
 
 | Field | Required | Value |
 | --- | --- | --- |
-| `title` | yes | Text, up to 80 characters |
+| `title` | yes | Text, up to 80 characters. Names the browser tab; the game shows the name of the scenario being played. |
 | `startScenario` | yes | Scenario number |
 | `bgm` | no | Audio path for looping background music |
 | `seMessage`, `seAttack`, `seSwing`, `seHit`, `seItem`, `seEquip`, `sePickup`, `seDefeat`, `seLevelUp`, `seStairs`, `seClear`, `seGameOver` | no | Audio paths for sound effects. `seAttack` plays when the player hits, `seSwing` when an attack hits nothing, and `seHit` when an enemy hits the player. |
@@ -119,8 +119,11 @@ A field sheet.
 | `objective` | yes | Text, up to 300 characters |
 | `player` | yes | Player number |
 | `goalTile` | yes | Tile number of the stairs. Taking them from a floor leads to the next floor, or clears the scenario on the last floor. |
+| `listed` | no | `TRUE` offers the scenario on the title screen. Empty means `FALSE`. The `startScenario` of the game sheet is always offered first, whatever this says. |
 
 Every scenario needs its floors in the `floors` sheet.
+
+The title screen lists the start scenario, then every other scenario with `listed` set to `TRUE`, by number. Every listed scenario is checked like the start scenario: its floors, maps, layouts, and player must be playable with overrides applied, and an override that would make one unplayable is not used.
 
 ## floors
 
@@ -309,9 +312,10 @@ These rules are fixed in the engine and apply to every workbook:
 1. **Each part is checked on its own.** A row, floors of a scenario, layout, drawing, or palette row with any mistake is not used. A list sheet with a header mistake is not used at all.
 2. **Numbers must already exist.** Every number an override uses, and the number of every part it replaces, must exist in the default workbook. The override workbook replaces records; it cannot add numbers.
 3. **Drawings need their keys.** An override drawing is used only when every key it uses is in the palette, including override palette rows.
-4. **The scenario the game starts with must stay playable.** The scenario named by `startScenario`, its floors, every map they use with its layout, and its player's starting equipment are checked with the overrides applied.
+4. **The scenarios on the title screen must stay playable.** The scenario named by `startScenario` and every scenario with `listed` set to `TRUE`, their floors, every map they use with its layout, and their players' starting equipment are checked with the overrides applied.
    - An override row that would make them unplayable is not used, and neither is a hand-drawn override map without a layout.
    - If a default record becomes unplayable because of overrides it uses, such as a floor tile that now blocks movement or a layout whose goal cannot be reached, those overrides are not used.
+   - If a listed override scenario cannot be made playable, the default row of that number is used, and the scenario is offered only if that row is listed.
    - Other maps and scenarios, such as unused slots, are not checked.
 5. **Sound files fall back too.** If an override sound file cannot be loaded, the game uses the default file.
 

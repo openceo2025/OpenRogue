@@ -180,6 +180,8 @@ export interface ScenarioDefinition {
   playerDefinitionId: string;
   /** Reaching this tile descends to the next floor, or clears the scenario on the last floor. */
   goalTileId: string;
+  /** Offered on the title screen, along with the start scenario. */
+  listed: boolean;
   floors: FloorDefinition[];
 }
 

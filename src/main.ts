@@ -9,7 +9,8 @@ import { formatWorkbookIssue, type WorkbookReport, type WorkbookSource } from ".
 import { RogueScene, VIEW_COLUMNS, VIEW_ROWS } from "./scene/RogueScene";
 import { ArtLibrary } from "./ui/art";
 import { DirectionKeys } from "./ui/directionKeys";
-import { Hud, type BestRecord, type ItemSource, type ModalState } from "./ui/hud";
+import { BestRecords } from "./ui/bestRecords";
+import { Hud, type ItemSource, type ModalState, type TitleScenario } from "./ui/hud";
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, type Settings } from "./ui/settings";
 import { SuspendStore, type RunIdentity, type RunSummary, type StoredRun } from "./ui/suspend";
 import "./styles.css";
@@ -22,7 +23,7 @@ const PAD_REPEAT_MS = 150;
 const STAIRS_PROMPT_DELAY_MS = 180;
 const RESTART_CONFIRM_MS = 2200;
 const RESULT_DELAY_MS = 1100;
-const BEST_RECORD_KEY = "open-rogue.best-record";
+const SCENARIO_KEY = "open-rogue.scenario";
 
 // Relative to the page, so the game also runs from a subfolder such as a GitHub Pages project site.
 const defaultWorkbook = { url: "content/default/default.fods", source: "default.fods", baseUrl: "content/default/" };
@@ -65,7 +66,12 @@ class GameApp {
     { chordMs: this.settings.keyChordMs, repeatDelayMs: KEY_HOLD_DELAY_MS, repeatMs: KEY_REPEAT_MS },
     (direction) => this.keyStep(direction),
   );
+  /** The scenarios offered on the title screen: the start scenario, then every listed scenario by number. */
+  private readonly offered: string[];
+  /** The scenario chosen on the title screen, and the one being played. */
+  private scenarioId: string;
   private readonly suspends = new SuspendStore();
+  private readonly records: BestRecords;
   /** The run being saved, with its command tokens before and on the current floor. */
   private saving?: { identity: RunIdentity; before: string; tail: string; commandCount: number };
   /** A saved run of the scenario on the title screen. */
@@ -81,16 +87,16 @@ class GameApp {
     private readonly content: LoadedGameContent,
     root: HTMLElement,
   ) {
-    const { pack } = content.catalog;
+    const { pack, scenarios } = content.catalog;
     this.hash = contentHash(pack);
+    const listed = [...scenarios.values()].filter((scenario) => scenario.listed && scenario.id !== pack.entryScenarioId);
+    this.offered = [pack.entryScenarioId, ...listed.map((scenario) => scenario.id).sort()];
+    this.scenarioId = rememberedScenario(this.offered);
+    this.records = new BestRecords(pack.entryScenarioId);
     const library = new ArtLibrary(pack);
-    const scenario = content.catalog.scenarios.get(pack.entryScenarioId);
-    this.hud = new Hud(root, {
-      title: pack.title,
-      library,
-      goalTileId: scenario?.goalTileId ?? "",
-      tiles: content.catalog.tiles,
-    });
+    this.hud = new Hud(root, { library, tiles: content.catalog.tiles });
+    // The game's title names the browser tab; the interface names the scenario being played.
+    document.title = pack.title;
     this.scene = new RogueScene(pack, library, {
       ready: () => this.onSceneReady(),
       assetNotes: (notes) => this.hud.setWorkbook(content.report, notes),
@@ -179,29 +185,73 @@ class GameApp {
   private newRun(skipTitle: boolean): void {
     const { catalog } = this.content;
     this.seed = this.nextSeed();
-    this.engine = new GameEngine(catalog, catalog.pack.entryScenarioId, { seed: this.seed });
-    this.snapshot = this.engine.snapshot();
+    // The title phase first, so showing the floor also fits the view to the screen.
+    this.phase = "title";
+    this.show(new GameEngine(catalog, this.scenarioId, { seed: this.seed }));
     this.modal = null;
     this.turnMode = false;
-    this.phase = "title";
     this.saving = undefined;
-    this.stored = skipTitle ? undefined : this.suspends.load(catalog.pack.entryScenarioId);
+    this.stored = skipTitle ? undefined : this.suspends.load(this.scenarioId);
     this.confirmingDiscard = false;
-    this.scene.showFloor(this.snapshot);
-    this.resize();
     this.render();
     if (skipTitle) this.beginRun();
     else this.showTitle();
   }
 
+  /** Shows an engine's run behind the title screen or in play. */
+  private show(engine: GameEngine): void {
+    this.engine = engine;
+    this.snapshot = engine.snapshot();
+    this.hud.setGoalTile(this.content.catalog.scenarios.get(this.scenarioId)?.goalTileId ?? "");
+    this.scene.showFloor(this.snapshot);
+    this.resize();
+  }
+
   private showTitle(): void {
     if (!this.snapshot) return;
     const stored = this.stored;
-    this.hud.showTitle(
-      this.snapshot,
-      readBestRecord(),
-      stored && { summary: stored.summary, playable: this.isPlayable(stored), confirming: this.confirmingDiscard },
-    );
+    this.hud.showTitle({
+      snapshot: this.snapshot,
+      best: this.records.read(this.scenarioId),
+      resume: stored && { summary: stored.summary, playable: this.isPlayable(stored), confirming: this.confirmingDiscard },
+      scenarios: this.offered.length > 1 ? this.offered.map((id) => this.titleScenario(id)) : [],
+      selectedId: this.scenarioId,
+    });
+  }
+
+  private titleScenario(id: string): TitleScenario {
+    const scenario = this.content.catalog.scenarios.get(id);
+    const stored = id === this.scenarioId ? this.stored : this.suspends.load(id);
+    return {
+      id,
+      name: scenario?.name ?? id,
+      floorCount: scenario?.floors.length ?? 0,
+      suspended: stored !== undefined && this.isPlayable(stored),
+      best: this.records.read(id),
+    };
+  }
+
+  /** Chooses another scenario on the title screen, keeping the seed, and remembers the choice. */
+  private selectScenario(id: string): void {
+    if (this.phase !== "title" || this.confirmingDiscard || id === this.scenarioId || !this.offered.includes(id)) return;
+    this.scenarioId = id;
+    rememberScenario(id);
+    this.show(new GameEngine(this.content.catalog, id, { seed: this.seed }));
+    this.stored = this.suspends.load(id);
+    this.render();
+    this.showTitle();
+  }
+
+  private moveSelection(step: number): void {
+    const index = this.offered.indexOf(this.scenarioId) + step;
+    if (index >= 0 && index < this.offered.length) this.selectScenario(this.offered[index]);
+  }
+
+  /** Leaves a run, or the result screen, for the title screen. A run being played stays saved to continue. */
+  private toTitle(): void {
+    if (this.phase === "playing" && !this.suspends.available) return;
+    if (this.phase !== "playing" && this.phase !== "ended") return;
+    this.newRun(false);
   }
 
   /** What Enter and the touch pad do on the title screen: continue a saved run, or start a new one. */
@@ -216,7 +266,7 @@ class GameApp {
   }
 
   private identity(seed: number): RunIdentity {
-    return { scenarioId: this.content.catalog.pack.entryScenarioId, seed, engineVersion: ENGINE_VERSION, contentHash: this.hash };
+    return { scenarioId: this.scenarioId, seed, engineVersion: ENGINE_VERSION, contentHash: this.hash };
   }
 
   /** Starts a new run from the title screen, replacing any saved run of the scenario. */
@@ -261,16 +311,13 @@ class GameApp {
       this.hud.toast("中断した冒険を読み込めませんでした。新しく始めてください。");
       return;
     }
-    this.engine = engine;
+    this.show(engine);
     this.seed = stored.seed;
-    this.snapshot = engine.snapshot();
     const identity = this.identity(stored.seed);
     const before = encodeTokens(commands);
     this.saving = { identity, before, tail: "", commandCount: commands.length };
-    this.suspends.checkpoint(identity, before, commands.length, engine.serializableState(), summaryOf(this.snapshot));
+    this.suspends.checkpoint(identity, before, commands.length, engine.serializableState(), summaryOf(engine.snapshot()));
     this.stored = undefined;
-    this.scene.showFloor(this.snapshot);
-    this.resize();
     this.enterRun();
   }
 
@@ -299,7 +346,7 @@ class GameApp {
     if (snapshot.status !== "playing") {
       this.phase = "ended";
       this.modal = null;
-      const record = updateBestRecord(snapshot);
+      const record = this.records.update(this.scenarioId, snapshot);
       window.setTimeout(() => {
         if (this.snapshot === snapshot && this.phase === "ended") this.hud.showResult(snapshot, record);
       }, RESULT_DELAY_MS);
@@ -338,7 +385,14 @@ class GameApp {
 
   private render(): void {
     if (!this.snapshot) return;
-    this.hud.render({ snapshot: this.snapshot, seed: this.seed, modal: this.modal, turnMode: this.turnMode, settings: this.settings });
+    this.hud.render({
+      snapshot: this.snapshot,
+      seed: this.seed,
+      modal: this.modal,
+      turnMode: this.turnMode,
+      settings: this.settings,
+      suspendable: this.suspends.available,
+    });
   }
 
   /** Asks whether to take the stairs once the step onto them has played, or takes them at once when asking is turned off. */
@@ -420,6 +474,12 @@ class GameApp {
         this.openModal({ view: "settings" });
       } else if (this.phase === "title" && this.confirmingDiscard && key === "escape") {
         this.keepRun();
+      } else if (this.phase === "title" && (key === "arrowup" || key === "w" || event.code === "Numpad8")) {
+        this.moveSelection(-1);
+      } else if (this.phase === "title" && (key === "arrowdown" || key === "s" || event.code === "Numpad2")) {
+        this.moveSelection(1);
+      } else if (this.phase === "ended" && key === "escape") {
+        this.toTitle();
       } else if (key === "enter" || key === " " || (this.phase === "ended" && key === "r")) {
         if (this.phase === "title") this.titleDefault();
         else this.newRun(true);
@@ -500,6 +560,8 @@ class GameApp {
     else if (action === "discard-run") this.discardRun();
     else if (action === "keep-run") this.keepRun();
     else if (action === "restart") this.newRun(true);
+    else if (action === "to-title") this.toTitle();
+    else if (action === "pick-scenario") this.selectScenario(target.dataset.scenario ?? "");
     else if (action === "settings") this.openModal({ view: "settings" });
     else if (action === "reset-settings") this.applySettings({ ...DEFAULT_SETTINGS }, true);
     else if (action === "close-modal") this.closeModal();
@@ -528,7 +590,9 @@ class GameApp {
       button.addEventListener("pointerdown", (event) => {
         event.preventDefault();
         if (this.phase === "title") {
-          this.titleDefault();
+          const direction = button.dataset.dir;
+          if (this.offered.length > 1 && (direction === "north" || direction === "south")) this.moveSelection(direction === "north" ? -1 : 1);
+          else this.titleDefault();
           return;
         }
         if (this.phase !== "playing") return;
@@ -735,30 +799,23 @@ function pixelRatio(): number {
   return Math.min(3, Math.max(1, window.devicePixelRatio || 1));
 }
 
-function readBestRecord(): BestRecord | undefined {
+/** The scenario chosen last time, when it is still offered, or else the start scenario. */
+function rememberedScenario(offered: string[]): string {
   try {
-    const stored = localStorage.getItem(BEST_RECORD_KEY);
-    return stored ? (JSON.parse(stored) as BestRecord) : undefined;
+    const id = localStorage.getItem(SCENARIO_KEY);
+    if (id && offered.includes(id)) return id;
   } catch {
-    return undefined;
+    // Without storage, the title screen starts on the start scenario.
   }
+  return offered[0];
 }
 
-function updateBestRecord(snapshot: GameSnapshot): BestRecord {
-  const previous = readBestRecord();
-  const won = snapshot.status === "won";
-  const record: BestRecord = {
-    deepestFloor: Math.max(previous?.deepestFloor ?? 0, snapshot.floor),
-    highestLevel: Math.max(previous?.highestLevel ?? 0, snapshot.progress.level),
-    clears: (previous?.clears ?? 0) + (won ? 1 : 0),
-    fastestClear: won ? Math.min(previous?.fastestClear ?? Number.POSITIVE_INFINITY, snapshot.turn) : previous?.fastestClear,
-  };
+function rememberScenario(id: string): void {
   try {
-    localStorage.setItem(BEST_RECORD_KEY, JSON.stringify(record));
+    localStorage.setItem(SCENARIO_KEY, id);
   } catch {
-    // Best records are a convenience; play continues without storage.
+    // Remembering the choice is a convenience.
   }
-  return record;
 }
 
 async function loadContent(): Promise<LoadedGameContent> {

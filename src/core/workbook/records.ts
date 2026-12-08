@@ -48,7 +48,7 @@ export const LIST_SHEETS: Record<ListKind, string> = {
 
 /** Columns of each list sheet in the order the default workbook writes them. */
 export const LIST_COLUMNS: Record<ListKind, readonly string[]> = {
-  scenario: ["no", "name", "objective", "player", "goalTile"],
+  scenario: ["no", "name", "objective", "player", "goalTile", "listed"],
   map: ["no", "name", "generator", "width", "height", "rooms", "floorTile", "wallTile"],
   player: ["no", "name", "maxHp", "attack", "defense", "hpPerLevel", "attackPerLevel", "defensePerLevel", "regen", "bagSize", "weapon", "armor"],
   enemy: ["no", "name", "maxHp", "attack", "defense", "ai", "speed", "exp", "drop", "dropChance"],
@@ -118,6 +118,8 @@ export interface ScenarioRowDefinition {
   objective: string;
   playerDefinitionId: string;
   goalTileId: string;
+  /** Offered on the title screen; the start scenario always is. */
+  listed: boolean;
 }
 
 /** Every floors row of one scenario, in floor order. */
@@ -496,8 +498,9 @@ function readScenarioRow(reader: FieldReader, id: string): ScenarioRowDefinition
   const objective = reader.text("objective", 300);
   const player = reader.reference("player", "player");
   const goalTile = reader.reference("goalTile", "tile");
+  const listed = reader.boolean("listed", false) ?? false;
   if (name === undefined || objective === undefined || player === undefined || goalTile === undefined) return undefined;
-  return { id, name, objective, playerDefinitionId: recordId("player", player), goalTileId: recordId("tile", goalTile) };
+  return { id, name, objective, playerDefinitionId: recordId("player", player), goalTileId: recordId("tile", goalTile), listed };
 }
 
 function readMapRow(reader: FieldReader, id: string): MapRowDefinition | undefined {
@@ -1292,10 +1295,10 @@ class FieldReader {
     return number;
   }
 
-  boolean(field: string): boolean | undefined {
+  boolean(field: string, required = true): boolean | undefined {
     const value = this.value(field);
     if (isBlank(value)) {
-      this.missing(field, "TRUE or FALSE");
+      if (required) this.missing(field, "TRUE or FALSE");
       return undefined;
     }
     const result = toBoolean(value);

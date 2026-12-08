@@ -723,6 +723,10 @@ code {
   animation: rise-in 0.35s ease;
 }
 
+.overlay-card.settled {
+  animation: none;
+}
+
 @keyframes rise-in {
   from {
     opacity: 0;
@@ -816,6 +820,60 @@ code {
 .resume-summary {
   font-weight: 700;
   font-variant-numeric: tabular-nums;
+}
+
+.scenario-picker {
+  display: grid;
+  gap: 6px;
+  margin: 16px auto 0;
+  max-width: 420px;
+}
+
+.scenario-choice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 12px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgb(16 19 28 / 85%);
+  padding: 9px 14px;
+  color: #c9d1e0;
+  text-align: left;
+}
+
+.scenario-choice.selected {
+  border-color: var(--gold);
+  background: rgb(43 35 16 / 90%);
+  color: #f1dfb5;
+  box-shadow: inset 4px 0 0 var(--gold);
+}
+
+.scenario-name {
+  font-weight: 800;
+}
+
+.scenario-notes {
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.scenario-suspended {
+  color: var(--gold);
+}
+
+.picker-hint {
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+@media (hover: none) {
+  .picker-hint {
+    display: none;
+  }
 }
 
 .title-actions {

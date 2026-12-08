@@ -2,6 +2,7 @@ import { describeItem, itemCategoryLabel, itemDisplayName, itemSummary } from ".
 import type { EquipmentSlot, GameMessage, GameSnapshot, InventoryItem, TileDefinition } from "../core/types";
 import { formatWorkbookIssue, type WorkbookReport } from "../core/workbook/resolve";
 import type { ArtLibrary } from "./art";
+import type { BestRecord } from "./bestRecords";
 import { KEY_CHORD_CHOICES, type Settings } from "./settings";
 import type { RunSummary } from "./suspend";
 
@@ -24,11 +25,23 @@ export interface TitleResume {
   confirming: boolean;
 }
 
-export interface BestRecord {
-  deepestFloor: number;
-  highestLevel: number;
-  clears: number;
-  fastestClear?: number;
+/** A scenario offered on the title screen. */
+export interface TitleScenario {
+  id: string;
+  name: string;
+  floorCount: number;
+  /** A run of it is suspended. */
+  suspended: boolean;
+  best?: BestRecord;
+}
+
+export interface TitleView {
+  snapshot: GameSnapshot;
+  best?: BestRecord;
+  resume?: TitleResume;
+  /** Every scenario offered; the picker is shown only when there is more than one. */
+  scenarios: TitleScenario[];
+  selectedId: string;
 }
 
 export interface HudView {
@@ -37,12 +50,12 @@ export interface HudView {
   modal: ModalState | null;
   turnMode: boolean;
   settings: Settings;
+  /** The run is saved as it is played, so leaving it for the title screen keeps it. */
+  suspendable: boolean;
 }
 
 interface HudOptions {
-  title: string;
   library: ArtLibrary;
-  goalTileId: string;
   tiles: Map<string, TileDefinition>;
 }
 
@@ -73,6 +86,8 @@ export class Hud {
   private bannerTimer: number | undefined;
   /** The dialog currently drawn, so an open settings dialog is not redrawn under a dragged slider. */
   private renderedModal = "";
+  /** The stairs of the scenario being shown, highlighted on the map. */
+  private goalTileId = "";
 
   constructor(
     private readonly root: HTMLElement,
@@ -172,6 +187,10 @@ export class Hud {
     this.renderModal(view);
   }
 
+  setGoalTile(tileId: string): void {
+    this.goalTileId = tileId;
+  }
+
   /** Draws the open dialog again on the next render, such as after the settings were restored to their defaults. */
   redrawModal(): void {
     this.renderedModal = "";
@@ -184,15 +203,20 @@ export class Hud {
     if (output) output.textContent = `${input.value}%`;
   }
 
-  showTitle(snapshot: GameSnapshot, best: BestRecord | undefined, resume?: TitleResume): void {
+  showTitle(view: TitleView): void {
+    const { snapshot, best, resume } = view;
     const { overlay } = this.elements;
+    // Redrawn in place, such as for another scenario: no entrance again, and the focus stays on the picker.
+    const again = !overlay.hidden && overlay.className === "title";
+    const pickerFocused = document.activeElement instanceof HTMLElement && document.activeElement.closest(".scenario-choice") !== null;
     overlay.hidden = false;
     overlay.className = "title";
     overlay.innerHTML = `
-      <div class="overlay-card">
+      <div class="overlay-card${again ? " settled" : ""}">
         <p class="eyebrow">Open Rogue</p>
         <h1>${escapeHtml(snapshot.scenarioName)}</h1>
         <p class="objective">${escapeHtml(snapshot.objective)}</p>
+        ${scenarioPicker(view)}
         <ul class="tips">
           <li><b>向いてから攻撃。</b> 敵に向かって歩くと、その方を向くだけです。<kbd>F</kbd>キーか<b>攻撃</b>ボタンで攻撃します。</li>
           <li><b>空振りで間合いを計る。</b> 何もない所を攻撃しても1ターン進むので、近づいてくる敵に先手を取れます。</li>
@@ -202,6 +226,7 @@ export class Hud {
         ${titleActions(resume)}
         ${best ? `<p class="best">これまでの最高：${best.deepestFloor}階 · レベル${best.highestLevel}${best.clears > 0 ? ` · 脱出${best.clears}回` : ""}</p>` : ""}
       </div>`;
+    if (pickerFocused) overlay.querySelector<HTMLElement>(".scenario-choice.selected")?.focus();
   }
 
   showResult(snapshot: GameSnapshot, record: BestRecord): void {
@@ -221,7 +246,10 @@ export class Hud {
           <div><dt>ターン</dt><dd>${snapshot.turn}</dd></div>
         </dl>
         <p class="best">最高記録：${record.deepestFloor}階 · レベル${record.highestLevel}${record.fastestClear ? ` · 最速脱出 ${record.fastestClear}ターン` : ""}</p>
-        <button type="button" class="primary-button" data-action="restart">もう一度挑む <kbd>Enter</kbd></button>
+        <div class="title-actions">
+          <button type="button" class="primary-button" data-action="restart">もう一度挑む <kbd>Enter</kbd></button>
+          <button type="button" class="secondary-button" data-action="to-title">タイトルへ <kbd>Esc</kbd></button>
+        </div>
       </div>`;
   }
 
@@ -276,7 +304,7 @@ export class Hud {
     return `
       <header class="panel side-header">
         <div>
-          <h1>${escapeHtml(this.options.title)}</h1>
+          <h1>${escapeHtml(snapshot.scenarioName)}</h1>
           <p>${snapshot.floor}階 / 全${snapshot.floorCount}階 · ${escapeHtml(snapshot.map.name)}</p>
         </div>
         <div class="header-buttons">
@@ -441,6 +469,7 @@ export class Hud {
       <div class="menu-buttons">
         <button type="button" class="secondary-button" data-action="settings">${GEAR} 設定</button>
         <button type="button" class="secondary-button" data-action="help">操作方法</button>
+        ${view.suspendable ? `<button type="button" class="secondary-button" data-action="to-title">タイトルへ</button>` : ""}
         <button type="button" class="danger-button" data-action="restart">新しいダンジョン</button>
       </div>
       <h3>ログ</h3>
@@ -465,7 +494,7 @@ export class Hud {
         const tile = this.options.tiles.get(map.cells[y][x]);
         const visible = snapshot.visible[y][x] === "1";
         context.fillStyle =
-          tile?.id === this.options.goalTileId ? "#ffcd75" : tile?.blocks ? (visible ? "#4d5a86" : "#2c3350") : visible ? "#8d9ab4" : "#4a5366";
+          tile?.id === this.goalTileId ? "#ffcd75" : tile?.blocks ? (visible ? "#4d5a86" : "#2c3350") : visible ? "#8d9ab4" : "#4a5366";
         context.fillRect(left + x * cell, top + y * cell, cell, cell);
       }
     }
@@ -486,6 +515,23 @@ export class Hud {
 function slotKey(slot: number): string | undefined {
   if (slot < 9) return String(slot + 1);
   return slot === 9 ? "0" : undefined;
+}
+
+/** The scenarios to choose from on the title screen, when there is more than one. */
+function scenarioPicker(view: TitleView): string {
+  if (view.scenarios.length < 2) return "";
+  const choices = view.scenarios.map((scenario) => {
+    const selected = scenario.id === view.selectedId;
+    const notes = [`全${scenario.floorCount}階`];
+    if (scenario.best) notes.push(`最高${scenario.best.deepestFloor}階`);
+    if (scenario.best && scenario.best.clears > 0) notes.push(`脱出${scenario.best.clears}回`);
+    return `<button type="button" role="radio" aria-checked="${selected}" class="scenario-choice${selected ? " selected" : ""}" data-action="pick-scenario" data-scenario="${escapeHtml(scenario.id)}">
+      <span class="scenario-name">${escapeHtml(scenario.name)}</span>
+      <span class="scenario-notes">${notes.join(" · ")}${scenario.suspended ? ` <b class="scenario-suspended">中断中</b>` : ""}</span>
+    </button>`;
+  });
+  return `<div class="scenario-picker" role="radiogroup" aria-label="シナリオ">${choices.join("")}</div>
+    <p class="picker-hint"><kbd>↑</kbd><kbd>↓</kbd> でシナリオを選ぶ</p>`;
 }
 
 /** The buttons of the title screen, with a suspended run to continue when there is one. */

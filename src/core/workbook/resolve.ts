@@ -317,8 +317,8 @@ function artKeyIssues(unit: ParsedUnit, palette: Map<string, string>): WorkbookI
 }
 
 /**
- * Checks that the scenario the game starts with, its player, and the maps it is played on are
- * playable with the overrides applied. Records the game does not use are not checked here, so
+ * Checks that the scenario the game starts with and every scenario the title screen offers, their players,
+ * and the maps they are played on are playable with the overrides applied. Records the game does not use are not checked here, so
  * placeholder records never block overrides of the records they happen to use.
  *
  * A failing override row falls back to its default. If a default fails, the overrides it depends on
@@ -361,22 +361,29 @@ function applyPlayabilityRules(
     );
   };
 
-  const scenarioId = (selection.get(GAME_ID)?.definition as GameDefinition).startScenarioId;
-  const dependencies = () => {
+  const startId = (selection.get(GAME_ID)?.definition as GameDefinition).startScenarioId;
+  // The start scenario and every scenario the title screen offers.
+  const played = () => [
+    startId,
+    ...[...selection.values()]
+      .filter((unit) => unit.kind === "scenario" && unit.id !== startId && (unit.definition as ScenarioRowDefinition).listed)
+      .map((unit) => unit.id)
+      .sort(),
+  ];
+  const dependencies = (scenarioId: string) => {
     const scenario = selection.get(scenarioId)?.definition as ScenarioRowDefinition;
     const floors = selection.get(`${scenarioId}-floors`)?.definition as FloorsDefinition | undefined;
     return [...new Set(floors?.floors.map((floor) => floor.mapId) ?? []), scenario.playerDefinitionId];
   };
+  const order = () => played().flatMap((scenarioId) => [...dependencies(scenarioId), scenarioId]);
   for (;;) {
-    const ids = dependencies();
+    const ids = order();
     for (const id of ids) {
       const conflicts = resolveRecord(id);
       if (conflicts) return conflicts;
     }
-    const conflicts = resolveRecord(scenarioId);
-    if (conflicts) return conflicts;
-    // A scenario that fell back to its default may use other maps or another player, which need checking too.
-    if (dependencies().join() === ids.join()) return undefined;
+    // A scenario that fell back to its default may use other maps or another player, or leave the title screen.
+    if (order().join() === ids.join()) return undefined;
   }
 }
 
@@ -417,6 +424,7 @@ function composeScenario(units: Units, id: string): ScenarioDefinition | undefin
     objective: row.objective,
     playerDefinitionId: row.playerDefinitionId,
     goalTileId: row.goalTileId,
+    listed: row.listed,
     floors: floors.floors,
   };
 }

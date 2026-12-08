@@ -160,6 +160,8 @@ LibreOffice は `C:\Program Files\LibreOffice\program\soffice.exe` にありま�
 - **ワークブックの文字は信用しない。** 名前や説明を HTML に入れる時は必ず `escapeHtml` を通します。第3段階で他人のワークブックを読み込むようになるので、新しい表示を足す時は特に守ってください。
 - **演出はイベントの順に時間をずらして並べます。** `RogueScene.present` が、プレイヤーの移動、敵の移動、攻撃、ダメージの順に遅延を積みます。知らないイベントは無視され、最後に `syncActors` が全員を `snapshot` の位置に合わせます。途中で現れた敵や道具は、ここで絵が作られます。
 - **入力は3通り、コマンドは同じ。** キーボード（`onKey` と `DirectionKeys`）、画面のパッド（`bindPad`、押しっぱなしで繰り返し）、マップのタップ（`bindMapTouch`、触れると向き、離すと1歩）。新しい操作は3通りすべてで使えるようにします。
+- **ブラウザに残すもの。** 設定（`settings.ts`）、中断セーブ（`suspend.ts`）、シナリオ別の最高記録（`bestRecords.ts`、`open-rogue.best-record.<シナリオ>`）、最後に選んだシナリオ（`open-rogue.scenario`）。どれも保存できなくても遊べるようにしてあります。読む時は壊れた値を想定してください（最高記録は整数だけ受け付けます）。
+- **タイトルのシナリオ。** 開始シナリオと、`listed` が TRUE のシナリオを番号順に出します（`main.ts` の `offered`）。シナリオを切り替えると、同じシードでエンジンを作り直し、`Hud.setGoalTile` で地図の階段の色も切り替えます。
 - **設定は好みだけ。** `settings.ts` の項目はブラウザに保存される好みです。ルールや難しさを変える項目は足しません（ワークブックの役目です）。
 
 ## 確認の道具
@@ -212,5 +214,4 @@ LibreOffice は `C:\Program Files\LibreOffice\program\soffice.exe` にありま�
 - 道具の「防具」（`armor`）は、初期データではすべて盾です。
 - ワークブックの問題表示、`validate:content` の出力、`migrate:workbook` の出力は英語です。
 - シードを URL で指定できるのは最初の1回だけで、画面から指定する手段はありません。
-- 最高記録は全体で1つだけで、シナリオ別ではありません。
 - 音声13個のうち5個（9月に合成）は、作ったスクリプトが失われています。残り8個は `npm run make:sounds` で作り直せます（[docs/asset-provenance.md](../asset-provenance.md)）。

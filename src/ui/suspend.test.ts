@@ -2,29 +2,8 @@ import { describe, expect, it } from "vitest";
 import { encodeTokens } from "../core/commandCode";
 import { loadTestContent } from "../core/fixtures/testWorkbooks";
 import { GameEngine } from "../core/GameEngine";
+import { MemoryStorage } from "./memoryStorage";
 import { SuspendStore, type RunSummary } from "./suspend";
-
-class MemoryStorage implements Storage {
-  private readonly items = new Map<string, string>();
-  get length(): number {
-    return this.items.size;
-  }
-  clear(): void {
-    this.items.clear();
-  }
-  getItem(key: string): string | null {
-    return this.items.get(key) ?? null;
-  }
-  key(index: number): string | null {
-    return [...this.items.keys()][index] ?? null;
-  }
-  removeItem(key: string): void {
-    this.items.delete(key);
-  }
-  setItem(key: string, value: string): void {
-    this.items.set(key, value);
-  }
-}
 
 const summary: RunSummary = { floor: 1, floorCount: 5, level: 1, turn: 1, savedAt: 0 };
 const identity = { scenarioId: "scenario-001", seed: 77, engineVersion: "test", contentHash: "abc" };

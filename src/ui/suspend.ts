@@ -120,7 +120,8 @@ function key(scenarioId: string, part: string): string {
   return `open-rogue.run.${scenarioId}.${part}`;
 }
 
-function browserStorage(): Storage | undefined {
+/** The browser's local storage, or undefined when it cannot be written, such as in some private windows. */
+export function browserStorage(): Storage | undefined {
   try {
     const storage = window.localStorage;
     const probe = "open-rogue.probe";

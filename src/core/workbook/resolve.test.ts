@@ -14,6 +14,7 @@ import {
   loadTestContent,
   player,
   roomsMap,
+  scenario,
   SMALL_GRID,
   smallGrid,
   TEST_FRAMES,
@@ -281,6 +282,34 @@ describe("default and override workbooks", () => {
     expect(used.report.overrides).toEqual(["game"]);
     expect(used.report.fallbacks.map((fallback) => fallback.id)).toEqual(["tile-004"]);
     expect(used.report.fallbacks[0].issues[0].message).toContain("makes map-002 unplayable");
+  });
+
+  it("offers scenarios marked listed on the title screen and checks them like the start scenario", () => {
+    const blockingMoss = (book: ReturnType<typeof emptyBook>) => book.tiles.set(4, tile("Moss", true));
+
+    const listed = loadTestContent({ defaults: addSideRoom(defaultTestBook()), override: override((book) => book.scenarios.set(2, scenario({ listed: true }))) });
+    expect(listed.report).toEqual({ overrides: ["scenario-002"], fallbacks: [], warnings: [] });
+    expect(listed.catalog.scenarios.get("scenario-002")?.listed).toBe(true);
+    expect(listed.catalog.scenarios.get("scenario-001")?.listed).toBe(false);
+
+    const broken = loadTestContent({
+      defaults: addSideRoom(defaultTestBook()),
+      override: override((book) => {
+        blockingMoss(book);
+        book.scenarios.set(2, scenario({ listed: true }));
+      }),
+    });
+    expect(broken.report.overrides).toEqual(["scenario-002"]);
+    expect(broken.report.fallbacks.map((fallback) => fallback.id)).toEqual(["tile-004"]);
+    expect(broken.report.fallbacks[0].issues[0].message).toContain("makes map-002 unplayable");
+
+    const unreachable = loadTestContent({
+      defaults: addSideRoom(defaultTestBook()),
+      override: override((book) => book.scenarios.set(2, scenario({ listed: true, goalTile: 2 }))),
+    });
+    expect(unreachable.report.overrides).toEqual([]);
+    expect(unreachable.report.fallbacks.map((fallback) => fallback.id)).toEqual(["scenario-002"]);
+    expect(unreachable.catalog.scenarios.get("scenario-002")?.listed).toBe(false);
   });
 
   it("refuses to start when any default map is unplayable, even one the game does not start with", () => {
