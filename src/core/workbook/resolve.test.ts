@@ -8,6 +8,7 @@ import {
   bookSheets,
   defaultTestBook,
   emptyBook,
+  type FloorRow,
   enemy,
   fixedMap,
   herb,
@@ -277,6 +278,24 @@ describe("default and override workbooks", () => {
     expect(tooDeep.report.overrides).toEqual([]);
     expect(tooDeep.report.fallbacks[0].issues[0]).toMatchObject({ cell: "B101" });
     expect(tooDeep.report.fallbacks[0].issues[0].message).toContain("from 1 to 99");
+  });
+
+  it("reads natural spawns, with spawnCap as many as enemies when empty, and reports floors where none could appear", () => {
+    const floor = (fields: Partial<FloorRow>) => override((book) => book.floors.push({ scenario: 1, floor: 1, map: 1, enemySpawns: [[1, 1]], ...fields }));
+    const read = (fields: Partial<FloorRow>) => loadTestContent({ override: floor(fields) });
+
+    expect(read({ enemies: 2, spawnTurns: 30 }).catalog.scenarios.get("scenario-001")?.floors[0]).toMatchObject({ spawnTurns: 30, spawnCap: 2 });
+    expect(read({ enemies: 0, spawnTurns: 30, spawnCap: 4 }).catalog.scenarios.get("scenario-001")?.floors[0]).toMatchObject({ spawnTurns: 30, spawnCap: 4 });
+    expect(read({ enemies: 1 }).catalog.scenarios.get("scenario-001")?.floors[0].spawnTurns).toBeUndefined();
+
+    const noList = read({ spawnTurns: 30, spawnCap: 2, enemySpawns: [] }).report.fallbacks[0].issues[0];
+    expect(noList).toMatchObject({ sheet: "floors", cell: "D2" });
+    expect(noList.message).toContain("lists no enemy");
+    const noCap = read({ enemies: 0, spawnTurns: 30 }).report.fallbacks[0].issues[0];
+    expect(noCap).toMatchObject({ cell: "D2" });
+    expect(noCap.suggestion).toContain("Set spawnCap");
+    expect(read({ enemies: 2, spawnTurns: 30, spawnCap: 0 }).report.fallbacks[0].issues[0]).toMatchObject({ cell: "E2" });
+    expect(read({ enemies: 2, spawnTurns: 0 }).report.fallbacks[0].issues[0]).toMatchObject({ cell: "D2" });
   });
 
   it("ignores a floors sheet whose enemy column has no weight column", () => {

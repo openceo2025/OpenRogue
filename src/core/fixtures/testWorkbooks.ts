@@ -44,6 +44,8 @@ export interface FloorRow {
   enemySpawns?: Array<[number, number]>;
   items?: number;
   itemSpawns?: Array<[number, number]>;
+  spawnTurns?: number;
+  spawnCap?: number;
 }
 
 export interface GridSpec {
@@ -222,17 +224,39 @@ function listSheet(kind: ListKind, records: Map<number, Fields>): Sheet {
   };
 }
 
-/** The floors sheet: scenario, floor, map, enemies, enemy and weight pairs, items, item and weight pairs (columns A–D, then E onward). */
+/**
+ * The floors sheet: scenario, floor, map, enemies, enemy and weight pairs, items, item and weight pairs (columns A–D, then E onward).
+ * When a row sets natural spawns, spawnTurns and spawnCap come right after map.
+ */
 function floorsSheet(rows: FloorRow[]): Sheet {
   const enemyPairs = Math.max(1, ...rows.map((row) => row.enemySpawns?.length ?? 0));
   const itemPairs = Math.max(1, ...rows.map((row) => row.itemSpawns?.length ?? 0));
+  const natural = rows.some((row) => row.spawnTurns !== undefined || row.spawnCap !== undefined);
   const pairs = (spawns: Array<[number, number]> | undefined, count: number): Row =>
     Array.from({ length: count }, (_, index) => spawns?.[index] ?? [undefined, undefined]).flat();
   return {
     name: "floors",
     rows: [
-      ["scenario", "floor", "map", "enemies", ...Array.from({ length: enemyPairs }, () => ["enemy", "weight"]).flat(), "items", ...Array.from({ length: itemPairs }, () => ["item", "weight"]).flat()],
-      ...rows.map((row): Row => [row.scenario, row.floor, row.map, row.enemies ?? 0, ...pairs(row.enemySpawns, enemyPairs), row.items ?? 0, ...pairs(row.itemSpawns, itemPairs)]),
+      [
+        "scenario",
+        "floor",
+        "map",
+        ...(natural ? ["spawnTurns", "spawnCap"] : []),
+        "enemies",
+        ...Array.from({ length: enemyPairs }, () => ["enemy", "weight"]).flat(),
+        "items",
+        ...Array.from({ length: itemPairs }, () => ["item", "weight"]).flat(),
+      ],
+      ...rows.map((row): Row => [
+        row.scenario,
+        row.floor,
+        row.map,
+        ...(natural ? [row.spawnTurns, row.spawnCap] : []),
+        row.enemies ?? 0,
+        ...pairs(row.enemySpawns, enemyPairs),
+        row.items ?? 0,
+        ...pairs(row.itemSpawns, itemPairs),
+      ]),
     ],
   };
 }

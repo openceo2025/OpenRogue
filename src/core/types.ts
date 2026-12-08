@@ -171,6 +171,10 @@ export interface FloorDefinition {
   /** How many random items the floor places, drawn from itemSpawns by weight. */
   items: number;
   itemSpawns: SpawnEntry[];
+  /** Every this many turns on the floor, one more enemy from enemySpawns appears out of the player's sight. */
+  spawnTurns?: number;
+  /** Enemies stop appearing while this many are on the floor. Set whenever spawnTurns is. */
+  spawnCap?: number;
 }
 
 export interface ScenarioDefinition {

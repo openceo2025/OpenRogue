@@ -157,7 +157,7 @@ This is a playable prototype, not yet a finished authoring product. Important ga
 - item effects are limited to heal, attackUp, defenseUp, maxHpUp, weaponUp, armorUp, teleport, blast, and reveal, and enemy AI to chaser, wander, and guard; there are no status effects, ranged attacks, thrown items, or shops;
 - balance has been checked with the headless playtest bot (`npm run playtest`), not yet by observing players, and the bot times its swings better than a new player;
 - runs are suspended in the browser after every command and continued from the title screen, but saves cannot be exported, there is no export of a playable package, and no way to load a different override workbook without replacing the file;
-- the built-in game offers only its start scenario (the title screen lists more when a creator sets `listed` on them), and nothing pressures the player to keep moving: enemies appear only when a floor is entered, HP regenerates for free, and there is no hunger;
+- the built-in game offers only its start scenario (the title screen lists more when a creator sets `listed` on them), and little pressures the player to keep moving: floors may bring in enemies over time (`spawnTurns`), but HP regenerates for free and there is no hunger;
 - the save and replay JSON Schemas list every command, effect, category, and state field, so each addition must be mirrored there; a missing `Descend` entry made multi-floor saves impossible to restore until December 2026, and a whole-run test now catches such omissions;
 - workbook problem messages and command-line output are English while the game is Japanese;
 - the scripts that once generated `default.fods` are gone, so the workbook is its own only original, and five of the sound effects cannot be regenerated;

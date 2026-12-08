@@ -154,13 +154,15 @@
     </table:table-row>
    </table:table>
    <table:table table:name="floors" table:protected="true">
-    <table:table-column table:style-name="co10" table:default-cell-style-name="ceOpen" table:number-columns-repeated="35"/>
+    <table:table-column table:style-name="co10" table:default-cell-style-name="ceOpen" table:number-columns-repeated="37"/>
     <table:table-column table:style-name="co9" table:default-cell-style-name="ceOpen"/>
-    <table:table-column table:style-name="co10" table:default-cell-style-name="ceOpen" table:number-columns-repeated="988"/>
+    <table:table-column table:style-name="co10" table:default-cell-style-name="ceOpen" table:number-columns-repeated="986"/>
     <table:table-row>
      <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>scenario</text:p></table:table-cell>
      <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>floor</text:p></table:table-cell>
      <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>map</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>spawnTurns</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>spawnCap</text:p></table:table-cell>
      <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>enemies</text:p></table:table-cell>
      <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>enemy</text:p></table:table-cell>
      <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>weight</text:p></table:table-cell>

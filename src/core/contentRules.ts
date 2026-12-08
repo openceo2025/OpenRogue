@@ -235,6 +235,11 @@ export function findContentProblems(pack: ContentPack): string[] {
         ["enemy", floor.enemySpawns, floor.enemies],
         ["item", floor.itemSpawns, floor.items],
       ] as const;
+      if (floor.spawnTurns !== undefined) {
+        if (!Number.isInteger(floor.spawnTurns) || floor.spawnTurns < 1) problems.push(`Scenario ${scenario.id} has a floor whose spawnTurns is below 1.`);
+        if (!Number.isInteger(floor.spawnCap) || (floor.spawnCap ?? -1) < 0) problems.push(`Scenario ${scenario.id} has a floor whose spawnCap is missing or below 0.`);
+        if (floor.enemySpawns.length === 0) problems.push(`Scenario ${scenario.id} spawns enemies over time on a floor without an enemy spawn list.`);
+      }
       for (const [kind, spawns, count] of lists) {
         if (count > 0 && spawns.length === 0) problems.push(`Scenario ${scenario.id} places ${kind}s on a floor without a ${kind} spawn list.`);
         for (const entry of spawns) {

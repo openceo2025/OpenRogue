@@ -13,7 +13,7 @@ import type {
   Stats,
 } from "./types";
 
-export const ENGINE_VERSION = "0.9.0";
+export const ENGINE_VERSION = "0.10.0";
 export const GAME_SAVE_VERSION = 3;
 export const GAME_REPLAY_VERSION = 3;
 export const DEFAULT_GAME_SEED = 0x6d2b79f5;
@@ -159,6 +159,14 @@ export interface StatChangedEvent extends DomainEventBase {
   reason: string;
 }
 
+/** An enemy that appeared on the floor after the player entered it, out of the player's sight. */
+export interface EntitySpawnedEvent extends DomainEventBase {
+  type: "EntitySpawned";
+  entityId: string;
+  definitionId: string;
+  at: Position;
+}
+
 export interface EntityRemovedEvent extends DomainEventBase {
   type: "EntityRemoved";
   entityId: string;
@@ -250,6 +258,7 @@ export type GameEvent =
   | ItemUpgradedEvent
   | ItemDroppedEvent
   | StatChangedEvent
+  | EntitySpawnedEvent
   | EntityRemovedEvent
   | ExperienceGainedEvent
   | LevelGainedEvent
@@ -285,6 +294,8 @@ export interface SerializableGameState {
   nextEventId: number;
   nextEntitySerial: number;
   turn: number;
+  /** The first turn the player spent on the current floor; natural spawns count from it. */
+  floorStartTurn: number;
   status: GameStatus;
   random: RandomState;
 }

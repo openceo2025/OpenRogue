@@ -516,6 +516,45 @@ describe("GameEngine", () => {
     expect(layouts.size).toBeGreaterThan(1);
   });
 
+  it("brings in an enemy every spawnTurns turns on a floor, out of sight, until spawnCap enemies are there", () => {
+    const changes = (spawnCap: number) => (book: TestBook) => {
+      book.enemies.set(1, enemy({ ai: "guard" }));
+      layout(book, { grid: room(18), placements: [] });
+      book.floors = [{ scenario: 1, floor: 1, map: 1, spawnTurns: 3, spawnCap, enemySpawns: [[1, 1]] }];
+    };
+    const engine = engineFor(changes(2), 7);
+    const enemies = () => engine.snapshot().entities.filter((entity) => entity.kind === "enemy");
+
+    engine.wait();
+    engine.wait();
+    expect(enemies()).toHaveLength(0);
+    const third = engine.wait();
+    const spawned = third.events.filter((event) => event.type === "EntitySpawned");
+    expect(spawned).toHaveLength(1);
+    const [first] = enemies();
+    expect(third.snapshot.visible[first.position.y][first.position.x]).toBe("0");
+    expect(Math.abs(first.position.x - 1) + Math.abs(first.position.y - 1)).toBeGreaterThanOrEqual(5);
+
+    for (let turn = 0; turn < 3; turn += 1) engine.wait();
+    expect(enemies()).toHaveLength(2);
+    const twoSpawned = engine.snapshot().entities;
+    for (let turn = 0; turn < 30; turn += 1) engine.wait();
+    expect(enemies()).toHaveLength(2);
+
+    const again = engineFor(changes(2), 7);
+    for (let turn = 0; turn < 6; turn += 1) again.wait();
+    expect(again.snapshot().entities).toEqual(twoSpawned);
+  });
+
+  it("brings in no enemies when the floor has no spawnTurns", () => {
+    const engine = engineFor((book) => {
+      layout(book, { grid: room(18), placements: [] });
+      book.floors = [{ scenario: 1, floor: 1, map: 1, enemySpawns: [[1, 1]] }];
+    });
+    for (let turn = 0; turn < 60; turn += 1) engine.wait();
+    expect(engine.snapshot().entities.filter((entity) => entity.kind === "enemy")).toHaveLength(0);
+  });
+
   it("shows only what the player can see and remembers explored cells", () => {
     const engine = engineFor((book) => layout(book, { grid: LONG_ROOM, placements: [] }));
     const start = engine.snapshot();

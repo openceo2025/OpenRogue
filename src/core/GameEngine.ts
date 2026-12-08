@@ -332,6 +332,7 @@ export class GameEngine {
       nextEventId: 1,
       nextEntitySerial: 1,
       turn: 1,
+      floorStartTurn: 1,
       status: "playing",
       random: createRandomState(seed),
     };
@@ -745,6 +746,7 @@ export class GameEngine {
         events,
       );
       this.advanceTurn(events);
+      this.state.floorStartTurn = this.state.turn;
       return;
     }
     this.state.status = "won";
@@ -765,8 +767,32 @@ export class GameEngine {
     this.updateExplored();
     this.enemyTurns(events);
     if (this.state.status !== "playing") return;
+    this.spawnOverTime(events);
     this.regenerate(events);
     this.advanceTurn(events);
+  }
+
+  /**
+   * Every spawnTurns turns on a floor, one enemy drawn from the floor's list appears on an empty tile out of the
+   * player's sight, unless spawnCap enemies are already there or no such tile is left. It acts from the next turn.
+   */
+  private spawnOverTime(events: GameEvent[]): void {
+    const floor = this.scenario.floors[this.state.floor - 1];
+    const interval = floor.spawnTurns;
+    if (!interval || floor.enemySpawns.length === 0) return;
+    // Turns spent on this floor, counting the one now ending.
+    const elapsed = this.state.turn - this.state.floorStartTurn + 1;
+    if (elapsed % interval !== 0) return;
+    const enemies = this.state.entities.filter((entity) => entity.kind === "enemy").length;
+    if (enemies >= (floor.spawnCap ?? floor.enemies)) return;
+    const visible = this.visibility();
+    const positions = this.openPositions(this.player().position, SPAWN_MIN_DISTANCE).filter((position) => !visible[position.y][position.x]);
+    if (positions.length === 0) return;
+    const definitionId = pickSpawn(floor.enemySpawns, this.randomInt(totalWeight(floor.enemySpawns), "spawn", events));
+    const at = positions[this.randomInt(positions.length, "spawn:position", events)];
+    const enemy = this.instantiate(definitionId, at);
+    this.state.entities.push(enemy);
+    this.emit(events, { type: "EntitySpawned", entityId: enemy.id, definitionId, at: { ...at } });
   }
 
   private advanceTurn(events: GameEvent[]): void {
@@ -1200,6 +1226,7 @@ function cloneState(state: SerializableGameState): SerializableGameState {
     nextEventId: state.nextEventId,
     nextEntitySerial: state.nextEntitySerial,
     turn: state.turn,
+    floorStartTurn: state.floorStartTurn,
     status: state.status,
     random: { ...state.random },
   };

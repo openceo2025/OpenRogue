@@ -68,6 +68,8 @@ export const REQUIRED_COLUMNS: Record<ListKind, readonly string[]> = {
 
 export const FLOORS_SHEET = "floors";
 export const FLOOR_COLUMNS = ["scenario", "floor", "map", "enemies", "items"] as const;
+/** Columns of the floors sheet that may be left out; empty cells keep the behavior from before they existed. */
+export const FLOOR_OPTIONAL_COLUMNS = ["spawnTurns", "spawnCap"] as const;
 export const PALETTE_SHEET = "palette";
 export const GAME_SHEET = "game";
 export const INFO_SHEET = "workbook";
@@ -702,9 +704,9 @@ function readFloorsSheet(sheet: Sheet, parsed: ParsedWorkbook): void {
       open = undefined;
       return;
     }
-    const match = FLOOR_COLUMNS.find((candidate) => candidate.toLowerCase() === lower);
+    const match = [...FLOOR_COLUMNS, ...FLOOR_OPTIONAL_COLUMNS].find((candidate) => candidate.toLowerCase() === lower);
     if (!match || columns.has(match)) {
-      const closest = closestMatch(label, [...FLOOR_COLUMNS, "enemy", "item", "weight"]);
+      const closest = closestMatch(label, [...FLOOR_COLUMNS, ...FLOOR_OPTIONAL_COLUMNS, "enemy", "item", "weight"]);
       issues.push({
         cell: cellAddress(header, column),
         message: match ? `The column "${label}" appears more than once.` : `"${label}" is not a column of the floors sheet.`,
@@ -741,6 +743,8 @@ function readFloorsSheet(sheet: Sheet, parsed: ParsedWorkbook): void {
     const map = reader.reference("map", "map");
     const enemies = reader.integer("enemies", 0, 100);
     const items = reader.integer("items", 0, 100);
+    const spawnTurns = reader.integer("spawnTurns", 1, 10000, false);
+    const spawnCap = reader.integer("spawnCap", 0, 100, false);
     const enemySpawns: SpawnEntry[] = [];
     const itemSpawns: SpawnEntry[] = [];
     spawns.forEach((column, index) => {
@@ -762,6 +766,28 @@ function readFloorsSheet(sheet: Sheet, parsed: ParsedWorkbook): void {
         suggestion: "Fill in an enemy column and its weight, or set enemies to 0.",
       });
     }
+    if (spawnTurns !== undefined && enemySpawns.length === 0 && reader.issues.length === 0) {
+      reader.issues.push({
+        cell: tableRow.cellOf("spawnTurns"),
+        message: `An enemy appears every ${spawnTurns} turn${spawnTurns === 1 ? "" : "s"} on this floor, but the floor lists no enemy to draw it from.`,
+        suggestion: "Fill in an enemy column and its weight, or clear spawnTurns.",
+      });
+    }
+    if (spawnTurns !== undefined && enemies !== undefined && (spawnCap ?? enemies) === 0 && reader.issues.length === 0) {
+      reader.issues.push(
+        spawnCap === undefined
+          ? {
+              cell: tableRow.cellOf("spawnTurns"),
+              message: "No enemy would ever appear: enemies stop appearing once spawnCap of them are on the floor, and an empty spawnCap means the same as enemies, which is 0.",
+              suggestion: "Set spawnCap to the most enemies the floor may hold, such as 3.",
+            }
+          : {
+              cell: tableRow.cellOf("spawnCap"),
+              message: "No enemy would ever appear: spawnCap 0 stops every enemy that spawnTurns would add.",
+              suggestion: "Set spawnCap to at least 1, or clear spawnTurns.",
+            },
+      );
+    }
     if (items !== undefined && items > 0 && itemSpawns.length === 0 && reader.issues.length === 0) {
       reader.issues.push({
         cell: tableRow.cellOf("items"),
@@ -771,7 +797,14 @@ function readFloorsSheet(sheet: Sheet, parsed: ParsedWorkbook): void {
     }
     const definition =
       map !== undefined && enemies !== undefined && items !== undefined
-        ? { mapId: recordId("map", map), enemies, enemySpawns, items, itemSpawns }
+        ? {
+            mapId: recordId("map", map),
+            enemies,
+            enemySpawns,
+            items,
+            itemSpawns,
+            ...(spawnTurns !== undefined ? { spawnTurns, spawnCap: spawnCap ?? enemies } : {}),
+          }
         : undefined;
     const read: FloorRowRead = { scenario, floor, row: row.row, reader, definition, cells: { scenario: tableRow.cellOf("scenario"), floor: tableRow.cellOf("floor"), map: tableRow.cellOf("map") } };
     groups.set(scenario, [...(groups.get(scenario) ?? []), read]);

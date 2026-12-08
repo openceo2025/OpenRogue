@@ -132,6 +132,8 @@ The title screen lists the start scenario, then every other scenario with `liste
 | `scenario` | yes | Scenario number |
 | `floor` | yes | Floor number, 1–99. A scenario's floors are numbered from 1 without gaps; rows may be in any order. |
 | `map` | yes | Map number for the floor |
+| `spawnTurns` | no | Every this many turns on the floor, one more enemy drawn from the floor's enemy list appears, 1–10000. Empty: no enemy appears after the floor is entered. |
+| `spawnCap` | no | Enemies stop appearing while this many are on the floor, 0–100. Empty: the same as `enemies`. Used only with `spawnTurns`. |
 | `enemies` | yes | How many random enemies to place, 0–100 |
 | `enemy`, `weight` | no | Repeated pairs after `enemies`: an enemy number and how often it is drawn, 1–10000 |
 | `items` | yes | How many random items to place, 0–100 |
@@ -140,6 +142,7 @@ The title screen lists the start scenario, then every other scenario with `liste
 - **Pairs:** every `enemy` or `item` column must be followed right away by its `weight` column. A floor may leave pairs empty; a pair with only one of its cells filled is a mistake.
 - **Spawn lists:** an entry's chance of being drawn is its weight divided by the total weight of its list. A floor that places enemies or items needs at least one pair of that kind.
 - **Placement:** random spawns go on walkable, empty tiles that are not goal tiles and are at least 5 steps from the player start. Spawning stops when no such tile is left.
+- **Enemies over time:** with `spawnTurns`, an enemy appears at the end of every `spawnTurns`-th turn the player spends on the floor, on a walkable, empty tile that is not a goal tile, at least 5 steps from the player, and out of the player's sight. It needs an enemy list, and `spawnCap` (or `enemies`, when `spawnCap` is empty) must be at least 1.
 - **Between floors:** the player keeps HP, level, bag, and equipment.
 - **Size:** a sheet holds at most 2,000 rows, so the floors sheet of one workbook can hold about twenty scenarios of 99 floors.
 
@@ -298,7 +301,7 @@ The default workbook must have this sheet. In the override workbook it is option
 
 These rules are fixed in the engine and apply to every workbook:
 
-- **Turns:** moving, attacking, waiting, using, equipping, unequipping, and dropping an item each take one turn. Enemies act after the player.
+- **Turns:** moving, attacking, waiting, using, equipping, unequipping, and dropping an item each take one turn. Enemies act after the player, then enemies may appear (see `spawnTurns`), then HP regenerates.
 - **Facing:** the player and enemies face the way they last moved, turned, or attacked. Walking into a wall or an enemy only turns the player to face it and takes no turn, and turning in place takes no turn either.
 - **Attacking:** the attack command swings at the tile the player faces. A swing takes a turn even when it hits nothing, so the player can let an approaching enemy step in and strike first. A diagonal swing past a wall corner hits the wall.
 - **Movement:** the player and enemies move in eight directions. A diagonal step cannot cut past the corner of a blocking tile.

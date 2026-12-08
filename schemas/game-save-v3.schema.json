@@ -201,6 +201,7 @@
         "nextEventId",
         "nextEntitySerial",
         "turn",
+        "floorStartTurn",
         "status",
         "random"
       ],
@@ -235,6 +236,7 @@
         "nextEventId": { "type": "integer", "minimum": 1 },
         "nextEntitySerial": { "type": "integer", "minimum": 2 },
         "turn": { "type": "integer", "minimum": 1 },
+        "floorStartTurn": { "type": "integer", "minimum": 1 },
         "status": { "enum": ["playing", "won", "lost"] },
         "random": { "$ref": "#/$defs/random" }
       }
