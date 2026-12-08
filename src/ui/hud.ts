@@ -288,6 +288,7 @@ export class Hud {
         <div class="gauge hp ${hpClass(hp)}"><span style="width:${hp}%"></span><b>${stats.hp}/${stats.maxHp}</b></div>
         <div class="gauge xp thin"><span style="width:${xp}%"></span></div>
       </div>
+      ${snapshot.fullness ? `<span class="sb-stat food ${fullnessClass(snapshot.fullness)}" title="満腹度">満腹<b>${snapshot.fullness.value}</b></span>` : ""}
       <span class="sb-stat">攻撃<b>${snapshot.combat.attack}</b></span>
       <span class="sb-stat">防御<b>${snapshot.combat.defense}</b></span>
       <button type="button" class="icon-button" data-action="settings" aria-label="設定" title="設定">${GEAR}</button>
@@ -318,6 +319,7 @@ export class Hud {
         <div class="gauge hp ${hpClass(hp)}"><span style="width:${hp}%"></span></div>
         <div class="bar-label"><span>レベル ${snapshot.progress.level}</span><strong>経験値 ${snapshot.progress.exp} / ${snapshot.progress.expToNext}</strong></div>
         <div class="gauge xp"><span style="width:${xp}%"></span></div>
+        ${fullnessGauge(snapshot)}
         <dl class="stat-grid">
           <div title="基本 ${stats.attack} + 武器 ${weaponBonus}"><dt>攻撃</dt><dd>${snapshot.combat.attack}</dd></div>
           <div title="基本 ${stats.defense} + 防具 ${armorBonus}"><dt>防御</dt><dd>${snapshot.combat.defense}</dd></div>
@@ -690,6 +692,20 @@ function messageItem(message: GameMessage): string {
 
 function percent(value: number, total: number): number {
   return Math.max(0, Math.min(100, Math.round((value / Math.max(1, total)) * 100)));
+}
+
+/** The fullness gauge of the side panel, for players with fullness. */
+function fullnessGauge(snapshot: GameSnapshot): string {
+  const fullness = snapshot.fullness;
+  if (!fullness) return "";
+  const empty = fullness.value === 0 ? "（空腹）" : "";
+  return `<div class="bar-label"><span>満腹度${empty}</span><strong>${fullness.value} / ${fullness.max}</strong></div>
+        <div class="gauge food ${fullnessClass(fullness)}"><span style="width:${percent(fullness.value, fullness.max)}%"></span></div>`;
+}
+
+function fullnessClass(fullness: { value: number; max: number }): string {
+  const share = percent(fullness.value, fullness.max);
+  return fullness.value === 0 ? "bad" : share > 20 ? "good" : "warn";
 }
 
 function hpClass(hp: number): string {

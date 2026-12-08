@@ -101,7 +101,7 @@
     <table:content-validation table:name="list_enemies_ai" table:condition="of:cell-content-is-in-list(&quot;chaser&quot;;&quot;wander&quot;;&quot;guard&quot;)" table:allow-empty-cell="true" table:display-list="unsorted" table:base-cell-address="enemies.A1"><table:error-message table:message-type="stop" table:display="true"><text:p>Choose chaser, wander, guard.</text:p></table:error-message></table:content-validation>
     <table:content-validation table:name="list_maps_generator" table:condition="of:cell-content-is-in-list(&quot;fixed&quot;;&quot;rooms&quot;)" table:allow-empty-cell="true" table:display-list="unsorted" table:base-cell-address="maps.A1"><table:error-message table:message-type="stop" table:display="true"><text:p>Choose fixed, rooms.</text:p></table:error-message></table:content-validation>
     <table:content-validation table:name="list_items_category" table:condition="of:cell-content-is-in-list(&quot;consumable&quot;;&quot;weapon&quot;;&quot;armor&quot;)" table:allow-empty-cell="true" table:display-list="unsorted" table:base-cell-address="items.A1"><table:error-message table:message-type="stop" table:display="true"><text:p>Choose consumable, weapon, armor.</text:p></table:error-message></table:content-validation>
-    <table:content-validation table:name="list_items_effect" table:condition="of:cell-content-is-in-list(&quot;heal&quot;;&quot;attackUp&quot;;&quot;defenseUp&quot;;&quot;maxHpUp&quot;;&quot;weaponUp&quot;;&quot;armorUp&quot;;&quot;teleport&quot;;&quot;blast&quot;;&quot;reveal&quot;)" table:allow-empty-cell="true" table:display-list="unsorted" table:base-cell-address="items.A1"><table:error-message table:message-type="stop" table:display="true"><text:p>Choose heal, attackUp, defenseUp, maxHpUp, weaponUp, armorUp, teleport, blast, reveal.</text:p></table:error-message></table:content-validation>
+    <table:content-validation table:name="list_items_effect" table:condition="of:cell-content-is-in-list(&quot;heal&quot;;&quot;attackUp&quot;;&quot;defenseUp&quot;;&quot;maxHpUp&quot;;&quot;weaponUp&quot;;&quot;armorUp&quot;;&quot;teleport&quot;;&quot;blast&quot;;&quot;reveal&quot;;&quot;food&quot;)" table:allow-empty-cell="true" table:display-list="unsorted" table:base-cell-address="items.A1"><table:error-message table:message-type="stop" table:display="true"><text:p>Choose heal, attackUp, defenseUp, maxHpUp, weaponUp, armorUp, teleport, blast, reveal, food.</text:p></table:error-message></table:content-validation>
    </table:content-validations>
    <table:table table:name="README">
     <table:table-column table:style-name="co1"/>
@@ -1146,9 +1146,9 @@
     </table:table-row>
    </table:table>
    <table:table table:name="floors" table:protected="true">
-    <table:table-column table:style-name="co10" table:default-cell-style-name="ceOpen" table:number-columns-repeated="37"/>
+    <table:table-column table:style-name="co10" table:default-cell-style-name="ceOpen" table:number-columns-repeated="39"/>
     <table:table-column table:style-name="co9" table:default-cell-style-name="ceOpen"/>
-    <table:table-column table:style-name="co10" table:default-cell-style-name="ceOpen" table:number-columns-repeated="986"/>
+    <table:table-column table:style-name="co10" table:default-cell-style-name="ceOpen" table:number-columns-repeated="984"/>
     <table:table-row>
      <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>scenario</text:p></table:table-cell>
      <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>floor</text:p></table:table-cell>
@@ -1187,6 +1187,8 @@
      <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>weight</text:p></table:table-cell>
      <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>item</text:p></table:table-cell>
      <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>weight</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>item</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>weight</text:p></table:table-cell>
      <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>note</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -1201,7 +1203,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="4"><text:p>4</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="2"><text:p>2</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="2"/>
-     <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="6"><text:p>6</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="1"><text:p>1</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="6"><text:p>6</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="2"><text:p>2</text:p></table:table-cell>
@@ -1216,6 +1218,8 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="2"><text:p>2</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="10"><text:p>10</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="1"><text:p>1</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="16"><text:p>16</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="2"><text:p>2</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>1階：上層の回廊</text:p></table:table-cell>
     </table:table-row>
@@ -1231,7 +1235,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="4"><text:p>4</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="2"><text:p>2</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="2"/>
-     <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="6"><text:p>6</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="7"><text:p>7</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="1"><text:p>1</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="6"><text:p>6</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="2"><text:p>2</text:p></table:table-cell>
@@ -1246,6 +1250,8 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="2"><text:p>2</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="10"><text:p>10</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="1"><text:p>1</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="16"><text:p>16</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="2"><text:p>2</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>2階：上層の回廊</text:p></table:table-cell>
     </table:table-row>
@@ -1263,7 +1269,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="2"><text:p>2</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="6"><text:p>6</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="1"><text:p>1</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="7"><text:p>7</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="8"><text:p>8</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="1"><text:p>1</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" table:number-columns-repeated="2" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" table:number-columns-repeated="3" office:value-type="float" office:value="2"><text:p>2</text:p></table:table-cell>
@@ -1283,6 +1289,8 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="1"><text:p>1</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="14"><text:p>14</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="1"><text:p>1</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="16"><text:p>16</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="2"><text:p>2</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>3階：深層の洞窟</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -1300,7 +1308,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="2"><text:p>2</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="4"><text:p>4</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="1"><text:p>1</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="7"><text:p>7</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="8"><text:p>8</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="1"><text:p>1</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" table:number-columns-repeated="2" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" table:number-columns-repeated="3" office:value-type="float" office:value="2"><text:p>2</text:p></table:table-cell>
@@ -1320,6 +1328,8 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="1"><text:p>1</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="14"><text:p>14</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="1"><text:p>1</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="16"><text:p>16</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="2"><text:p>2</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>4階：深層の洞窟</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -1349,7 +1359,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="1"><text:p>1</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="15"><text:p>15</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="1"><text:p>1</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="10"/>
+     <table:table-cell table:number-columns-repeated="12"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>5階：鋳造所への道（扉の番人が守る）</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -1360,7 +1370,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -1371,7 +1381,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -1382,7 +1392,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -1393,7 +1403,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -1404,7 +1414,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -1415,7 +1425,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -1426,7 +1436,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -1437,7 +1447,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -1448,7 +1458,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -1459,7 +1469,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -1470,7 +1480,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -1481,7 +1491,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -1492,7 +1502,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -1503,7 +1513,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -1514,7 +1524,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -1525,7 +1535,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -1536,7 +1546,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -1547,7 +1557,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -1558,7 +1568,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -1569,7 +1579,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -1580,7 +1590,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -1591,7 +1601,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -1602,7 +1612,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -1613,7 +1623,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -1624,7 +1634,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -1635,7 +1645,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -1646,7 +1656,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -1657,7 +1667,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -1668,7 +1678,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -1679,7 +1689,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -1690,7 +1700,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -1701,7 +1711,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -1712,7 +1722,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -1723,7 +1733,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -1734,7 +1744,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -1745,7 +1755,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -1756,7 +1766,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -1767,7 +1777,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -1778,7 +1788,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -1789,7 +1799,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -1800,7 +1810,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -1811,7 +1821,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -1822,7 +1832,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -1833,7 +1843,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -1844,7 +1854,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -1855,7 +1865,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -1866,7 +1876,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -1877,7 +1887,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -1888,7 +1898,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -1899,7 +1909,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -1910,7 +1920,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -1921,7 +1931,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -1932,7 +1942,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -1943,7 +1953,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -1954,7 +1964,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -1965,7 +1975,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -1976,7 +1986,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -1987,7 +1997,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -1998,7 +2008,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -2009,7 +2019,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -2020,7 +2030,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -2031,7 +2041,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -2042,7 +2052,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -2053,7 +2063,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -2064,7 +2074,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -2075,7 +2085,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -2086,7 +2096,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -2097,7 +2107,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -2108,7 +2118,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -2119,7 +2129,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -2130,7 +2140,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -2141,7 +2151,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -2152,7 +2162,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -2163,7 +2173,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -2174,7 +2184,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -2185,7 +2195,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -2196,7 +2206,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -2207,7 +2217,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -2218,7 +2228,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -2229,7 +2239,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -2240,7 +2250,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -2251,7 +2261,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -2262,7 +2272,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -2273,7 +2283,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -2284,7 +2294,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -2295,7 +2305,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -2306,7 +2316,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -2317,7 +2327,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -2328,7 +2338,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -2339,7 +2349,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -2350,7 +2360,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -2361,7 +2371,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -2372,7 +2382,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -2383,7 +2393,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -2394,7 +2404,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -2405,7 +2415,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -2416,7 +2426,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -2427,7 +2437,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -2438,7 +2448,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell table:number-columns-repeated="24"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
    </table:table>
@@ -3952,9 +3962,9 @@
    <table:table table:name="players" table:protected="true">
     <table:table-column table:style-name="co5" table:default-cell-style-name="ceOpen"/>
     <table:table-column table:style-name="co6" table:default-cell-style-name="ceOpen"/>
-    <table:table-column table:style-name="co8" table:default-cell-style-name="ceOpen" table:number-columns-repeated="10"/>
+    <table:table-column table:style-name="co8" table:default-cell-style-name="ceOpen" table:number-columns-repeated="12"/>
     <table:table-column table:style-name="co9" table:default-cell-style-name="ceOpen"/>
-    <table:table-column table:style-name="co8" table:default-cell-style-name="ceOpen" table:number-columns-repeated="1011"/>
+    <table:table-column table:style-name="co8" table:default-cell-style-name="ceOpen" table:number-columns-repeated="1009"/>
     <table:table-row>
      <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>no</text:p></table:table-cell>
      <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>name</text:p></table:table-cell>
@@ -3968,6 +3978,8 @@
      <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>bagSize</text:p></table:table-cell>
      <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>weapon</text:p></table:table-cell>
      <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>armor</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>fullness</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>hungerTurns</text:p></table:table-cell>
      <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>note</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -3981,6 +3993,9 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="6"><text:p>6</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="9"><text:p>9</text:p></table:table-cell>
+     <table:table-cell/>
+     <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="100"><text:p>100</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="10"><text:p>10</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="2"><text:p>2</text:p></table:table-cell>
@@ -3993,7 +4008,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -4007,7 +4022,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -4021,7 +4036,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -4035,7 +4050,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -4049,7 +4064,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -4063,7 +4078,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -4077,7 +4092,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -4091,7 +4106,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -4105,7 +4120,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -4119,7 +4134,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -4133,7 +4148,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -4147,7 +4162,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -4161,7 +4176,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -4175,7 +4190,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -4189,7 +4204,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -4203,7 +4218,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -4217,7 +4232,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -4231,7 +4246,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -4245,7 +4260,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -4259,7 +4274,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -4273,7 +4288,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -4287,7 +4302,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -4301,7 +4316,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -4315,7 +4330,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -4329,7 +4344,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -4343,7 +4358,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -4357,7 +4372,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -4371,7 +4386,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -4385,7 +4400,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -4399,7 +4414,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -4413,7 +4428,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -4427,7 +4442,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -4441,7 +4456,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -4455,7 +4470,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -4469,7 +4484,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -4483,7 +4498,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -4497,7 +4512,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -4511,7 +4526,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -4525,7 +4540,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -4539,7 +4554,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -4553,7 +4568,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -4567,7 +4582,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -4581,7 +4596,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -4595,7 +4610,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -4609,7 +4624,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -4623,7 +4638,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -4637,7 +4652,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -4651,7 +4666,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -4665,7 +4680,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -4679,7 +4694,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -4693,7 +4708,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -4707,7 +4722,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -4721,7 +4736,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -4735,7 +4750,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -4749,7 +4764,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -4763,7 +4778,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -4777,7 +4792,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -4791,7 +4806,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -4805,7 +4820,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -4819,7 +4834,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -4833,7 +4848,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -4847,7 +4862,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -4861,7 +4876,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -4875,7 +4890,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -4889,7 +4904,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -4903,7 +4918,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -4917,7 +4932,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -4931,7 +4946,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -4945,7 +4960,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -4959,7 +4974,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -4973,7 +4988,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -4987,7 +5002,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -5001,7 +5016,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -5015,7 +5030,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -5029,7 +5044,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -5043,7 +5058,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -5057,7 +5072,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -5071,7 +5086,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -5085,7 +5100,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -5099,7 +5114,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -5113,7 +5128,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -5127,7 +5142,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -5141,7 +5156,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -5155,7 +5170,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -5169,7 +5184,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -5183,7 +5198,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -5197,7 +5212,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -5211,7 +5226,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -5225,7 +5240,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -5239,7 +5254,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -5253,7 +5268,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -5267,7 +5282,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -5281,7 +5296,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -5295,7 +5310,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -5309,7 +5324,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -5323,7 +5338,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -5337,7 +5352,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -5351,7 +5366,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -5365,7 +5380,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
     </table:table-row>
    </table:table>
@@ -6645,12 +6660,12 @@
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="16"><text:p>16</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>道具16</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>パン</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_category" office:value-type="string"><text:p>consumable</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_effect" office:value-type="string"><text:p>heal</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="1"><text:p>1</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="4"/>
-     <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>空き枠です。この行を override.fods にコピーすると使えます。</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_effect" office:value-type="string"><text:p>food</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="50"><text:p>50</text:p></table:table-cell>
+     <table:table-cell table:number-columns-repeated="3"/>
+     <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>固く焼いた旅のパン。かじるとおなかが満たされる。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="17"><text:p>17</text:p></table:table-cell>
@@ -10156,6 +10171,143 @@
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="14"><text:p>14</text:p></table:table-cell>
+    </table:table-row>
+    <table:table-row>
+     <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="15"><text:p>15</text:p></table:table-cell>
+    </table:table-row>
+    <table:table-row><table:table-cell/></table:table-row>
+    <table:table-row>
+     <table:table-cell table:style-name="ceMarker" office:value-type="string"><text:p>[item 16]</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceMarker" office:value-type="string"><text:p>道具16</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceMarker" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceMarker" office:value-type="float" office:value="1"><text:p>1</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceMarker" office:value-type="float" office:value="2"><text:p>2</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceMarker" office:value-type="float" office:value="3"><text:p>3</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceMarker" office:value-type="float" office:value="4"><text:p>4</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceMarker" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceMarker" office:value-type="float" office:value="6"><text:p>6</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceMarker" office:value-type="float" office:value="7"><text:p>7</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceMarker" office:value-type="float" office:value="8"><text:p>8</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceMarker" office:value-type="float" office:value="9"><text:p>9</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceMarker" office:value-type="float" office:value="10"><text:p>10</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceMarker" office:value-type="float" office:value="11"><text:p>11</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceMarker" office:value-type="float" office:value="12"><text:p>12</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceMarker" office:value-type="float" office:value="13"><text:p>13</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceMarker" office:value-type="float" office:value="14"><text:p>14</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceMarker" office:value-type="float" office:value="15"><text:p>15</text:p></table:table-cell>
+    </table:table-row>
+    <table:table-row>
+     <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
+    </table:table-row>
+    <table:table-row>
+     <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="1"><text:p>1</text:p></table:table-cell>
+    </table:table-row>
+    <table:table-row>
+     <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="2"><text:p>2</text:p></table:table-cell>
+    </table:table-row>
+    <table:table-row>
+     <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="3"><text:p>3</text:p></table:table-cell>
+    </table:table-row>
+    <table:table-row>
+     <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="4"><text:p>4</text:p></table:table-cell>
+     <table:table-cell table:number-columns-repeated="6"/>
+     <table:table-cell table:style-name="cePixel_12" table:number-columns-repeated="6" office:value-type="string"><text:p>k</text:p></table:table-cell>
+    </table:table-row>
+    <table:table-row>
+     <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
+     <table:table-cell table:number-columns-repeated="4"/>
+     <table:table-cell table:style-name="cePixel_12" table:number-columns-repeated="2" office:value-type="string"><text:p>k</text:p></table:table-cell>
+     <table:table-cell table:style-name="cePixel_12" table:number-columns-repeated="6" office:value-type="string"><text:p>h</text:p></table:table-cell>
+     <table:table-cell table:style-name="cePixel_12" table:number-columns-repeated="2" office:value-type="string"><text:p>k</text:p></table:table-cell>
+    </table:table-row>
+    <table:table-row>
+     <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="6"><text:p>6</text:p></table:table-cell>
+     <table:table-cell table:number-columns-repeated="3"/>
+     <table:table-cell table:style-name="cePixel_12" office:value-type="string"><text:p>k</text:p></table:table-cell>
+     <table:table-cell table:style-name="cePixel_12" table:number-columns-repeated="2" office:value-type="string"><text:p>h</text:p></table:table-cell>
+     <table:table-cell table:style-name="cePixel_12" table:number-columns-repeated="2" office:value-type="string"><text:p>y</text:p></table:table-cell>
+     <table:table-cell table:style-name="cePixel_12" table:number-columns-repeated="2" office:value-type="string"><text:p>h</text:p></table:table-cell>
+     <table:table-cell table:style-name="cePixel_12" table:number-columns-repeated="2" office:value-type="string"><text:p>y</text:p></table:table-cell>
+     <table:table-cell table:style-name="cePixel_12" table:number-columns-repeated="2" office:value-type="string"><text:p>h</text:p></table:table-cell>
+     <table:table-cell table:style-name="cePixel_12" office:value-type="string"><text:p>k</text:p></table:table-cell>
+    </table:table-row>
+    <table:table-row>
+     <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="7"><text:p>7</text:p></table:table-cell>
+     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:style-name="cePixel_12" office:value-type="string"><text:p>k</text:p></table:table-cell>
+     <table:table-cell table:style-name="cePixel_12" office:value-type="string"><text:p>h</text:p></table:table-cell>
+     <table:table-cell table:style-name="cePixel_12" office:value-type="string"><text:p>y</text:p></table:table-cell>
+     <table:table-cell table:style-name="cePixel_12" table:number-columns-repeated="2" office:value-type="string"><text:p>h</text:p></table:table-cell>
+     <table:table-cell table:style-name="cePixel_12" office:value-type="string"><text:p>u</text:p></table:table-cell>
+     <table:table-cell table:style-name="cePixel_12" table:number-columns-repeated="2" office:value-type="string"><text:p>h</text:p></table:table-cell>
+     <table:table-cell table:style-name="cePixel_12" office:value-type="string"><text:p>u</text:p></table:table-cell>
+     <table:table-cell table:style-name="cePixel_12" table:number-columns-repeated="2" office:value-type="string"><text:p>h</text:p></table:table-cell>
+     <table:table-cell table:style-name="cePixel_12" office:value-type="string"><text:p>y</text:p></table:table-cell>
+     <table:table-cell table:style-name="cePixel_12" office:value-type="string"><text:p>h</text:p></table:table-cell>
+     <table:table-cell table:style-name="cePixel_12" office:value-type="string"><text:p>k</text:p></table:table-cell>
+    </table:table-row>
+    <table:table-row>
+     <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="8"><text:p>8</text:p></table:table-cell>
+     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:style-name="cePixel_12" office:value-type="string"><text:p>k</text:p></table:table-cell>
+     <table:table-cell table:style-name="cePixel_12" table:number-columns-repeated="3" office:value-type="string"><text:p>h</text:p></table:table-cell>
+     <table:table-cell table:style-name="cePixel_12" office:value-type="string"><text:p>u</text:p></table:table-cell>
+     <table:table-cell table:style-name="cePixel_12" table:number-columns-repeated="2" office:value-type="string"><text:p>h</text:p></table:table-cell>
+     <table:table-cell table:style-name="cePixel_12" office:value-type="string"><text:p>u</text:p></table:table-cell>
+     <table:table-cell table:style-name="cePixel_12" table:number-columns-repeated="2" office:value-type="string"><text:p>h</text:p></table:table-cell>
+     <table:table-cell table:style-name="cePixel_12" office:value-type="string"><text:p>u</text:p></table:table-cell>
+     <table:table-cell table:style-name="cePixel_12" table:number-columns-repeated="2" office:value-type="string"><text:p>h</text:p></table:table-cell>
+     <table:table-cell table:style-name="cePixel_12" office:value-type="string"><text:p>k</text:p></table:table-cell>
+    </table:table-row>
+    <table:table-row>
+     <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="9"><text:p>9</text:p></table:table-cell>
+     <table:table-cell/>
+     <table:table-cell table:style-name="cePixel_12" office:value-type="string"><text:p>k</text:p></table:table-cell>
+     <table:table-cell table:style-name="cePixel_12" office:value-type="string"><text:p>u</text:p></table:table-cell>
+     <table:table-cell table:style-name="cePixel_12" table:number-columns-repeated="12" office:value-type="string"><text:p>h</text:p></table:table-cell>
+     <table:table-cell table:style-name="cePixel_12" office:value-type="string"><text:p>u</text:p></table:table-cell>
+     <table:table-cell table:style-name="cePixel_12" office:value-type="string"><text:p>k</text:p></table:table-cell>
+    </table:table-row>
+    <table:table-row>
+     <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="10"><text:p>10</text:p></table:table-cell>
+     <table:table-cell/>
+     <table:table-cell table:style-name="cePixel_12" office:value-type="string"><text:p>k</text:p></table:table-cell>
+     <table:table-cell table:style-name="cePixel_12" table:number-columns-repeated="2" office:value-type="string"><text:p>u</text:p></table:table-cell>
+     <table:table-cell table:style-name="cePixel_12" table:number-columns-repeated="10" office:value-type="string"><text:p>h</text:p></table:table-cell>
+     <table:table-cell table:style-name="cePixel_12" table:number-columns-repeated="2" office:value-type="string"><text:p>u</text:p></table:table-cell>
+     <table:table-cell table:style-name="cePixel_12" office:value-type="string"><text:p>k</text:p></table:table-cell>
+    </table:table-row>
+    <table:table-row>
+     <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="11"><text:p>11</text:p></table:table-cell>
+     <table:table-cell/>
+     <table:table-cell table:style-name="cePixel_12" office:value-type="string"><text:p>k</text:p></table:table-cell>
+     <table:table-cell table:style-name="cePixel_12" office:value-type="string"><text:p>x</text:p></table:table-cell>
+     <table:table-cell table:style-name="cePixel_12" table:number-columns-repeated="3" office:value-type="string"><text:p>u</text:p></table:table-cell>
+     <table:table-cell table:style-name="cePixel_12" table:number-columns-repeated="6" office:value-type="string"><text:p>h</text:p></table:table-cell>
+     <table:table-cell table:style-name="cePixel_12" table:number-columns-repeated="3" office:value-type="string"><text:p>u</text:p></table:table-cell>
+     <table:table-cell table:style-name="cePixel_12" office:value-type="string"><text:p>x</text:p></table:table-cell>
+     <table:table-cell table:style-name="cePixel_12" office:value-type="string"><text:p>k</text:p></table:table-cell>
+    </table:table-row>
+    <table:table-row>
+     <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="12"><text:p>12</text:p></table:table-cell>
+     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:style-name="cePixel_12" office:value-type="string"><text:p>k</text:p></table:table-cell>
+     <table:table-cell table:style-name="cePixel_12" table:number-columns-repeated="2" office:value-type="string"><text:p>x</text:p></table:table-cell>
+     <table:table-cell table:style-name="cePixel_12" table:number-columns-repeated="8" office:value-type="string"><text:p>u</text:p></table:table-cell>
+     <table:table-cell table:style-name="cePixel_12" table:number-columns-repeated="2" office:value-type="string"><text:p>x</text:p></table:table-cell>
+     <table:table-cell table:style-name="cePixel_12" office:value-type="string"><text:p>k</text:p></table:table-cell>
+    </table:table-row>
+    <table:table-row>
+     <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="13"><text:p>13</text:p></table:table-cell>
+     <table:table-cell table:number-columns-repeated="3"/>
+     <table:table-cell table:style-name="cePixel_12" table:number-columns-repeated="2" office:value-type="string"><text:p>k</text:p></table:table-cell>
+     <table:table-cell table:style-name="cePixel_12" table:number-columns-repeated="8" office:value-type="string"><text:p>x</text:p></table:table-cell>
+     <table:table-cell table:style-name="cePixel_12" table:number-columns-repeated="2" office:value-type="string"><text:p>k</text:p></table:table-cell>
+    </table:table-row>
+    <table:table-row>
+     <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="14"><text:p>14</text:p></table:table-cell>
+     <table:table-cell table:number-columns-repeated="5"/>
+     <table:table-cell table:style-name="cePixel_12" table:number-columns-repeated="8" office:value-type="string"><text:p>k</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="15"><text:p>15</text:p></table:table-cell>

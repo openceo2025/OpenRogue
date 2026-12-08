@@ -466,6 +466,22 @@ describe("default and override workbooks", () => {
     expect(tooLarge.catalog.entities.get("player-001")?.bagSize).toBeUndefined();
   });
 
+  it("reads fullness and hungerTurns from the player row, and food items that need an amount", () => {
+    const hungry = loadTestContent({ override: override((book) => book.players.set(1, player({ fullness: 100, hungerTurns: 12 }))) });
+    expect(hungry.catalog.entities.get("player-001")).toMatchObject({ fullness: 100, hungerTurns: 12 });
+    const plain = loadTestContent({ override: override((book) => book.players.set(1, player({ hungerTurns: 12 }))) });
+    expect(plain.report.fallbacks).toEqual([]);
+    expect(plain.catalog.entities.get("player-001")?.fullness).toBeUndefined();
+    expect(plain.catalog.entities.get("player-001")?.hungerTurns).toBeUndefined();
+    const empty = loadTestContent({ override: override((book) => book.players.set(1, player({ fullness: 0 }))) });
+    expect(empty.report.fallbacks[0].issues[0].message).toContain('"fullness"');
+
+    const bread = loadTestContent({ override: override((book) => book.items.set(1, herb({ name: "Bread", effect: "food", amount: 30 }))) });
+    expect(bread.catalog.entities.get("item-001")?.item?.effect).toEqual({ type: "food", amount: 30 });
+    const noAmount = loadTestContent({ override: override((book) => book.items.set(1, herb({ name: "Bread", effect: "food", amount: undefined }))) });
+    expect(noAmount.report.fallbacks[0].issues[0].message).toContain('"amount"');
+  });
+
   it("does not use a player override whose starting weapon is not a weapon", () => {
     const { catalog, report } = loadTestContent({
       defaults: withChanges((book) => book.items.set(2, weapon(3))),

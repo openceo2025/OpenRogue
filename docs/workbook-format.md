@@ -191,6 +191,8 @@ A field sheet with the hand-drawn layout of a map.
 | `bagSize` | no | How many items the bag holds, 1–40, or 20 when empty |
 | `weapon` | no | Item number of the weapon equipped at the start; the item's category must be `weapon` |
 | `armor` | no | Item number of the armor equipped at the start; the item's category must be `armor` |
+| `fullness` | no | The most fullness, 1–9999, which a run starts with. Empty: the player never gets hungry. |
+| `hungerTurns` | no | Turns to lose 1 fullness, 1–1000, or 10 when empty. Used only with `fullness`. |
 
 ## enemies
 
@@ -236,6 +238,7 @@ A cell that belongs to another category, such as `effect` on a weapon, is a mist
 | `teleport` | Moves the player to a random empty tile at least 8 steps away |
 | `blast` | Deals `amount` damage to every enemy the player can see, ignoring defense |
 | `reveal` | Marks the whole floor as explored |
+| `food` | Restores `amount` fullness, up to the player's `fullness`. A player without fullness just eats it. |
 
 Upgrades from `weaponUp` and `armorUp` stay with the item, which shows them after its name, such as `青銅の剣+2`.
 
@@ -301,7 +304,8 @@ The default workbook must have this sheet. In the override workbook it is option
 
 These rules are fixed in the engine and apply to every workbook:
 
-- **Turns:** moving, attacking, waiting, using, equipping, unequipping, and dropping an item each take one turn. Enemies act after the player, then enemies may appear (see `spawnTurns`), then HP regenerates.
+- **Turns:** moving, attacking, waiting, using, equipping, unequipping, and dropping an item each take one turn. Enemies act after the player, then enemies may appear (see `spawnTurns`), then the player gets hungrier, then HP regenerates.
+- **Hunger:** a player with `fullness` loses 1 fullness on every turn whose number is a multiple of `hungerTurns`, and is warned at a fifth and a tenth of the most. At 0 the player starves: every turn takes 1 HP instead and HP does not regenerate, until food is eaten. Starving to 0 HP ends the run.
 - **Facing:** the player and enemies face the way they last moved, turned, or attacked. Walking into a wall or an enemy only turns the player to face it and takes no turn, and turning in place takes no turn either.
 - **Attacking:** the attack command swings at the tile the player faces. A swing takes a turn even when it hits nothing, so the player can let an approaching enemy step in and strike first. A diagonal swing past a wall corner hits the wall.
 - **Movement:** the player and enemies move in eight directions. A diagonal step cannot cut past the corner of a blocking tile.

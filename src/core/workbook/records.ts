@@ -50,7 +50,7 @@ export const LIST_SHEETS: Record<ListKind, string> = {
 export const LIST_COLUMNS: Record<ListKind, readonly string[]> = {
   scenario: ["no", "name", "objective", "player", "goalTile", "listed"],
   map: ["no", "name", "generator", "width", "height", "rooms", "floorTile", "wallTile"],
-  player: ["no", "name", "maxHp", "attack", "defense", "hpPerLevel", "attackPerLevel", "defensePerLevel", "regen", "bagSize", "weapon", "armor"],
+  player: ["no", "name", "maxHp", "attack", "defense", "hpPerLevel", "attackPerLevel", "defensePerLevel", "regen", "bagSize", "weapon", "armor", "fullness", "hungerTurns"],
   enemy: ["no", "name", "maxHp", "attack", "defense", "ai", "speed", "exp", "drop", "dropChance"],
   item: ["no", "name", "category", "effect", "amount", "attack", "critical", "defense", "description"],
   tile: ["no", "name", "blocks"],
@@ -86,6 +86,7 @@ export const ITEM_EFFECTS: readonly ItemEffectType[] = [
   "teleport",
   "blast",
   "reveal",
+  "food",
 ];
 export const MAP_GENERATORS = ["fixed", "rooms"] as const;
 const EFFECTS_WITHOUT_AMOUNT: readonly ItemEffectType[] = ["teleport", "reveal"];
@@ -550,6 +551,8 @@ function readPlayerRow(reader: FieldReader, id: string): EntityDefinition | unde
   const defensePerLevel = reader.integer("defensePerLevel", 0, 99);
   const regen = reader.integer("regen", 0, 100);
   const bagSize = reader.integer("bagSize", 1, MAX_BAG_SIZE, false);
+  const fullness = reader.integer("fullness", 1, 9999, false);
+  const hungerTurns = reader.integer("hungerTurns", 1, 1000, false);
   const weapon = reader.reference("weapon", "item", false);
   const armor = reader.reference("armor", "item", false);
   if (
@@ -573,6 +576,7 @@ function readPlayerRow(reader: FieldReader, id: string): EntityDefinition | unde
     growth: { hp: hpPerLevel, attack: attackPerLevel, defense: defensePerLevel },
     regen,
     ...(bagSize !== undefined ? { bagSize } : {}),
+    ...(fullness !== undefined ? { fullness, ...(hungerTurns !== undefined ? { hungerTurns } : {}) } : {}),
     ...(weapon !== undefined ? { weaponId: recordId("item", weapon) } : {}),
     ...(armor !== undefined ? { armorId: recordId("item", armor) } : {}),
     blocks: true,

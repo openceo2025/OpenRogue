@@ -19,6 +19,7 @@ import {
   statesEqual,
 } from "./gameSerialization";
 import {
+  DEFAULT_HUNGER_TURNS,
   DEFAULT_BAG_SIZE,
   ENGINE_VERSION,
   GAME_REPLAY_VERSION,
@@ -262,6 +263,9 @@ export class GameEngine {
       player,
       inventory: this.state.inventory.map(cloneInventoryItem),
       bagSize: this.bagSize(),
+      ...(this.state.fullness !== undefined && this.playerDefinition.fullness !== undefined
+        ? { fullness: { value: this.state.fullness, max: this.playerDefinition.fullness } }
+        : {}),
       onStairs: this.onStairs(),
       equipment: cloneEquipment(this.state.equipment),
       combat: this.combatPower(),
@@ -332,6 +336,7 @@ export class GameEngine {
       nextEventId: 1,
       nextEntitySerial: 1,
       turn: 1,
+      ...(this.playerDefinition.fullness !== undefined ? { fullness: this.playerDefinition.fullness } : {}),
       floorStartTurn: 1,
       status: "playing",
       random: createRandomState(seed),
@@ -698,6 +703,18 @@ export class GameEngine {
         this.emit(events, { type: "MapRevealed", floor: this.state.floor });
         say(`${this.state.map.name}の地図が明らかになった。`);
         return;
+      case "food": {
+        const max = this.playerDefinition.fullness;
+        const before = this.state.fullness;
+        if (max === undefined || before === undefined) {
+          say(`${item.name}を食べた。おいしい。`);
+          return;
+        }
+        const value = Math.min(max, before + amount);
+        this.setFullness(value, reason, events);
+        say(value > before ? `${item.name}を食べた。満腹度が${value - before}回復した。` : `${item.name}を食べたが、もうおなかいっぱいだ。`);
+        return;
+      }
     }
   }
 
@@ -768,8 +785,58 @@ export class GameEngine {
     this.enemyTurns(events);
     if (this.state.status !== "playing") return;
     this.spawnOverTime(events);
-    this.regenerate(events);
+    const starving = this.digest(events);
+    if (this.state.status !== "playing") return;
+    if (!starving) this.regenerate(events);
     this.advanceTurn(events);
+  }
+
+  /**
+   * Lowers fullness by 1 every hungerTurns turns, and warns when it runs low. At 0 the player starves instead:
+   * 1 HP is lost every turn and HP does not regenerate. Returns whether the player is starving.
+   */
+  private digest(events: GameEvent[]): boolean {
+    const max = this.playerDefinition.fullness;
+    const fullness = this.state.fullness;
+    if (max === undefined || fullness === undefined) return false;
+    const player = this.player();
+    if (fullness === 0) {
+      this.starve(player, events);
+      return true;
+    }
+    if (this.state.turn % (this.playerDefinition.hungerTurns ?? DEFAULT_HUNGER_TURNS) !== 0) return false;
+    const value = fullness - 1;
+    this.setFullness(value, "hunger", events);
+    const warning =
+      value === 0
+        ? "おなかがぺこぺこだ。何か食べないと、力が抜けていく…"
+        : value === Math.ceil(max / 10)
+          ? "早く何か食べないと…"
+          : value === Math.ceil(max / 5)
+            ? "おなかが減ってきた。"
+            : undefined;
+    if (warning) this.logMessage({ text: warning, speakerName: player.name, artKey: player.artKey, soundKey: "se.message", tone: "danger" }, events);
+    return false;
+  }
+
+  private starve(player: EntityInstance, events: GameEvent[]): void {
+    if (!player.stats) return;
+    this.writeStat(player, "hp", Math.max(0, player.stats.hp - 1), "hunger", events);
+    if (player.stats.hp > 0) return;
+    this.state.status = "lost";
+    this.emit(events, { type: "ActorDefeated", actorId: player.id });
+    this.emit(events, { type: "ScenarioCompleted", scenarioId: this.scenario.id, result: "lost" });
+    this.logMessage(
+      { text: `${player.name}は${this.state.floor}階で飢えて倒れた…`, speakerName: "ゲームオーバー", artKey: player.artKey, soundKey: "se.gameover", tone: "danger" },
+      events,
+    );
+  }
+
+  private setFullness(value: number, reason: string, events: GameEvent[]): void {
+    const previousValue = this.state.fullness;
+    if (previousValue === undefined || previousValue === value) return;
+    this.state.fullness = value;
+    this.emit(events, { type: "FullnessChanged", previousValue, value, max: this.playerDefinition.fullness ?? value, reason });
   }
 
   /**
@@ -1226,6 +1293,7 @@ function cloneState(state: SerializableGameState): SerializableGameState {
     nextEventId: state.nextEventId,
     nextEntitySerial: state.nextEntitySerial,
     turn: state.turn,
+    ...(state.fullness !== undefined ? { fullness: state.fullness } : {}),
     floorStartTurn: state.floorStartTurn,
     status: state.status,
     random: { ...state.random },

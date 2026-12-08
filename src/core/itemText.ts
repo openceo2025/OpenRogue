@@ -41,6 +41,8 @@ export function itemSummary(item: DescribedItem): string {
       return `見える敵に${amount}ダメージ`;
     case "reveal":
       return "フロアの地図";
+    case "food":
+      return `満腹度+${amount}`;
     default:
       return "";
   }
@@ -78,6 +80,8 @@ export function describeItem(item: DescribedItem): string[] {
       return [`見えているすべての敵に、防御力を無視して${amount}のダメージを与える。`];
     case "reveal":
       return ["階段を含め、フロア全体の地図が明らかになる。"];
+    case "food":
+      return [`満腹度を最大${amount}回復する。満腹度の最大値を超えては回復しない。`, "満腹度が0になると、毎ターンHPが減り、自然に回復しなくなる。"];
     default:
       return [];
   }

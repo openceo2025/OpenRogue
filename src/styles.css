@@ -252,6 +252,26 @@ code {
   background: linear-gradient(90deg, #6a3aa8, #b07cf0);
 }
 
+.gauge.food.good span {
+  background: linear-gradient(90deg, #a8741a, #ffcd75);
+}
+
+.gauge.food.warn span {
+  background: linear-gradient(90deg, #b4481a, #f08a4b);
+}
+
+.gauge.food.bad span {
+  background: #c23030;
+}
+
+.sb-stat.food.warn b {
+  color: #f08a4b;
+}
+
+.sb-stat.food.bad b {
+  color: #ff6b6b;
+}
+
 @keyframes danger-pulse {
   50% {
     filter: brightness(1.45);

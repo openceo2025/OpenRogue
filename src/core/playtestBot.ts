@@ -5,9 +5,9 @@ import type { GameCommand } from "./gameProtocol";
 import type { EntityInstance, GameSnapshot, InventoryItem, Position } from "./types";
 
 /**
- * A simple bot that plays a scenario, for balance checks and tests. It heals when hurt, equips better
- * gear, faces and attacks adjacent enemies, swings at the air to let approaching enemies step in, rests
- * out of sight, and otherwise heads for known stairs or the nearest unexplored area.
+ * A simple bot that plays a scenario, for balance checks and tests. It heals when hurt, eats when hungry,
+ * equips better gear, faces and attacks adjacent enemies, swings at the air to let approaching enemies step
+ * in, rests out of sight unless starving, and otherwise heads for known stairs or the nearest unexplored area.
  */
 
 /** Commands in a row that did not advance the turn before the bot waits instead. */
@@ -96,7 +96,13 @@ export class PlaytestBot {
       (enemy) => chebyshevDistance(enemy.position, player.position) === 1 && canStep(player.position, enemy.position),
     );
     const health = stats.hp / stats.maxHp;
+    const fullness = snapshot.fullness;
+    const starving = fullness?.value === 0;
 
+    if (fullness && (starving || (fullness.value <= fullness.max / 5 && adjacent.length === 0))) {
+      const food = use(["food"]);
+      if (food) return food;
+    }
     if (health < 0.4) {
       const heal = use(["heal"]);
       if (heal) return heal;
@@ -129,7 +135,7 @@ export class PlaytestBot {
       (enemy) => enemy.ai !== "wander" && chebyshevDistance(enemy.position, player.position) === 2,
     );
     if (approaching && health >= 0.5) return faceAndAttack(player, approaching);
-    if (health < 0.55 && visibleEnemies.length === 0) return { type: "Wait" };
+    if (health < 0.55 && visibleEnemies.length === 0 && !starving) return { type: "Wait" };
     const reveal = use(["reveal"]);
     if (reveal) return reveal;
 

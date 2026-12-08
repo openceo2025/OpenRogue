@@ -13,7 +13,7 @@ import type {
   Stats,
 } from "./types";
 
-export const ENGINE_VERSION = "0.10.0";
+export const ENGINE_VERSION = "0.11.0";
 export const GAME_SAVE_VERSION = 3;
 export const GAME_REPLAY_VERSION = 3;
 export const DEFAULT_GAME_SEED = 0x6d2b79f5;
@@ -23,6 +23,8 @@ export const MAX_SESSION_MESSAGES = 200;
 /** Bag slots when the player record leaves `bagSize` empty, and the most a player record may set. */
 export const DEFAULT_BAG_SIZE = 20;
 export const MAX_BAG_SIZE = 40;
+/** Turns per point of fullness lost when the player record leaves `hungerTurns` empty. */
+export const DEFAULT_HUNGER_TURNS = 10;
 export const SIGHT_RADIUS = 8;
 
 export type GameStatus = "playing" | "won" | "lost";
@@ -92,7 +94,17 @@ export interface DamageDealtEvent extends DomainEventBase {
 export interface ActorDefeatedEvent extends DomainEventBase {
   type: "ActorDefeated";
   actorId: string;
-  defeatedByActorId: string;
+  /** Who struck the last blow; hunger has no one. */
+  defeatedByActorId?: string;
+}
+
+/** The player's fullness went down with time or up with food. */
+export interface FullnessChangedEvent extends DomainEventBase {
+  type: "FullnessChanged";
+  previousValue: number;
+  value: number;
+  max: number;
+  reason: string;
 }
 
 export interface ItemPickedUpEvent extends DomainEventBase {
@@ -250,6 +262,7 @@ export type GameEvent =
   | AttackMadeEvent
   | DamageDealtEvent
   | ActorDefeatedEvent
+  | FullnessChangedEvent
   | ItemPickedUpEvent
   | InventoryFullEvent
   | ItemUsedEvent
@@ -294,6 +307,8 @@ export interface SerializableGameState {
   nextEventId: number;
   nextEntitySerial: number;
   turn: number;
+  /** The player's fullness, when the player record has fullness. */
+  fullness?: number;
   /** The first turn the player spent on the current floor; natural spawns count from it. */
   floorStartTurn: number;
   status: GameStatus;

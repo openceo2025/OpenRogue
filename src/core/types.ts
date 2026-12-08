@@ -12,7 +12,8 @@ export type ItemEffectType =
   | "armorUp"
   | "teleport"
   | "blast"
-  | "reveal";
+  | "reveal"
+  | "food";
 export type MessageTone = "info" | "combat" | "danger" | "loot" | "level" | "floor" | "victory";
 
 export interface Position {
@@ -89,6 +90,9 @@ export interface EntityDefinition {
   growth?: Growth;
   regen?: number;
   bagSize?: number;
+  /** Players: the most fullness, which a run starts with, and turns per point of fullness lost. No fullness means no hunger. */
+  fullness?: number;
+  hungerTurns?: number;
   weaponId?: string;
   armorId?: string;
   /** Items: what the item is and does. */
@@ -276,6 +280,8 @@ export interface GameSnapshot {
   inventory: InventoryItem[];
   /** How many items the bag holds. */
   bagSize: number;
+  /** The player's fullness and its most, when the player record has fullness. */
+  fullness?: { value: number; max: number };
   /** Whether the player stands on the stairs and can take them with the Descend command. */
   onStairs: boolean;
   equipment: Equipment;

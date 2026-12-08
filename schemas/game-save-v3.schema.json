@@ -69,7 +69,7 @@
       "additionalProperties": false,
       "required": ["type", "amount"],
       "properties": {
-        "type": { "enum": ["heal", "attackUp", "defenseUp", "maxHpUp", "weaponUp", "armorUp", "teleport", "blast", "reveal"] },
+        "type": { "enum": ["heal", "attackUp", "defenseUp", "maxHpUp", "weaponUp", "armorUp", "teleport", "blast", "reveal", "food"] },
         "amount": { "type": "integer", "minimum": 0 }
       }
     },
@@ -236,6 +236,7 @@
         "nextEventId": { "type": "integer", "minimum": 1 },
         "nextEntitySerial": { "type": "integer", "minimum": 2 },
         "turn": { "type": "integer", "minimum": 1 },
+        "fullness": { "type": "integer", "minimum": 0, "maximum": 9999 },
         "floorStartTurn": { "type": "integer", "minimum": 1 },
         "status": { "enum": ["playing", "won", "lost"] },
         "random": { "$ref": "#/$defs/random" }

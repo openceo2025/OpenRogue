@@ -88,7 +88,7 @@
     <table:content-validation table:name="list_enemies_ai" table:condition="of:cell-content-is-in-list(&quot;chaser&quot;;&quot;wander&quot;;&quot;guard&quot;)" table:allow-empty-cell="true" table:display-list="unsorted" table:base-cell-address="enemies.A1"><table:error-message table:message-type="stop" table:display="true"><text:p>Choose chaser, wander, guard.</text:p></table:error-message></table:content-validation>
     <table:content-validation table:name="list_maps_generator" table:condition="of:cell-content-is-in-list(&quot;fixed&quot;;&quot;rooms&quot;)" table:allow-empty-cell="true" table:display-list="unsorted" table:base-cell-address="maps.A1"><table:error-message table:message-type="stop" table:display="true"><text:p>Choose fixed, rooms.</text:p></table:error-message></table:content-validation>
     <table:content-validation table:name="list_items_category" table:condition="of:cell-content-is-in-list(&quot;consumable&quot;;&quot;weapon&quot;;&quot;armor&quot;)" table:allow-empty-cell="true" table:display-list="unsorted" table:base-cell-address="items.A1"><table:error-message table:message-type="stop" table:display="true"><text:p>Choose consumable, weapon, armor.</text:p></table:error-message></table:content-validation>
-    <table:content-validation table:name="list_items_effect" table:condition="of:cell-content-is-in-list(&quot;heal&quot;;&quot;attackUp&quot;;&quot;defenseUp&quot;;&quot;maxHpUp&quot;;&quot;weaponUp&quot;;&quot;armorUp&quot;;&quot;teleport&quot;;&quot;blast&quot;;&quot;reveal&quot;)" table:allow-empty-cell="true" table:display-list="unsorted" table:base-cell-address="items.A1"><table:error-message table:message-type="stop" table:display="true"><text:p>Choose heal, attackUp, defenseUp, maxHpUp, weaponUp, armorUp, teleport, blast, reveal.</text:p></table:error-message></table:content-validation>
+    <table:content-validation table:name="list_items_effect" table:condition="of:cell-content-is-in-list(&quot;heal&quot;;&quot;attackUp&quot;;&quot;defenseUp&quot;;&quot;maxHpUp&quot;;&quot;weaponUp&quot;;&quot;armorUp&quot;;&quot;teleport&quot;;&quot;blast&quot;;&quot;reveal&quot;;&quot;food&quot;)" table:allow-empty-cell="true" table:display-list="unsorted" table:base-cell-address="items.A1"><table:error-message table:message-type="stop" table:display="true"><text:p>Choose heal, attackUp, defenseUp, maxHpUp, weaponUp, armorUp, teleport, blast, reveal, food.</text:p></table:error-message></table:content-validation>
    </table:content-validations>
    <table:table table:name="README">
     <table:table-column table:style-name="co1"/>
@@ -219,9 +219,9 @@
    <table:table table:name="players" table:protected="true">
     <table:table-column table:style-name="co5" table:default-cell-style-name="ceOpen"/>
     <table:table-column table:style-name="co6" table:default-cell-style-name="ceOpen"/>
-    <table:table-column table:style-name="co8" table:default-cell-style-name="ceOpen" table:number-columns-repeated="10"/>
+    <table:table-column table:style-name="co8" table:default-cell-style-name="ceOpen" table:number-columns-repeated="12"/>
     <table:table-column table:style-name="co9" table:default-cell-style-name="ceOpen"/>
-    <table:table-column table:style-name="co8" table:default-cell-style-name="ceOpen" table:number-columns-repeated="1011"/>
+    <table:table-column table:style-name="co8" table:default-cell-style-name="ceOpen" table:number-columns-repeated="1009"/>
     <table:table-row>
      <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>no</text:p></table:table-cell>
      <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>name</text:p></table:table-cell>
@@ -235,6 +235,8 @@
      <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>bagSize</text:p></table:table-cell>
      <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>weapon</text:p></table:table-cell>
      <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>armor</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>fullness</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>hungerTurns</text:p></table:table-cell>
      <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>note</text:p></table:table-cell>
     </table:table-row>
    </table:table>

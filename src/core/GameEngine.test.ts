@@ -546,6 +546,74 @@ describe("GameEngine", () => {
     expect(again.snapshot().entities).toEqual(twoSpawned);
   });
 
+  it("loses a point of fullness every hungerTurns turns and warns as it runs low", () => {
+    const engine = engineFor((book) => {
+      book.players.set(1, player({ fullness: 10, hungerTurns: 2 }));
+      layout(book, { placements: [] });
+    });
+    expect(engine.snapshot().fullness).toEqual({ value: 10, max: 10 });
+
+    const changes = [];
+    for (let turn = 0; turn < 20; turn += 1) changes.push(...engine.wait().events.filter((event) => event.type === "FullnessChanged"));
+    expect(changes.map((event) => (event.type === "FullnessChanged" ? event.value : -1))).toEqual([9, 8, 7, 6, 5, 4, 3, 2, 1, 0]);
+    const texts = engine.snapshot().messages.map((message) => message.text);
+    expect(texts).toContain("おなかが減ってきた。");
+    expect(texts).toContain("早く何か食べないと…");
+    expect(texts.at(-1)).toContain("ぺこぺこ");
+  });
+
+  it("starves at no fullness: loses 1 HP every turn, stops regenerating, and can fall", () => {
+    const engine = engineFor((book) => {
+      book.players.set(1, player({ maxHp: 3, regen: 1, fullness: 1, hungerTurns: 1 }));
+      layout(book, { placements: [] });
+    });
+    engine.wait();
+    expect(engine.snapshot().fullness?.value).toBe(0);
+    expect(engine.wait().snapshot.player.stats?.hp).toBe(2);
+    expect(engine.wait().snapshot.player.stats?.hp).toBe(1);
+    const last = engine.wait();
+
+    expect(last.snapshot.status).toBe("lost");
+    expect(last.events.map((event) => event.type)).toEqual(expect.arrayContaining(["ActorDefeated", "ScenarioCompleted"]));
+    expect(last.snapshot.latestMessage.text).toContain("飢えて倒れた");
+  });
+
+  it("restores fullness with food, up to the most, and saves it with the run", () => {
+    const { catalog } = loadTestContent({
+      defaults: withChanges((book) => {
+        book.players.set(1, player({ fullness: 10, hungerTurns: 1 }));
+        book.items.set(1, herb({ name: "Bread", effect: "food", amount: 8 }));
+        layout(book, { placements: [["item", 1, 1, 2], ["item", 1, 2, 2]] });
+      }),
+    });
+    const engine = new GameEngine(catalog, "scenario-001", { seed: 3 });
+    engine.movePlayer("south");
+    engine.movePlayer("east");
+    for (let turn = 0; turn < 5; turn += 1) engine.wait();
+    expect(engine.snapshot().fullness?.value).toBe(3);
+
+    const first = engine.useItem(0);
+    expect(first.events.find((event) => event.type === "FullnessChanged")).toMatchObject({ previousValue: 3, value: 10, reason: "item:item-001" });
+    expect(first.snapshot.messages.map((message) => message.text)).toContain("Breadを食べた。満腹度が7回復した。");
+    expect(first.snapshot.fullness?.value).toBe(9);
+    expect(engine.useItem(0).snapshot.messages.map((message) => message.text)).toContain("Breadを食べた。満腹度が1回復した。");
+
+    const restored = GameEngine.restore(catalog, engine.serialize(), "food save");
+    expect(restored.snapshot()).toEqual(engine.snapshot());
+  });
+
+  it("has no hunger when the player record has no fullness", () => {
+    const engine = engineFor((book) => {
+      book.items.set(1, herb({ name: "Bread", effect: "food", amount: 8 }));
+      layout(book, { placements: [["item", 1, 1, 2]] });
+    });
+    engine.movePlayer("south");
+    for (let turn = 0; turn < 300; turn += 1) engine.wait();
+    expect(engine.snapshot().fullness).toBeUndefined();
+    expect(engine.snapshot().status).toBe("playing");
+    expect(engine.useItem(0).snapshot.latestMessage.text).toBe("Breadを食べた。おいしい。");
+  });
+
   it("brings in no enemies when the floor has no spawnTurns", () => {
     const engine = engineFor((book) => {
       layout(book, { grid: room(18), placements: [] });

@@ -301,6 +301,9 @@ export class RogueScene extends Phaser.Scene {
         case "StatChanged":
           if (event.actorId === playerId && event.reason.startsWith("item:")) at(160, () => this.statText(event));
           break;
+        case "FullnessChanged":
+          if (event.value > event.previousValue) at(160, () => this.floatAtPlayer(`満腹度+${event.value - event.previousValue}`, "#ffcd75", 18));
+          break;
         case "ItemEquipped":
           at(0, () => this.sparkleRing(0xffcd75, "装備した"));
           break;
@@ -716,6 +719,9 @@ export class RogueScene extends Phaser.Scene {
         break;
       case "reveal":
         this.ring(x, y, 0x41a6f6);
+        break;
+      case "food":
+        this.rise(x, y, 0xffcd75, 10);
         break;
       case "teleport":
         break;
