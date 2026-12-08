@@ -1,4 +1,4 @@
-# Runs the same checks as a developer before every merge: tests, the workbooks, both builds, and a short playtest.
+# Runs the same checks as a developer before every merge: tests, the workbooks, both builds, and short playtests of both dungeons.
 name: Check
 
 on:
@@ -23,3 +23,4 @@ jobs:
       - run: npm run build
       - run: npm run build:standalone
       - run: npm run playtest -- --runs 30
+      - run: npm run playtest -- --scenario 2 --runs 5

@@ -80,7 +80,8 @@ override.fods ┘      (fods.ts)   (records.ts)     (resolve.ts)                
 | `snapshot()` 1回 | 約0.05ミリ秒 |
 | 敵のいる階での「待機」1回 | 約0.2ミリ秒 |
 | 2,073コマンドのセーブの復元 | 約200ミリ秒（1コマンドあたり約0.1ミリ秒） |
-| 5階を通す自動プレイ1回 | 約800ターン |
+| 5階を通す自動プレイ1回 | 約570ターン、約0.1秒 |
+| 99階を通す自動プレイ1回 | 約3万ターン、約3秒（1コマンドあたり、エンジン約0.08ミリ秒、ボット約0.01ミリ秒） |
 
 ## ワークブックを変えるとき
 
@@ -168,7 +169,7 @@ LibreOffice は `C:\Program Files\LibreOffice\program\soffice.exe` にありま�
 
 - **テスト用のワークブック。** `testWorkbooks.ts` の `defaultTestBook()` は、5×5の部屋にスライム1体と薬草1つの小さなゲームです。`withChanges((book) => { ... })` で書き換え、`loadTestContent({ defaults, override })` で本物の読み書きと解決を通します。`player()`、`enemy()`、`herb()`、`weapon()`、`armor()`、`roomsMap()`、`smallGrid()` が行やレイアウトを作ります。
 - **問題の文言のテスト。** `resolve.test.ts` は英語の文言の一部を見ています。文言を変えたらテストも直します。
-- **自動プレイ。** `src/core/playtestBot.ts` の `PlaytestBot.choose` が1手を決めます。回復、装備、強化、雷、階段探し、未探索への移動を知っています。`playRun(catalog, scenarioId, seed)` が1回分を最後まで遊びます。数字を比べる時は、同じ `--runs` と `--seed` で変更前後を取ります。8,000コマンドで終わらなかった回は「Unfinished」として別に数えます。
+- **自動プレイ。** `src/core/playtestBot.ts` の `PlaytestBot.choose` が1手を決めます。回復、装備、強化、雷、食事、見えている道具を拾うこと（袋が一杯なら弱い装備や3つ目の同じ道具を捨てる）、階段探し、未探索への移動、休憩（階段でも、降りる前に休む）を知っています。`playRun(catalog, scenarioId, seed)` が1回分を最後まで遊び、倒した相手（`defeatedBy`）と各階に着いた時のターン、レベル、HP、攻撃、防御（`arrivals`）を返します。数字を比べる時は、同じ `--scenario`、`--runs`、`--seed` で変更前後を取ります。コマンドの上限（8,000 か 階数×1,000 の大きい方）で終わらなかった回は「Unfinished」として別に数えます。ボットは新しい人より上手です。
 - **結果の見張り。** `src/core/playtestBot.test.ts` は、組み込みのゲームの1回分を保存・復元・リプレイし、シード1〜5の結末（到達階、ターン数、レベルなど）を `src/core/__snapshots__/playtestBot.test.ts.snap` と比べます。ルールや初期データを意図して変えた時は `npx vitest run -u src/core/playtestBot.test.ts` で記録を更新し、コミットにそう書きます。意図していないのに変わった時は原因を調べます。
 - **ブラウザ。** `.claude/launch.json` は追跡していません。無ければ次の内容で作ります。
 
@@ -195,7 +196,7 @@ LibreOffice は `C:\Program Files\LibreOffice\program\soffice.exe` にありま�
 - **リポジトリと公開サイト：** https://github.com/openceo2025/OpenRogue 、https://openceo2025.github.io/OpenRogue/ 。2025年の Pyxel 版は `openceo2025/OpenRogue-pyxel`（アーカイブ済み、読むだけ）。
 - **開発：** `npm run dev`。`public/content/` のファイルを保存するとページが再読み込みされます。
 - **通常ビルド：** `npm run build` が `dist/` に出します。ワークブックと音声は別ファイルのままで、スクリプト、ワークブック、音声はページからの相対パスで読み込むので、どのフォルダに置いても動きます。
-- **自動チェック：** `.github/workflows/check.yml` が、push とプルリクエストのたびに、テスト、内容チェック、2つのビルド、30回の自動プレイを行います。
+- **自動チェック：** `.github/workflows/check.yml` が、push とプルリクエストのたびに、テスト、内容チェック、2つのビルド、はじまりの迷宮の自動プレイ30回と果てなき縦穴の5回を行います。
 - **公開サイト：** `.github/workflows/pages.yml` が、`main` が変わるたびにテストと内容チェックを通してから `dist/` を GitHub Pages に公開します。リポジトリの設定で Pages の公開元を「GitHub Actions」にする必要があります。公開サイトからは `content/default/default.fods` をそのままダウンロードできます。
 - **1ファイル版：** `npm run build:standalone` が `dist-standalone/` に出します。ワークブックは文字列として、音声は data URL として1つのスクリプトに入ります。ファイルを取りに行けない場所（Claude のアーティファクトなど）で動かすためのものです。音声は Phaser のローダーを通さず WebAudio で直接デコードしています。
 - **アーティファクト：** オーナーは1ファイル版をアーティファクトとして公開し、リンクでテスターに渡しています。中身は2026年9月19日時点のビルドです。ページは、タイトル、ビルドされた CSS を入れた `<style>`、`<div id="app">`、`game.js` を読む `<script type="module">` だけの HTML と、ビルドされたスクリプトを `game.js` として添えたものでした。**更新はオーナーに頼まれた時だけ**にしてください。

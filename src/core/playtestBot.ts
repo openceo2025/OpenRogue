@@ -7,8 +7,8 @@ import type { EntityInstance, GameSnapshot, InventoryItem, Position } from "./ty
 /**
  * A simple bot that plays a scenario, for balance checks and tests. It heals when hurt, eats when hungry,
  * equips better gear, faces and attacks adjacent enemies, swings at the air to let approaching enemies step
- * in, rests out of sight unless short of food, picks up what it sees, and otherwise heads for known stairs or the
- * nearest unexplored area.
+ * in, rests out of sight unless short of food (on the stairs too, before going down), picks up what it sees, and
+ * otherwise heads for known stairs or the nearest unexplored area.
  */
 
 /** Air swings at an enemy that stays where it is before the bot stops waiting for it to come closer. */
@@ -21,7 +21,7 @@ const STALL_LIMIT = 12;
 /** The fewest commands a run may take before it is called unfinished. */
 export const DEFAULT_MAX_STEPS = 8000;
 /** Commands allowed per floor, for scenarios long enough that the fewest is too few. */
-const STEPS_PER_FLOOR = 400;
+const STEPS_PER_FLOOR = 1000;
 
 /** The command limit for a scenario of this many floors. */
 export function defaultMaxSteps(floors: number): number {
@@ -32,6 +32,10 @@ export interface FloorArrival {
   floor: number;
   turn: number;
   level: number;
+  maxHp: number;
+  /** Attack and defense with equipment. */
+  attack: number;
+  defense: number;
 }
 
 export interface BotRun {
@@ -45,7 +49,7 @@ export interface BotRun {
   defense: number;
   /** Commands the bot sent, including ones that did not spend a turn. */
   commands: number;
-  /** The turn and level on arriving at each floor, the first included. */
+  /** The turn, level, max HP, attack, and defense on arriving at each floor, the first included. */
   arrivals: FloorArrival[];
   /** What defeated the player when the run was lost: an enemy's name, "hunger", or "unknown". */
   defeatedBy?: string;
@@ -64,7 +68,15 @@ export function playRun(
   const bot = new PlaytestBot(catalog, scenario.goalTileId);
   const engine = new GameEngine(catalog, scenarioId, { seed });
   let snapshot = engine.snapshot();
-  const arrivals: FloorArrival[] = [{ floor: snapshot.floor, turn: snapshot.turn, level: snapshot.progress.level }];
+  const arrival = (at: GameSnapshot): FloorArrival => ({
+    floor: at.floor,
+    turn: at.turn,
+    level: at.progress.level,
+    maxHp: at.player.stats?.maxHp ?? 0,
+    attack: at.combat.attack,
+    defense: at.combat.defense,
+  });
+  const arrivals: FloorArrival[] = [arrival(snapshot)];
   let defeatedBy: string | undefined;
   let stalled = 0;
   let commands = 0;
@@ -74,7 +86,7 @@ export function playRun(
     const { events, snapshot: after } = engine.dispatch(stalled >= STALL_LIMIT ? { type: "Wait" } : bot.choose(snapshot));
     snapshot = after;
     stalled = snapshot.turn === turn ? stalled + 1 : 0;
-    if (snapshot.floor !== before.floor) arrivals.push({ floor: snapshot.floor, turn: snapshot.turn, level: snapshot.progress.level });
+    if (snapshot.floor !== before.floor) arrivals.push(arrival(snapshot));
     const defeat = events.find((event) => event.type === "ActorDefeated" && event.actorId === snapshot.player.id);
     if (defeat?.type === "ActorDefeated") {
       const attackerId = defeat.defeatedByActorId;
@@ -118,7 +130,6 @@ export class PlaytestBot {
     const player = snapshot.player;
     const stats = player.stats;
     if (!stats) return { type: "Wait" };
-    if (snapshot.onStairs) return { type: "Descend" };
     const blocked = (position: Position) => {
       const tileId = snapshot.map.cells[position.y]?.[position.x];
       return !tileId || this.catalog.tiles.get(tileId)?.blocks !== false;
@@ -146,6 +157,15 @@ export class PlaytestBot {
     const health = stats.hp / stats.maxHp;
     const fullness = snapshot.fullness;
     const starving = fullness?.value === 0;
+    // Resting costs food, so with little left and none in the bag, rest only when badly hurt.
+    const hungry = fullness !== undefined && fullness.value <= fullness.max * 0.3 && slotOf((item) => item.effect?.type === "food") === -1;
+    const restUnder = hungry ? 0.3 : 0.55;
+
+    // Take the stairs at once, unless it is quiet enough to rest before the next floor.
+    if (snapshot.onStairs) {
+      if (health >= restUnder || visibleEnemies.length > 0 || starving) return { type: "Descend" };
+      return { type: "Wait" };
+    }
 
     if (fullness && (starving || (fullness.value <= fullness.max / 5 && adjacent.length === 0))) {
       const food = use(["food"]);
@@ -189,9 +209,7 @@ export class PlaytestBot {
       if (command.type === "Attack") this.noteAirSwing(snapshot.floor, approaching);
       return command;
     }
-    // Resting costs food, so with little left and none in the bag, rest only when badly hurt.
-    const hungry = fullness !== undefined && fullness.value <= fullness.max * 0.3 && slotOf((item) => item.effect?.type === "food") === -1;
-    if (health < (hungry ? 0.3 : 0.55) && visibleEnemies.length === 0 && !starving) return { type: "Wait" };
+    if (health < restUnder && visibleEnemies.length === 0 && !starving) return { type: "Wait" };
     const reveal = use(["reveal"]);
     if (reveal) return reveal;
 

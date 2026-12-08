@@ -54,13 +54,13 @@ if (losses.length > 0) {
   console.log(`Starved: ${losses.filter((result) => result.defeatedBy === "hunger").length}`);
 }
 if (unfinished > 0) console.log(`Unfinished after ${maxSteps} commands: ${unfinished}`);
-console.log("Reached (runs, average turn, average level):");
+console.log("Reached (runs, then averages of turn, level, max HP, attack, defense):");
 for (const floor of milestones(floorCount)) {
   const arrivals = results.flatMap((result) => result.arrivals.filter((arrival) => arrival.floor === floor));
   if (arrivals.length === 0) break;
   const turn = arrivals.reduce((sum, arrival) => sum + arrival.turn, 0) / arrivals.length;
-  const level = arrivals.reduce((sum, arrival) => sum + arrival.level, 0) / arrivals.length;
-  console.log(`  floor ${floor}: ${arrivals.length}, turn ${turn.toFixed(0)}, level ${level.toFixed(1)}`);
+  const mean = (field: "level" | "maxHp" | "attack" | "defense") => (arrivals.reduce((sum, arrival) => sum + arrival[field], 0) / arrivals.length).toFixed(1);
+  console.log(`  floor ${floor}: ${arrivals.length}, turn ${turn.toFixed(0)}, level ${mean("level")}, HP ${mean("maxHp")}, ATK ${mean("attack")}, DEF ${mean("defense")}`);
 }
 console.log(
   `All runs: level ${average(results, "level")}, ${average(results, "kills")} defeated, ${average(results, "turns")} turns, ATK ${average(results, "attack")}, DEF ${average(results, "defense")}`,

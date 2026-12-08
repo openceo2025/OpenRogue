@@ -64,6 +64,11 @@ describe("default and override workbooks", () => {
     expect(sceneKeys).toContain("player-001");
     expect(sceneKeys.filter((key) => key.startsWith("enemy-")).length).toBeGreaterThanOrEqual(4);
     expect(sceneKeys.filter((key) => !pack.art[key])).toEqual([]);
+    // The long dungeon: 99 floors, offered on the title screen, and everything in it drawn.
+    const shaft = catalog.scenarios.get("scenario-002");
+    expect(shaft).toMatchObject({ name: "果てなき縦穴", listed: true });
+    expect(shaft?.floors).toHaveLength(99);
+    expect(catalog.sceneArtKeys("scenario-002").filter((key) => !pack.art[key])).toEqual([]);
     expect(pack.art["player-001"].frames.length).toBeGreaterThan(1);
     expect(pack.entities.filter((entity) => entity.item?.category === "weapon").length).toBeGreaterThanOrEqual(3);
     for (const source of Object.values(pack.audio)) expect(existsSync(resolve("public", source.url.slice(1)))).toBe(true);

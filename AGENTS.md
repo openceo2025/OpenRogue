@@ -153,11 +153,11 @@ As of December 2026, the useful foundation is:
 
 This is a playable prototype, not yet a finished authoring product. Important gaps include:
 
-- the built-in はじまりの迷宮 (First Delving) uses 1 scenario of 5 floors, 3 maps, 1 player, 8 enemies, 16 items, and 5 tiles, and a scenario can have at most 99 floors, one row of the floors sheet each; every other 1–100 slot is a deliberately plain placeholder;
+- the built-in game has two scenarios: はじまりの迷宮 (First Delving), 5 floors for beginners, and 果てなき縦穴 (the Endless Shaft), 99 floors in bands of ten with their own maps, recolored floors and walls, and recolored enemy and gear tiers; together they use 13 maps, 1 player, 29 enemies, 25 items, and 21 tiles, and every other 1–100 slot is a deliberately plain placeholder. The Endless Shaft was tuned with the bot only, so its values still need play by people;
 - item effects are limited to heal, attackUp, defenseUp, maxHpUp, weaponUp, armorUp, teleport, blast, reveal, and food, and enemy AI to chaser, wander, and guard; there are no status effects, ranged attacks, thrown items, or shops;
 - balance has been checked with the headless playtest bot (`npm run playtest`), not yet by observing players, and the bot times its swings better than a new player;
 - runs are suspended in the browser after every command and continued from the title screen, but saves cannot be exported, there is no export of a playable package, and no way to load a different override workbook without replacing the file;
-- the built-in game offers only its start scenario (the title screen lists more when a creator sets `listed` on them), and floors may bring in enemies over time (`spawnTurns`) and players may get hungry (`fullness`), but their values are first guesses checked only with the bot;
+- floors may bring in enemies over time (`spawnTurns`) and players may get hungry (`fullness`), but their values are first guesses checked only with the bot;
 - the save and replay JSON Schemas list every command, effect, category, and state field, so each addition must be mirrored there; a missing `Descend` entry made multi-floor saves impossible to restore until December 2026, and a whole-run test now catches such omissions;
 - workbook problem messages and command-line output are English while the game is Japanese;
 - the scripts that once generated `default.fods` are gone, so the workbook is its own only original, and five of the sound effects cannot be regenerated;

@@ -74,7 +74,7 @@ describe("the built-in game played by the bot", () => {
     const won = playRun(loadTestContent({ defaults: twoFloors }).catalog, "scenario-001", 1).result;
     expect(won.status).toBe("won");
     expect(won.arrivals.map((arrival) => arrival.floor)).toEqual([1, 2]);
-    expect(won.arrivals[0]).toEqual({ floor: 1, turn: 1, level: 1 });
+    expect(won.arrivals[0]).toMatchObject({ floor: 1, turn: 1, level: 1 });
     expect(won.arrivals[1].turn).toBeGreaterThan(won.arrivals[0].turn);
     expect(won).not.toHaveProperty("defeatedBy");
 
