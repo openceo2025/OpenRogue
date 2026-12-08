@@ -63,6 +63,7 @@ export class RogueScene extends Phaser.Scene {
   private bgm?: Phaser.Sound.NoAudioSound | Phaser.Sound.HTML5AudioSound | Phaser.Sound.WebAudioSound;
   private musicLevel = 1;
   private effectsLevel = 1;
+  private pace = 1;
 
   constructor(
     private readonly pack: ContentPack,
@@ -82,6 +83,7 @@ export class RogueScene extends Phaser.Scene {
     for (const [key, art] of Object.entries(this.pack.art)) this.addArtTexture(`art:${key}`, art);
     for (const role of ["player", "enemy", "item", "tile"] as const) this.addArtTexture(`art:placeholder:${role}`, this.library.placeholder(role));
     this.cameras.main.setBackgroundColor("#06070b");
+    this.applyPace();
     this.marker = this.add.graphics().setDepth(11);
     this.decodeEmbeddedSounds();
     const notes: string[] = [];
@@ -873,6 +875,18 @@ export class RogueScene extends Phaser.Scene {
     for (const event of events) {
       if (event.type === "MessageAdded" && event.message.soundKey) this.playSound(event.message.soundKey);
     }
+  }
+
+  /** Plays every animation this many times faster than normal: 1 is normal, 2 twice as fast. */
+  setPace(pace: number): void {
+    this.pace = pace;
+    this.applyPace();
+  }
+
+  private applyPace(): void {
+    // The scene's clock and tweens exist only once Phaser has booted the scene.
+    if (this.time) this.time.timeScale = this.pace;
+    if (this.tweens) this.tweens.timeScale = this.pace;
   }
 
   /** Sets how loud music and sound effects play, each from 0 (silent) to 1 (loudest). */

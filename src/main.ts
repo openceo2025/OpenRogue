@@ -1,6 +1,7 @@
 import Phaser from "phaser";
 import { loadGameContent, type LoadedGameContent } from "./core/content";
 import { GameEngine } from "./core/GameEngine";
+import { dashDirection, keepResting, restRefusal } from "./core/autoMove";
 import { encodeCommand, encodeTokens } from "./core/commandCode";
 import { ENGINE_VERSION, type GameCommand, type GameCommandResult } from "./core/gameProtocol";
 import { contentHash } from "./core/gameSerialization";
@@ -11,7 +12,7 @@ import { ArtLibrary } from "./ui/art";
 import { DirectionKeys } from "./ui/directionKeys";
 import { BestRecords } from "./ui/bestRecords";
 import { Hud, type ItemSource, type ModalState, type TitleScenario } from "./ui/hud";
-import { DEFAULT_SETTINGS, loadSettings, saveSettings, type Settings } from "./ui/settings";
+import { DEFAULT_SETTINGS, loadSettings, saveSettings, speedScale, type Settings } from "./ui/settings";
 import { SuspendStore, type RunIdentity, type RunSummary, type StoredRun } from "./ui/suspend";
 import "./styles.css";
 
@@ -21,8 +22,15 @@ const PAD_REPEAT_DELAY_MS = 260;
 const PAD_REPEAT_MS = 150;
 /** The stairs question waits for the step onto the stairs to finish playing. */
 const STAIRS_PROMPT_DELAY_MS = 180;
-const RESTART_CONFIRM_MS = 2200;
 const RESULT_DELAY_MS = 1100;
+/** A dash plays this many times faster than walking, one step per DASH_STEP_MS at normal speed. */
+const DASH_PACE = 2;
+const DASH_STEP_MS = 70;
+/** Resting waits REST_TURNS_PER_STEP turns per REST_STEP_MS at normal speed and redraws the interface once. */
+const REST_STEP_MS = 40;
+const REST_TURNS_PER_STEP = 3;
+/** Holding the wait button this long starts resting. */
+const WAIT_HOLD_MS = 450;
 const SCENARIO_KEY = "open-rogue.scenario";
 
 // Relative to the page, so the game also runs from a subfolder such as a GitHub Pages project site.
@@ -59,7 +67,10 @@ class GameApp {
   private modal: ModalState | null = null;
   private turnMode = false;
   private settings: Settings = loadSettings();
-  private restartArmedAt = Number.NEGATIVE_INFINITY;
+  /** The next direction dashes instead of stepping, after V or the dash button. */
+  private dashArmed = false;
+  /** A dash or rest in progress, which sends its next command when the timer fires. */
+  private auto?: { kind: "dash" | "rest"; timer: number };
   private lastKeyAt = Number.NEGATIVE_INFINITY;
   private shiftHeld = false;
   private readonly directionKeys = new DirectionKeys(
@@ -185,6 +196,8 @@ class GameApp {
   private newRun(skipTitle: boolean): void {
     const { catalog } = this.content;
     this.seed = this.nextSeed();
+    this.stopAuto();
+    this.dashArmed = false;
     // The title phase first, so showing the floor also fits the view to the screen.
     this.phase = "title";
     this.show(new GameEngine(catalog, this.scenarioId, { seed: this.seed }));
@@ -332,8 +345,9 @@ class GameApp {
     this.render();
   }
 
-  private play(command: GameCommand): void {
-    if (!this.engine || this.phase !== "playing") return;
+  /** Sends a command to the engine and shows what happened; resting redraws the interface once for several turns. */
+  private play(command: GameCommand, options: { render?: boolean } = {}): GameCommandResult | undefined {
+    if (!this.engine || this.phase !== "playing") return undefined;
     const result = this.engine.dispatch(command);
     const snapshot = result.snapshot;
     this.snapshot = snapshot;
@@ -351,7 +365,90 @@ class GameApp {
         if (this.snapshot === snapshot && this.phase === "ended") this.hud.showResult(snapshot, record);
       }, RESULT_DELAY_MS);
     }
+    if (options.render !== false) this.render();
+    return result;
+  }
+
+  private goalTileId(): string {
+    return this.content.catalog.scenarios.get(this.scenarioId)?.goalTileId ?? "";
+  }
+
+  private pace(): number {
+    return speedScale(this.settings.animationSpeed);
+  }
+
+  /** Arms or disarms a dash: the next direction runs until something happens. */
+  private toggleDash(announce: boolean): void {
+    if (this.phase !== "playing" || this.modal) return;
+    this.dashArmed = !this.dashArmed;
+    if (this.dashArmed && announce) this.hud.toast("走る方向を押してください。");
     this.render();
+  }
+
+  private disarmDash(): void {
+    if (!this.dashArmed) return;
+    this.dashArmed = false;
+    this.render();
+  }
+
+  private startDash(direction: Direction): void {
+    this.dashArmed = false;
+    this.stopAuto();
+    if (this.phase !== "playing" || this.modal) {
+      this.render();
+      return;
+    }
+    this.scene.setPace(this.pace() * DASH_PACE);
+    this.dashStep(direction, 0);
+  }
+
+  /** Takes one step of a dash and schedules the next unless the dash stops (see dashDirection). */
+  private dashStep(direction: Direction, steps: number): void {
+    this.auto = undefined;
+    const before = this.snapshot;
+    const result = before && this.play({ type: "MovePlayer", direction });
+    const next = result && this.phase === "playing" && !this.modal ? dashDirection(before, result, direction, this.goalTileId(), steps + 1) : undefined;
+    if (!next) {
+      this.scene.setPace(this.pace());
+      return;
+    }
+    this.auto = { kind: "dash", timer: window.setTimeout(() => this.dashStep(next, steps + 1), DASH_STEP_MS / this.pace()) };
+  }
+
+  /** Waits until HP is full, an enemy is in sight, or anything happens. */
+  private startRest(): void {
+    this.dashArmed = false;
+    this.stopAuto();
+    if (this.phase !== "playing" || this.modal || !this.snapshot) return;
+    const refusal = restRefusal(this.snapshot);
+    if (refusal) {
+      this.hud.toast(refusal);
+      this.render();
+      return;
+    }
+    this.restStep(0);
+  }
+
+  private restStep(turns: number): void {
+    this.auto = undefined;
+    let rested = turns;
+    let resting = true;
+    for (let count = 0; count < REST_TURNS_PER_STEP && resting; count += 1) {
+      const result = this.play({ type: "Wait" }, { render: false });
+      rested += 1;
+      resting = result !== undefined && this.phase === "playing" && !this.modal && keepResting(result, rested);
+    }
+    this.render();
+    if (resting) this.auto = { kind: "rest", timer: window.setTimeout(() => this.restStep(rested), REST_STEP_MS / this.pace()) };
+  }
+
+  /** Stops a dash or rest in progress; returns whether one was running. */
+  private stopAuto(): boolean {
+    if (!this.auto) return false;
+    window.clearTimeout(this.auto.timer);
+    this.auto = undefined;
+    this.scene.setPace(this.pace());
+    return true;
   }
 
   /** Adds a command to the suspend save: the floor's commands after every command, and a checkpoint on each new floor. */
@@ -390,6 +487,7 @@ class GameApp {
       seed: this.seed,
       modal: this.modal,
       turnMode: this.turnMode,
+      dashArmed: this.dashArmed,
       settings: this.settings,
       suspendable: this.suspends.available,
     });
@@ -403,7 +501,7 @@ class GameApp {
       if (snapshot.player.position.x !== at.x || snapshot.player.position.y !== at.y) return;
       if (this.settings.confirmStairs) this.openModal({ view: "stairs" });
       else this.descend();
-    }, STAIRS_PROMPT_DELAY_MS);
+    }, STAIRS_PROMPT_DELAY_MS / this.pace());
   }
 
   private descend(): void {
@@ -422,6 +520,7 @@ class GameApp {
     this.settings = settings;
     saveSettings(settings);
     this.scene.setVolumes(settings.musicVolume / 100, settings.effectsVolume / 100);
+    if (!this.auto) this.scene.setPace(this.pace());
     this.directionKeys.setChordMs(settings.keyChordMs);
     if (redrawDialog) this.hud.redrawModal();
     this.render();
@@ -443,6 +542,9 @@ class GameApp {
       case "tapToMove":
         settings[key] = input instanceof HTMLInputElement && input.checked;
         break;
+      case "animationSpeed":
+        settings.animationSpeed = input.value === "fast" ? "fast" : "normal";
+        break;
       default:
         return;
     }
@@ -456,7 +558,11 @@ class GameApp {
 
   /** A step from the arrow or WASD keys; returns whether holding the keys should keep stepping. */
   private keyStep(direction: Direction): boolean {
-    if (this.phase !== "playing" || this.modal) return false;
+    if (this.phase !== "playing" || this.modal || this.auto) return false;
+    if (this.dashArmed) {
+      this.startDash(direction);
+      return false;
+    }
     this.step(direction, this.shiftHeld);
     return !this.shiftHeld && !this.turnMode;
   }
@@ -490,6 +596,12 @@ class GameApp {
       return;
     }
     if (this.phase !== "playing") return;
+    // Any key stops a dash or rest, and does nothing else.
+    if (this.auto) {
+      event.preventDefault();
+      if (!event.repeat) this.stopAuto();
+      return;
+    }
     if (DirectionKeys.handles(event.code)) {
       event.preventDefault();
       if (!event.repeat) this.directionKeys.press(event.code);
@@ -502,8 +614,17 @@ class GameApp {
     }
     const direction = NUMPAD_DIRECTIONS[event.code] ?? DIAGONAL_KEYS[key];
     const slot = bagSlotForKey(event.code);
+    // An armed dash waits for a direction; Esc or V takes it back, and other keys do their usual thing.
+    if (this.dashArmed && !direction && key !== "shift") {
+      this.disarmDash();
+      if (key === "escape" || key === "v") {
+        event.preventDefault();
+        return;
+      }
+    }
     let handled = true;
-    if (direction) this.step(direction, event.shiftKey);
+    if (direction && this.dashArmed) this.startDash(direction);
+    else if (direction) this.step(direction, event.shiftKey);
     else if (slot !== undefined) this.openItem({ kind: "bag", slot });
     else if (key === "f" || key === "j" || key === "enter" || event.code === "Numpad0") this.play({ type: "Attack" });
     else if (key === " " || key === "." || event.code === "Numpad5") this.play({ type: "Wait" });
@@ -514,7 +635,8 @@ class GameApp {
     else if (key === "o") this.openModal({ view: "settings" });
     else if (key === "?" || key === "h") this.openModal({ view: "help" });
     else if (key === "escape") this.openModal({ view: "menu" });
-    else if (key === "r") this.armRestart(now);
+    else if (key === "v") this.toggleDash(true);
+    else if (key === "r") this.startRest();
     else handled = false;
     if (handled) {
       event.preventDefault();
@@ -597,9 +719,17 @@ class GameApp {
         }
         if (this.phase !== "playing") return;
         stop();
+        // Touching any control stops a dash or rest, and does nothing else.
+        if (this.stopAuto()) return;
         button.setPointerCapture(event.pointerId);
         button.classList.add("pressed");
-        if (this.onPad(button)) {
+        if (button.dataset.pad === "wait") {
+          // A tap waits one turn; holding on starts resting.
+          this.onPad(button);
+          delay = window.setTimeout(() => {
+            if (this.phase === "playing" && !this.modal) this.startRest();
+          }, WAIT_HOLD_MS);
+        } else if (this.onPad(button)) {
           delay = window.setTimeout(() => {
             interval = window.setInterval(() => {
               if (this.phase !== "playing" || this.modal || !this.onPad(button)) stop();
@@ -641,6 +771,8 @@ class GameApp {
     root.addEventListener("pointerdown", (event) => {
       if (event.pointerType === "mouse" || !this.settings.tapToMove || pointerId !== undefined || this.phase !== "playing" || this.modal) return;
       event.preventDefault();
+      // Touching the map stops a dash or rest, and does nothing else.
+      if (this.stopAuto()) return;
       pointerId = event.pointerId;
       root.setPointerCapture(event.pointerId);
       face(aimAt(event));
@@ -654,7 +786,9 @@ class GameApp {
       if (event.pointerId !== pointerId) return;
       const direction = aim;
       release(event);
-      if (direction && this.phase === "playing" && !this.modal) this.step(direction, false);
+      if (!direction || this.phase !== "playing" || this.modal) return;
+      if (this.dashArmed) this.startDash(direction);
+      else this.step(direction, false);
     });
     root.addEventListener("pointercancel", release);
     root.addEventListener("lostpointercapture", release);
@@ -665,18 +799,28 @@ class GameApp {
   private onPad(button: HTMLButtonElement): boolean {
     if (this.modal) return false;
     const direction = button.dataset.dir as Direction | undefined;
+    if (direction && this.dashArmed) {
+      this.startDash(direction);
+      return false;
+    }
     if (direction) {
       this.step(direction, false);
       return !this.turnMode;
     }
     switch (button.dataset.pad) {
       case "attack":
+        this.disarmDash();
         this.play({ type: "Attack" });
         return true;
       case "wait":
+        this.disarmDash();
         this.play({ type: "Wait" });
-        return true;
+        return false;
+      case "dash":
+        this.toggleDash(false);
+        return false;
       case "turn":
+        this.disarmDash();
         this.toggleTurnMode();
         return false;
       case "bag":
@@ -690,6 +834,8 @@ class GameApp {
   /** Opens a dialog. Only settings open outside a run, on the title and result screens. */
   private openModal(modal: ModalState): void {
     if (!this.snapshot || (this.phase !== "playing" && modal.view !== "settings")) return;
+    this.stopAuto();
+    this.dashArmed = false;
     this.modal = modal;
     this.render();
   }
@@ -757,16 +903,6 @@ class GameApp {
   private keepRun(): void {
     this.confirmingDiscard = false;
     this.showTitle();
-  }
-
-  private armRestart(now: number): void {
-    if (now - this.restartArmedAt < RESTART_CONFIRM_MS) {
-      this.restartArmedAt = Number.NEGATIVE_INFINITY;
-      this.newRun(true);
-      return;
-    }
-    this.restartArmedAt = now;
-    this.hud.toast("もう一度Rを押すと、新しいダンジョンを始めます。");
   }
 }
 

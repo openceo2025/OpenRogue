@@ -3,7 +3,7 @@ import type { EquipmentSlot, GameMessage, GameSnapshot, InventoryItem, TileDefin
 import { formatWorkbookIssue, type WorkbookReport } from "../core/workbook/resolve";
 import type { ArtLibrary } from "./art";
 import type { BestRecord } from "./bestRecords";
-import { KEY_CHORD_CHOICES, type Settings } from "./settings";
+import { ANIMATION_SPEED_CHOICES, KEY_CHORD_CHOICES, type Settings } from "./settings";
 import type { RunSummary } from "./suspend";
 
 export type ItemSource = { kind: "bag"; slot: number } | { kind: "equipment"; slot: EquipmentSlot };
@@ -49,6 +49,8 @@ export interface HudView {
   seed: number;
   modal: ModalState | null;
   turnMode: boolean;
+  /** The next direction dashes instead of stepping. */
+  dashArmed: boolean;
   settings: Settings;
   /** The run is saved as it is played, so leaving it for the title screen keeps it. */
   suspendable: boolean;
@@ -77,7 +79,7 @@ const GEAR = "⚙&#xFE0E;";
 /** The HTML around the play area: status, equipment, bag, map, log, touch controls, dialogs, and title and result screens. */
 export class Hud {
   private readonly elements = {} as Record<
-    "statusBar" | "stage" | "gameRoot" | "sidebar" | "strip" | "overlay" | "banner" | "toast" | "modal" | "turnButton" | "stairsButton",
+    "statusBar" | "stage" | "gameRoot" | "sidebar" | "strip" | "overlay" | "banner" | "toast" | "modal" | "turnButton" | "dashButton" | "stairsButton",
     HTMLElement
   > & { minimapPanel: HTMLCanvasElement };
   private workbookHtml = "";
@@ -127,7 +129,8 @@ export class Hud {
         ).join("")}</div>
         <div id="actions">
           <button type="button" data-pad="attack" class="attack">攻撃</button>
-          <button type="button" data-pad="wait" class="wait">待機</button>
+          <button type="button" data-pad="dash" class="dash" aria-pressed="false" aria-label="走る：押してから方向を選ぶ">走る</button>
+          <button type="button" data-pad="wait" class="wait" aria-label="待機：長押しで足踏み">待機</button>
           <button type="button" data-pad="bag" class="bag-button">バッグ</button>
         </div>
       </nav>
@@ -145,6 +148,7 @@ export class Hud {
       toast: find("#toast"),
       modal: find("#modal"),
       turnButton: find('#pad [data-pad="turn"]'),
+      dashButton: find('#pad [data-pad="dash"]'),
       stairsButton: find("#stairs-button"),
       minimapPanel: find("#minimap-panel") as HTMLCanvasElement,
     });
@@ -174,6 +178,8 @@ export class Hud {
     this.elements.strip.innerHTML = `<ol>${snapshot.messages.slice(-6).map(messageItem).join("")}</ol>`;
     this.elements.turnButton.classList.toggle("active", view.turnMode);
     this.elements.turnButton.setAttribute("aria-pressed", String(view.turnMode));
+    this.elements.dashButton.classList.toggle("active", view.dashArmed);
+    this.elements.dashButton.setAttribute("aria-pressed", String(view.dashArmed));
     this.root.classList.toggle("map-open", settings.showMap);
     if (settings.showMap) {
       const sideMap = this.elements.sidebar.querySelector<HTMLCanvasElement>("canvas.minimap");
@@ -344,7 +350,7 @@ export class Hud {
         <ol>${[...snapshot.messages].reverse().map(messageItem).join("")}</ol>
       </section>
       <section class="panel keys">
-        <p><kbd>WASD</kbd>/<kbd>↑↓←→</kbd> 移動 · 同時押しか<kbd>QEZC</kbd>で斜め · <kbd>Shift</kbd>+方向で向き · <kbd>F</kbd> 攻撃 · <kbd>Space</kbd> 待機 · <kbd>1</kbd>〜<kbd>0</kbd> 道具 · <kbd>&gt;</kbd> 階段 · <kbd>O</kbd> 設定</p>
+        <p><kbd>WASD</kbd>/<kbd>↑↓←→</kbd> 移動 · 同時押しか<kbd>QEZC</kbd>で斜め · <kbd>Shift</kbd>+方向で向き · <kbd>F</kbd> 攻撃 · <kbd>Space</kbd> 待機 · <kbd>V</kbd>+方向 ダッシュ · <kbd>R</kbd> 足踏み · <kbd>1</kbd>〜<kbd>0</kbd> 道具 · <kbd>&gt;</kbd> 階段 · <kbd>O</kbd> 設定</p>
       </section>`;
   }
 
@@ -629,6 +635,9 @@ function settingsHtml(settings: Settings): string {
       <span class="setting-text"><b>${label}</b><small>${note}</small></span>
       <input type="checkbox" role="switch" id="${id}" data-setting="${key}"${settings[key] ? " checked" : ""}>
     </label>`;
+  const speedOptions = ANIMATION_SPEED_CHOICES.map(
+    (choice) => `<option value="${choice.value}"${choice.value === settings.animationSpeed ? " selected" : ""}>${choice.label}</option>`,
+  ).join("");
   const chordOptions = KEY_CHORD_CHOICES.map(
     (choice) => `<option value="${choice.value}"${choice.value === settings.keyChordMs ? " selected" : ""}>${choice.label}</option>`,
   ).join("");
@@ -640,6 +649,10 @@ function settingsHtml(settings: Settings): string {
     <h3>プレイ</h3>
     ${toggle("setting-stairs", "confirmStairs", "階段で確認する", "オフにすると、階段に乗った時点で下ります。")}
     ${toggle("setting-map", "showMap", "地図を表示する", "探索したフロアを画面の横か下に表示します。<kbd>M</kbd>キーでも切り替えられます。")}
+    <div class="setting">
+      <label class="setting-text" for="setting-speed"><b>演出の速さ</b><small>歩く、攻撃するなどの動きの速さです。ダッシュと足踏みも速くなります。</small></label>
+      <select id="setting-speed" data-setting="animationSpeed">${speedOptions}</select>
+    </div>
     <h3>操作</h3>
     <div class="setting">
       <label class="setting-text" for="setting-chord"><b>斜め入力の待ち時間</b><small>矢印キーやWASDを押したとき、2つ目のキーを待つ時間です。2つ同時に押すと斜めに進みます。</small></label>
@@ -673,15 +686,18 @@ function helpHtml(): string {
       <tr><th>向きだけ</th><td><kbd>Shift</kbd>+方向、または<kbd>T</kbd>で向き固定</td></tr>
       <tr><th>攻撃</th><td><kbd>F</kbd>または<kbd>Enter</kbd></td></tr>
       <tr><th>待機</th><td><kbd>Space</kbd>またはテンキーの<kbd>5</kbd></td></tr>
+      <tr><th>ダッシュ</th><td><kbd>V</kbd>を押してから方向 · 通路は曲がり角に沿って進み、敵が見えた時、道具や階段の隣、分かれ道、部屋の入口で止まります</td></tr>
+      <tr><th>足踏み</th><td><kbd>R</kbd> · HPが満タンになるか、敵が見えるか、何か起きるまで待ちます</td></tr>
       <tr><th>階段</th><td>階段の上で<kbd>&gt;</kbd>か<kbd>G</kbd> · 確認では<kbd>Enter</kbd>で下り、<kbd>Esc</kbd>でとどまる</td></tr>
       <tr><th>道具</th><td><kbd>1</kbd>〜<kbd>9</kbd>、<kbd>0</kbd>で最初の10枠を調べる · <kbd>Enter</kbd>で使う・装備 · <kbd>X</kbd>で置く · <kbd>B</kbd>でバッグ</td></tr>
-      <tr><th>その他</th><td><kbd>O</kbd> 設定 · <kbd>M</kbd> 地図 · <kbd>Esc</kbd> メニュー · <kbd>R</kbd>を2回で新しいダンジョン</td></tr>
+      <tr><th>その他</th><td><kbd>O</kbd> 設定 · <kbd>M</kbd> 地図 · <kbd>Esc</kbd> メニュー · 新しいダンジョンはメニューから</td></tr>
     </table>
     <h3>タッチ</h3>
     <ul class="effects">
       <li>マップに触れるとその方向を向き、指を滑らせると向きが変わり、離すとその方向へ1歩進みます。</li>
       <li>パッドでも移動できます。中央の「向き」を押すと向き固定になり、パッドで向きだけ変えられます。</li>
       <li>「攻撃」で攻撃、「待機」で1ターン待ち、「バッグ」で装備と道具を確認します。押し続けると連続で動きます。</li>
+      <li>「走る」を押してから方向を押すとダッシュします。「待機」を長押しすると足踏みします。どちらも、画面のどこかに触れると止まります。</li>
       <li>階段の上では「階段を下りる」をタップします。${GEAR}で設定を開きます。</li>
     </ul>`;
 }

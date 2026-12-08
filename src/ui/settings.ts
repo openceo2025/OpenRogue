@@ -13,7 +13,11 @@ export interface Settings {
   keyChordMs: number;
   /** Touching the map turns and steps the player on touch screens. */
   tapToMove: boolean;
+  /** How fast moves, attacks, dashes, and rests play out. */
+  animationSpeed: AnimationSpeed;
 }
+
+export type AnimationSpeed = "normal" | "fast";
 
 export const DEFAULT_SETTINGS: Readonly<Settings> = {
   musicVolume: 60,
@@ -22,7 +26,18 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   showMap: true,
   keyChordMs: 100,
   tapToMove: true,
+  animationSpeed: "normal",
 };
+
+export const ANIMATION_SPEED_CHOICES: ReadonlyArray<{ value: AnimationSpeed; label: string; scale: number }> = [
+  { value: "normal", label: "ふつう", scale: 1 },
+  { value: "fast", label: "速い", scale: 2 },
+];
+
+/** How many times faster than normal animations play at a speed. */
+export function speedScale(speed: AnimationSpeed): number {
+  return ANIMATION_SPEED_CHOICES.find((choice) => choice.value === speed)?.scale ?? 1;
+}
 
 export const KEY_CHORD_CHOICES: ReadonlyArray<{ value: number; label: string }> = [
   { value: 0, label: "なし（すぐに動く）" },
@@ -61,6 +76,7 @@ function normalizeSettings(stored: Record<string, unknown>): Settings {
     return typeof value === "boolean" ? value : DEFAULT_SETTINGS[key];
   };
   const chord = KEY_CHORD_CHOICES.find((choice) => choice.value === stored.keyChordMs);
+  const speed = ANIMATION_SPEED_CHOICES.find((choice) => choice.value === stored.animationSpeed);
   return {
     musicVolume: volume("musicVolume"),
     effectsVolume: volume("effectsVolume"),
@@ -68,5 +84,6 @@ function normalizeSettings(stored: Record<string, unknown>): Settings {
     showMap: flag("showMap"),
     keyChordMs: chord ? chord.value : DEFAULT_SETTINGS.keyChordMs,
     tapToMove: flag("tapToMove"),
+    animationSpeed: speed ? speed.value : DEFAULT_SETTINGS.animationSpeed,
   };
 }

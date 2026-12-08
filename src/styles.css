@@ -1391,7 +1391,7 @@ table.controls td {
 #actions {
   display: grid;
   grid-template-columns: auto auto;
-  grid-template-rows: auto auto;
+  grid-template-rows: auto auto auto;
   align-items: center;
   gap: 8px 10px;
 }
@@ -1407,7 +1407,7 @@ table.controls td {
 }
 
 #actions .attack {
-  grid-row: span 2;
+  grid-row: span 3;
   width: calc(var(--pad-size) * 1.75);
   height: calc(var(--pad-size) * 1.75);
   border-color: #ff8a80;
@@ -1416,10 +1416,17 @@ table.controls td {
   box-shadow: 0 5px 0 #4e1320;
 }
 
+#actions .dash,
 #actions .wait,
 #actions .bag-button {
   width: calc(var(--pad-size) * 1.35);
-  height: calc(var(--pad-size) * 0.78);
+  height: calc(var(--pad-size) * 0.7);
+}
+
+#actions .dash.active {
+  border-color: #ffd996;
+  background: var(--gold);
+  color: #1a1c2c;
 }
 
 #pad button.pressed {
