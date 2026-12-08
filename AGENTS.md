@@ -153,7 +153,7 @@ As of December 2026, the useful foundation is:
 
 This is a playable prototype, not yet a finished authoring product. Important gaps include:
 
-- the built-in はじまりの迷宮 (First Delving) uses 1 scenario of 5 floors, 3 maps, 1 player, 8 enemies, 15 items, and 5 tiles, and a scenario can have at most 20 floors; every other 1–100 slot is a deliberately plain placeholder;
+- the built-in はじまりの迷宮 (First Delving) uses 1 scenario of 5 floors, 3 maps, 1 player, 8 enemies, 15 items, and 5 tiles, and a scenario can have at most 99 floors, one row of the floors sheet each; every other 1–100 slot is a deliberately plain placeholder;
 - item effects are limited to heal, attackUp, defenseUp, maxHpUp, weaponUp, armorUp, teleport, blast, and reveal, and enemy AI to chaser, wander, and guard; there are no status effects, ranged attacks, thrown items, or shops;
 - balance has been checked with the headless playtest bot (`npm run playtest`), not yet by observing players, and the bot times its swings better than a new player;
 - runs are suspended in the browser after every command and continued from the title screen, but saves cannot be exported, there is no export of a playable package, and no way to load a different override workbook without replacing the file;

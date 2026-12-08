@@ -130,7 +130,7 @@ The title screen lists the start scenario, then every other scenario with `liste
 | Column | Required | Value |
 | --- | --- | --- |
 | `scenario` | yes | Scenario number |
-| `floor` | yes | Floor number, 1–20. A scenario's floors are numbered from 1 without gaps; rows may be in any order. |
+| `floor` | yes | Floor number, 1–99. A scenario's floors are numbered from 1 without gaps; rows may be in any order. |
 | `map` | yes | Map number for the floor |
 | `enemies` | yes | How many random enemies to place, 0–100 |
 | `enemy`, `weight` | no | Repeated pairs after `enemies`: an enemy number and how often it is drawn, 1–10000 |
@@ -141,6 +141,7 @@ The title screen lists the start scenario, then every other scenario with `liste
 - **Spawn lists:** an entry's chance of being drawn is its weight divided by the total weight of its list. A floor that places enemies or items needs at least one pair of that kind.
 - **Placement:** random spawns go on walkable, empty tiles that are not goal tiles and are at least 5 steps from the player start. Spawning stops when no such tile is left.
 - **Between floors:** the player keeps HP, level, bag, and equipment.
+- **Size:** a sheet holds at most 2,000 rows, so the floors sheet of one workbook can hold about twenty scenarios of 99 floors.
 
 ## maps
 

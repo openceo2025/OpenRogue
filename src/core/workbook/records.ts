@@ -19,7 +19,7 @@ export const WORKBOOK_FORMAT_VERSION = 4;
 /** Every record type is numbered from 1 to this value. */
 export const MAX_RECORD_NUMBER = 100;
 export const MAX_MAP_SIZE = 200;
-export const MAX_FLOORS = 20;
+export const MAX_FLOORS = 99;
 export const BGM_KEY = "bgm";
 export const DEFAULT_ART_SIZE = 16;
 export const MIN_ART_SIZE = 4;

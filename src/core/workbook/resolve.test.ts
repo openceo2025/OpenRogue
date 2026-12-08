@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { loadGameContent } from "../content";
+import { GameEngine } from "../GameEngine";
 import {
   addSideRoom,
   bookSheets,
@@ -255,6 +256,27 @@ describe("default and override workbooks", () => {
     const empty = loadTestContent({ override: override((book) => book.floors.push({ scenario: 1, floor: 1, map: 1, enemies: 2 })) });
     expect(empty.report.fallbacks[0].issues[0]).toMatchObject({ cell: "D2" });
     expect(empty.report.fallbacks[0].issues[0].message).toContain("lists no enemy");
+  });
+
+  it("reads scenarios of up to 99 floors, one row each, and plays down to the last", () => {
+    const rows = (count: number) => Array.from({ length: count }, (_, index) => ({ scenario: 1, floor: index + 1, map: 1 }));
+    const emptyRoom = withChanges((book) => book.grids.set(1, smallGrid({ placements: [] })));
+    const deep = loadTestContent({ defaults: emptyRoom, override: override((book) => book.floors.push(...rows(99))) });
+    expect(deep.report).toEqual({ overrides: ["scenario-001-floors"], fallbacks: [], warnings: [] });
+    expect(deep.catalog.scenarios.get("scenario-001")?.floors).toHaveLength(99);
+
+    const engine = new GameEngine(deep.catalog, "scenario-001", { seed: 5 });
+    for (let floor = 1; floor < 99; floor += 1) {
+      engine.dispatch({ type: "MovePlayer", direction: "southeast" });
+      engine.dispatch({ type: "MovePlayer", direction: "southeast" });
+      engine.dispatch({ type: "Descend" });
+    }
+    expect(engine.snapshot()).toMatchObject({ floor: 99, floorCount: 99, status: "playing" });
+
+    const tooDeep = loadTestContent({ override: override((book) => book.floors.push(...rows(100))) });
+    expect(tooDeep.report.overrides).toEqual([]);
+    expect(tooDeep.report.fallbacks[0].issues[0]).toMatchObject({ cell: "B101" });
+    expect(tooDeep.report.fallbacks[0].issues[0].message).toContain("from 1 to 99");
   });
 
   it("ignores a floors sheet whose enemy column has no weight column", () => {
