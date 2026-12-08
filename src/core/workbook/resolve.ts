@@ -10,14 +10,17 @@ import type {
 } from "../types";
 import { parseFods, WorkbookParseError } from "./fods";
 import {
+  artId,
   describeUnit,
   GAME_ID,
   gridSheetName,
   LIST_KINDS,
   parseWorkbook,
+  recordId,
   WORKBOOK_FORMAT,
   WORKBOOK_FORMAT_VERSION,
   type ArtDefinition,
+  type ArtKind,
   type FloorsDefinition,
   type GameDefinition,
   type GridDefinition,
@@ -120,6 +123,13 @@ export function resolveWorkbooks(defaults: WorkbookSource, override?: WorkbookSo
   for (const unit of sortedUnits(defaultUnits)) {
     fatal.push(...compositionIssues(unit, defaultUnits));
     if (unit.kind === "art") fatal.push(...artKeyIssues(unit, defaultPalette));
+    if (unit.borrow) {
+      fatal.push(...colorKeyIssues(unit, defaultPalette));
+      const lender = defaultUnits.get(lenderId(unit));
+      if (lender?.borrow) fatal.push(chainIssue(unit, lender));
+      const drawing = defaultUnits.get(`${unit.id}-art`);
+      if (drawing) fatal.push(unusedDrawingIssue(drawing, unit));
+    }
   }
   if (fatal.length > 0) throw new DefaultWorkbookError(fatal);
   // Every default map, player, and scenario must be playable, including ones the game does not use yet.
@@ -164,8 +174,7 @@ export function resolveWorkbooks(defaults: WorkbookSource, override?: WorkbookSo
         }
       }
       for (const unit of [...candidates.values()]) {
-        if (unit.kind !== "art") continue;
-        const issues = artKeyIssues(unit, palette);
+        const issues = unit.kind === "art" ? artKeyIssues(unit, palette) : colorKeyIssues(unit, palette);
         if (issues.length === 0) continue;
         candidates.delete(unit.id);
         addFallback(fallbacks, unit, issues);
@@ -192,10 +201,17 @@ export function resolveWorkbooks(defaults: WorkbookSource, override?: WorkbookSo
       contextFallbacks.set(unit.id, issues);
       selection.set(unit.id, fallback);
     }
-    const newConflicts = applyPlayabilityRules(selection, defaultUnits, contextFallbacks);
+    // Falling back for one rule can break the other, so apply both until neither changes anything.
+    let newConflicts: Map<string, WorkbookIssue[]> | undefined;
+    for (;;) {
+      const settled = contextFallbacks.size;
+      newConflicts = applyArtRules(selection, defaultUnits, contextFallbacks) ?? applyPlayabilityRules(selection, defaultUnits, contextFallbacks);
+      if (newConflicts || contextFallbacks.size === settled) break;
+    }
     if (!newConflicts) break;
     for (const [id, issues] of newConflicts) conflicts.set(id, issues);
   }
+  dropUnusedDrawings(selection, defaultUnits, contextFallbacks);
   for (const [id, issues] of [...contextFallbacks, ...conflicts]) {
     const unit = candidates.get(id);
     if (unit) addFallback(fallbacks, unit, issues);
@@ -314,6 +330,108 @@ function artKeyIssues(unit: ParsedUnit, palette: Map<string, string>): WorkbookI
       message: `"${key}" is not a key in the palette sheet.`,
       suggestion: "Add the key and its color to the palette sheet, or draw with an existing key.",
     }));
+}
+
+/** The row whose drawing a row borrows with its art column. */
+function lenderId(unit: ParsedUnit): string {
+  const { owner, borrow } = unit;
+  return owner && borrow ? recordId(owner.kind, borrow.number) : "";
+}
+
+function colorKeyIssues(unit: ParsedUnit, palette: Map<string, string>): WorkbookIssue[] {
+  const missing = [...new Set(unit.borrow?.colors.flat() ?? [])].filter((key) => !palette.has(key));
+  if (missing.length === 0) return [];
+  const keys = missing.map((key) => `"${key}"`).join(", ");
+  return [
+    {
+      workbook: unit.workbook as string,
+      sheet: unit.sheetName,
+      cell: unit.cells.colors,
+      message: `"colors" uses ${keys}, which ${missing.length === 1 ? "is not a key" : "are not keys"} in the palette sheet.`,
+      suggestion: "Add the key and its color to the palette sheet, or swap with keys the palette has.",
+    },
+  ];
+}
+
+function chainIssue(unit: ParsedUnit, lender: ParsedUnit): WorkbookIssue {
+  const kind = unit.owner?.kind;
+  return {
+    workbook: unit.workbook as string,
+    sheet: unit.sheetName,
+    cell: unit.cells.art,
+    message: `"art" points at ${kind} ${lender.owner?.number}, which borrows the drawing of ${kind} ${lender.borrow?.number} itself. A drawing can only be borrowed from a record that has its own.`,
+    suggestion: `Set art to ${lender.borrow?.number}, or draw ${kind} ${lender.owner?.number}.`,
+  };
+}
+
+/** Blames an override row that borrows a drawing when a default row borrows from it. */
+function lentChainIssue(lender: ParsedUnit, borrower: ParsedUnit): WorkbookIssue {
+  const kind = lender.owner?.kind;
+  return {
+    workbook: lender.workbook as string,
+    sheet: lender.sheetName,
+    cell: lender.cells.art,
+    message: `Not used, because ${kind} ${borrower.owner?.number} in ${borrower.workbook} borrows the drawing of ${kind} ${lender.owner?.number}, and a drawing can only be borrowed from a record that has its own.`,
+    suggestion: `Clear art here, or also override ${kind} ${borrower.owner?.number} so it no longer borrows from ${kind} ${lender.owner?.number}.`,
+  };
+}
+
+function unusedDrawingIssue(drawing: ParsedUnit, row: ParsedUnit): WorkbookIssue {
+  const kind = row.owner?.kind;
+  return {
+    workbook: drawing.workbook as string,
+    sheet: drawing.sheetName,
+    cell: firstCell(drawing),
+    message: `This drawing is not used, because the row of ${kind} ${row.owner?.number} in ${row.workbook} sets art to ${row.borrow?.number}.`,
+    suggestion: `Clear art to draw ${kind} ${row.owner?.number} with this drawing, or delete the drawing.`,
+  };
+}
+
+/**
+ * Applies the rule of borrowed drawings: a row can only borrow the drawing of a row that does not borrow
+ * one itself.
+ *
+ * An override row that borrows from a borrower falls back to its default. If a default row does, the
+ * override it borrows from caused the problem and is returned so the caller can disable it and try again.
+ */
+function applyArtRules(selection: Units, defaults: Units, contextFallbacks: Map<string, WorkbookIssue[]>): Map<string, WorkbookIssue[]> | undefined {
+  const lenderOf = (unit: ParsedUnit) => {
+    const lender = unit.borrow ? selection.get(lenderId(unit)) : undefined;
+    return lender?.borrow ? lender : undefined;
+  };
+  for (let changed = true; changed; ) {
+    changed = false;
+    for (const id of [...selection.keys()].sort()) {
+      let unit = selection.get(id) as ParsedUnit;
+      let lender = lenderOf(unit);
+      if (!lender) continue;
+      const fallback = defaults.get(id) as ParsedUnit;
+      if (unit !== fallback) {
+        contextFallbacks.set(id, [chainIssue(unit, lender)]);
+        selection.set(id, fallback);
+        changed = true;
+        unit = fallback;
+        lender = lenderOf(unit);
+      }
+      // The default workbook has no chains, so the lender of a default row that borrows is an override.
+      if (lender) return new Map([[lender.id, [lentChainIssue(lender, unit)]]]);
+    }
+  }
+  return undefined;
+}
+
+/** Sets aside override drawings of rows that borrow another drawing; drawings never affect the other rules. */
+function dropUnusedDrawings(selection: Units, defaults: Units, contextFallbacks: Map<string, WorkbookIssue[]>): void {
+  for (const unit of [...selection.values()]) {
+    if (!unit.borrow) continue;
+    const drawingId = `${unit.id}-art`;
+    const drawing = selection.get(drawingId);
+    const fallback = defaults.get(drawingId);
+    if (!drawing || drawing === fallback) continue;
+    contextFallbacks.set(drawingId, [unusedDrawingIssue(drawing, unit)]);
+    if (fallback) selection.set(drawingId, fallback);
+    else selection.delete(drawingId);
+  }
 }
 
 /**
@@ -505,6 +623,8 @@ function buildPack(
   const units = sortedUnits(selection);
   const audio: Record<string, AssetSource> = {};
   const art: Record<string, PixelArt> = {};
+  // A row that borrows a drawing is never drawn with its own.
+  const unusedDrawings = new Set(units.filter((unit) => unit.borrow).map((unit) => `${unit.id}-art`));
   for (const unit of units) {
     const defaultUnit = defaults.get(unit.id);
     const isOverride = unit !== defaultUnit;
@@ -513,10 +633,16 @@ function buildPack(
       const fallback = isOverride ? defaultUnit?.assets.find((candidate) => candidate.key === asset.key) : undefined;
       audio[asset.key] = fallback ? { url, fallbackUrl: assetUrl(defaultBaseUrl, fallback.path) } : { url };
     }
-    if (unit.kind === "art") {
+    if (unit.kind === "art" && !unusedDrawings.has(unit.id)) {
       const drawing = unit.definition as ArtDefinition;
       art[drawing.artKey] = toPixelArt(drawing, palette);
     }
+  }
+  // Recolored drawings start from the lender's drawing with overrides applied; a lender without one leaves a placeholder.
+  for (const unit of units) {
+    if (!unit.owner || !unit.borrow || unit.borrow.colors.length === 0) continue;
+    const lender = selection.get(artId(unit.owner.kind as ArtKind, unit.borrow.number))?.definition as ArtDefinition | undefined;
+    if (lender) art[unit.id] = toPixelArt(recolored(lender, unit.borrow.colors), palette);
   }
   const definitions = <T>(kind: ListKind): T[] => units.filter((unit) => unit.kind === kind).map((unit) => unit.definition as T);
   const game = selection.get(GAME_ID)?.definition as GameDefinition;
@@ -533,6 +659,12 @@ function buildPack(
     maps: units.filter((unit) => unit.kind === "map").flatMap((unit) => composeMap(selection, unit.id) ?? []),
     scenarios: units.filter((unit) => unit.kind === "scenario").flatMap((unit) => composeScenario(selection, unit.id) ?? []),
   };
+}
+
+/** Swaps palette keys in every pixel at once, so b>r r>b exchanges two colors. */
+function recolored(drawing: ArtDefinition, colors: Array<[string, string]>): ArtDefinition {
+  const swaps = new Map(colors);
+  return { ...drawing, frames: drawing.frames.map((frame) => frame.map((row) => row.map((key) => (key === undefined ? undefined : (swaps.get(key) ?? key))))) };
 }
 
 /** Turns a drawing's palette keys into the colors of the resolved palette, numbered in order of first use. */

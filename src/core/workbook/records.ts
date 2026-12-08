@@ -50,10 +50,27 @@ export const LIST_SHEETS: Record<ListKind, string> = {
 export const LIST_COLUMNS: Record<ListKind, readonly string[]> = {
   scenario: ["no", "name", "objective", "player", "goalTile", "listed"],
   map: ["no", "name", "generator", "width", "height", "rooms", "floorTile", "wallTile"],
-  player: ["no", "name", "maxHp", "attack", "defense", "hpPerLevel", "attackPerLevel", "defensePerLevel", "regen", "bagSize", "weapon", "armor", "fullness", "hungerTurns"],
-  enemy: ["no", "name", "maxHp", "attack", "defense", "ai", "speed", "exp", "drop", "dropChance"],
-  item: ["no", "name", "category", "effect", "amount", "attack", "critical", "defense", "description"],
-  tile: ["no", "name", "blocks"],
+  player: [
+    "no",
+    "name",
+    "maxHp",
+    "attack",
+    "defense",
+    "hpPerLevel",
+    "attackPerLevel",
+    "defensePerLevel",
+    "regen",
+    "bagSize",
+    "weapon",
+    "armor",
+    "fullness",
+    "hungerTurns",
+    "art",
+    "colors",
+  ],
+  enemy: ["no", "name", "maxHp", "attack", "defense", "ai", "speed", "exp", "drop", "dropChance", "art", "colors"],
+  item: ["no", "name", "category", "effect", "amount", "attack", "critical", "defense", "description", "art", "colors"],
+  tile: ["no", "name", "blocks", "art", "colors"],
 };
 
 /** Columns a list sheet cannot be read without. */
@@ -144,6 +161,16 @@ export interface GridDefinition {
   placements: Placement[];
 }
 
+/**
+ * A list row that is drawn with the drawing of another record of the same kind (the art column),
+ * optionally with palette keys swapped (the colors column).
+ */
+export interface ArtBorrow {
+  number: number;
+  /** Palette key swaps applied to every pixel at once, as [from, to] pairs. */
+  colors: Array<[string, string]>;
+}
+
 /** Pixel art as palette keys; the palette sheet turns keys into colors. */
 export interface ArtDefinition {
   artKey: string;
@@ -207,6 +234,8 @@ export interface ParsedUnit {
   cells: Record<string, string>;
   /** Present only when the unit has no issues of its own. */
   definition?: UnitDefinition;
+  /** Set on a player, enemy, item, or tile row whose art column names another record's drawing. */
+  borrow?: ArtBorrow;
 }
 
 export interface PaletteRow {
@@ -467,8 +496,68 @@ function readListSheet(sheet: Sheet, kind: ListKind, parsed: ParsedWorkbook): vo
     const reader = new FieldReader(row.entries, "row");
     const id = recordId(kind, number);
     const definition = ROW_READERS[kind](reader, id);
-    parsed.units.push(unitFrom(reader, { kind, id, sheetName: sheet.name, owner: { kind, number } }, definition, { no: row.cellOf("no") }));
+    const borrow = isArtKind(kind) ? readArtBorrow(reader, kind, number) : undefined;
+    const unit = unitFrom(reader, { kind, id, sheetName: sheet.name, owner: { kind, number } }, definition, { no: row.cellOf("no") });
+    if (borrow && unit.definition) {
+      unit.borrow = borrow;
+      // Without recoloring, the row simply shows the other record's drawing.
+      if (borrow.colors.length === 0) (unit.definition as EntityDefinition | TileDefinition).artKey = recordId(kind, borrow.number);
+    }
+    parsed.units.push(unit);
   }
+}
+
+function isArtKind(kind: ListKind): kind is ArtKind {
+  return (ART_KINDS as readonly string[]).includes(kind);
+}
+
+/** Reads the art and colors columns of a player, enemy, item, or tile row. */
+function readArtBorrow(reader: FieldReader, kind: ArtKind, number: number): ArtBorrow | undefined {
+  const before = reader.issues.length;
+  const art = reader.reference("art", kind, false);
+  const artUnreadable = reader.issues.length > before;
+  const colorsText = reader.text("colors", 200, false);
+  if (art === number) {
+    reader.invalid("art", `is this ${kind}'s own number`, `Clear art to use this ${kind}'s own drawing, or enter the number of another ${kind}.`);
+    return undefined;
+  }
+  if (colorsText !== undefined && art === undefined) {
+    if (!artUnreadable) {
+      reader.invalid("colors", "is only used together with art", `Enter the number of the ${kind} whose drawing to recolor in art, or clear colors.`);
+    }
+    return undefined;
+  }
+  const colors = colorsText === undefined ? [] : parseColorSwaps(reader, colorsText);
+  if (art === undefined || colors === undefined) return undefined;
+  return { number: art, colors };
+}
+
+/** Parses palette key swaps such as "b>r c>o"; reports the first malformed or repeated one. */
+function parseColorSwaps(reader: FieldReader, text: string): Array<[string, string]> | undefined {
+  const swaps: Array<[string, string]> = [];
+  const seen = new Set<string>();
+  for (const token of text.split(/[\s,]+/).filter((part) => part !== "")) {
+    const match = /^([^\s>]{1,3})>([^\s>]{1,3})$/.exec(token);
+    if (!match) {
+      reader.invalid(
+        "colors",
+        `has "${token}", which is not a key swap`,
+        "Write each swap as the key to replace, >, and the key to use instead, separated by spaces, such as b>r c>o.",
+      );
+      return undefined;
+    }
+    if (seen.has(match[1])) {
+      reader.invalid("colors", `swaps the key "${match[1]}" more than once`, "Keep one swap for each key.");
+      return undefined;
+    }
+    seen.add(match[1]);
+    swaps.push([match[1], match[2]]);
+  }
+  if (swaps.length === 0) {
+    reader.invalid("colors", "has no key swaps", "Write swaps such as b>r c>o, or clear the cell.");
+    return undefined;
+  }
+  return swaps;
 }
 
 /** Reads the record number of a row; rows without a usable number are reported and skipped. */

@@ -110,7 +110,7 @@ describe("migrating version 3 workbooks", () => {
     expect(pack.art["player-001"]).toMatchObject({ size: 4, frameRate: 2, palette: ["#000000", "#33cc55"] });
     expect(pack.art["player-001"].frames[1][0]).toEqual([2, 1, 0, 0]);
     expect(pack.art["item-001"]).toMatchObject({ size: 16, frameRate: 1, palette: ["#ff0000"] });
-    expect(workbook.sheets.find((sheet) => sheet.name === "enemies")?.rows[2]).toEqual([2, "Enemy 002", 5, 2, 0, "chaser", 1, 1, undefined, undefined, "Unused slot"]);
+    expect(workbook.sheets.find((sheet) => sheet.name === "enemies")?.rows[2]).toEqual([2, "Enemy 002", 5, 2, 0, "chaser", 1, 1, undefined, undefined, undefined, undefined, "Unused slot"]);
     expect(notes).toEqual([
       'Board 1 lists entries other than enemys, which a enemy spawn list cannot hold, so those were left out.',
       'item-001: palette key "k" (#ff0000) became "K", because "k" already means #000000.',

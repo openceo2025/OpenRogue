@@ -518,6 +518,190 @@ describe("default and override workbooks", () => {
     expect(report.fallbacks[0].issues[0]).toMatchObject({ cell: "B3" });
   });
 
+  describe("borrowed and recolored drawings", () => {
+    /** Enemy 1 is drawn; enemies 2 and 3 have no drawings of their own; the palette also has r. */
+    const lenders = (changes: (book: ReturnType<typeof defaultTestBook>) => void = () => {}) =>
+      withChanges((book) => {
+        book.art.set("enemy-1", { frames: TEST_FRAMES });
+        book.palette.set("r", "#cc3333");
+        book.enemies.set(2, enemy({ name: "Red Slime" }));
+        book.enemies.set(3, enemy({ name: "Blue Slime" }));
+        changes(book);
+      });
+    const defaultError = (defaults: ReturnType<typeof defaultTestBook>): DefaultWorkbookError => {
+      try {
+        loadTestContent({ defaults });
+      } catch (error) {
+        if (error instanceof DefaultWorkbookError) return error;
+        throw error;
+      }
+      throw new Error("The default workbook was accepted.");
+    };
+
+    it("shows the drawing of another record of the same kind without recoloring", () => {
+      const { catalog, report } = loadTestContent({
+        defaults: lenders((book) => {
+          book.enemies.set(2, enemy({ name: "Red Slime", art: 1 }));
+          book.tiles.set(4, { ...tile("Dark Floor", false), art: 1 });
+        }),
+      });
+
+      expect(report).toEqual({ overrides: [], fallbacks: [], warnings: [] });
+      expect(catalog.entities.get("enemy-002")?.artKey).toBe("enemy-001");
+      expect(catalog.tiles.get("tile-004")?.artKey).toBe("tile-001");
+      expect(catalog.pack.art["enemy-002"]).toBeUndefined();
+    });
+
+    it("recolors the drawing with key swaps applied to every pixel at once", () => {
+      const { catalog, report } = loadTestContent({ defaults: lenders(), override: override((book) => book.enemies.set(2, enemy({ art: 1, colors: "k>g g>k" }))) });
+
+      expect(report.overrides).toEqual(["enemy-002"]);
+      expect(catalog.entities.get("enemy-002")?.artKey).toBe("enemy-002");
+      const original = catalog.pack.art["enemy-001"];
+      expect(catalog.pack.art["enemy-002"]).toEqual({ ...original, palette: ["#33cc55", "#000000"] });
+
+      const red = loadTestContent({ defaults: lenders((book) => book.enemies.set(3, enemy({ art: 1, colors: "g>r,  k>k" }))) });
+      expect(red.catalog.pack.art["enemy-003"].palette).toEqual(["#000000", "#cc3333"]);
+    });
+
+    it("follows an override that redraws the lender, and a palette override of the new keys", () => {
+      const { catalog, report } = loadTestContent({
+        defaults: lenders((book) => {
+          book.enemies.set(2, enemy({ art: 1, colors: "g>r" }));
+          book.enemies.set(3, enemy({ art: 1 }));
+        }),
+        override: override((book) => {
+          book.art.set("enemy-1", { frames: [["gggg"]] });
+          book.palette.set("r", "#ff8800");
+        }),
+      });
+
+      expect(report.overrides).toEqual(["enemy-001-art", "palette-r"]);
+      expect(catalog.pack.art["enemy-002"].frames).toHaveLength(1);
+      expect(catalog.pack.art["enemy-002"].palette).toEqual(["#ff8800"]);
+      expect(catalog.entities.get("enemy-003")?.artKey).toBe("enemy-001");
+    });
+
+    it("does not borrow from a record that borrows itself", () => {
+      const chained = loadTestContent({
+        defaults: lenders((book) => book.enemies.set(2, enemy({ art: 1 }))),
+        override: override((book) => book.enemies.set(3, enemy({ attack: 9, art: 2, colors: "g>r" }))),
+      });
+      expect(chained.report.overrides).toEqual([]);
+      expect(chained.report.fallbacks).toEqual([
+        {
+          id: "enemy-003",
+          sheet: "enemies",
+          issues: [
+            expect.objectContaining({
+              cell: "I2",
+              message: '"art" points at enemy 2, which borrows the drawing of enemy 1 itself. A drawing can only be borrowed from a record that has its own.',
+              suggestion: "Set art to 1, or draw enemy 2.",
+            }),
+          ],
+        },
+      ]);
+      expect(chained.catalog.entities.get("enemy-003")?.stats?.attack).toBe(2);
+
+      // A default row borrows from enemy 2, so an override that makes enemy 2 borrow is not used.
+      const lent = loadTestContent({
+        defaults: lenders((book) => {
+          book.art.set("enemy-2", { frames: TEST_FRAMES });
+          book.enemies.set(3, enemy({ art: 2 }));
+        }),
+        override: override((book) => book.enemies.set(2, enemy({ attack: 9, art: 1 }))),
+      });
+      expect(lent.report.overrides).toEqual([]);
+      expect(lent.report.fallbacks).toEqual([
+        { id: "enemy-002", sheet: "enemies", issues: [expect.objectContaining({ cell: "I2", message: expect.stringContaining("Not used, because enemy 3 in default.fods borrows") })] },
+      ]);
+
+      const error = defaultError(lenders((book) => {
+        book.enemies.set(2, enemy({ art: 1 }));
+        book.enemies.set(3, enemy({ art: 2 }));
+      }));
+      expect(error.issues).toEqual([expect.objectContaining({ sheet: "enemies", cell: "I4", message: expect.stringContaining('"art" points at enemy 2') })]);
+    });
+
+    it("reports numbers that do not exist and a record's own number", () => {
+      const { report } = loadTestContent({
+        defaults: lenders(),
+        override: override((book) => {
+          book.enemies.set(2, enemy({ art: 7 }));
+          book.enemies.set(3, enemy({ art: 3 }));
+        }),
+      });
+
+      expect(report.fallbacks.map((fallback) => [fallback.id, fallback.issues.map((issue) => `${issue.cell} ${issue.message}`)])).toEqual([
+        ["enemy-002", ["I2 enemy 7 does not exist."]],
+        ["enemy-003", ['I3 "art" is this enemy\'s own number.']],
+      ]);
+    });
+
+    it("reports keys the palette does not have and swaps that cannot be read", () => {
+      const { report } = loadTestContent({
+        defaults: lenders(),
+        override: override((book) => {
+          book.enemies.set(1, enemy({ colors: "g>r" }));
+          book.enemies.set(2, enemy({ art: 1, colors: "g>z x>k" }));
+          book.enemies.set(3, enemy({ art: 1, colors: "g-r" }));
+        }),
+      });
+      const problems = (source: typeof report) =>
+        source.fallbacks.map((fallback) => [fallback.id, fallback.issues.map((issue) => `${issue.cell} ${issue.message}`)]);
+
+      expect(problems(report)).toEqual([
+        ["enemy-001", ['J2 "colors" is only used together with art.']],
+        ["enemy-002", ['J3 "colors" uses "z", "x", which are not keys in the palette sheet.']],
+        ["enemy-003", ['J4 "colors" has "g-r", which is not a key swap.']],
+      ]);
+
+      const twice = loadTestContent({ defaults: lenders(), override: override((book) => book.enemies.set(2, enemy({ art: 1, colors: "g>r g>k" }))) });
+      expect(problems(twice.report)).toEqual([["enemy-002", ['J2 "colors" swaps the key "g" more than once.']]]);
+
+      const error = defaultError(lenders((book) => book.enemies.set(2, enemy({ art: 1, colors: "g>z" }))));
+      expect(error.issues).toEqual([expect.objectContaining({ sheet: "enemies", cell: "J3", message: '"colors" uses "z", which is not a key in the palette sheet.' })]);
+    });
+
+    it("prefers art over the record's own drawing and reports the drawing that is not used", () => {
+      const { catalog, report } = loadTestContent({
+        defaults: lenders((book) => book.art.set("enemy-2", { frames: [["kkkk"]] })),
+        override: override((book) => {
+          book.enemies.set(2, enemy({ art: 1 }));
+          book.art.set("enemy-2", { frames: [["gggg"]] });
+          book.enemies.set(3, enemy({ art: 1, colors: "g>r" }));
+        }),
+      });
+
+      expect(report.overrides).toEqual(["enemy-002", "enemy-003"]);
+      expect(report.fallbacks).toEqual([
+        {
+          id: "enemy-002-art",
+          sheet: "enemy-art-002",
+          issues: [expect.objectContaining({ message: "This drawing is not used, because the row of enemy 2 in override.fods sets art to 1." })],
+        },
+      ]);
+      expect(catalog.entities.get("enemy-002")?.artKey).toBe("enemy-001");
+      // The default drawing of a record that borrows is not used either.
+      expect(catalog.pack.art["enemy-002"]).toBeUndefined();
+      expect(catalog.pack.art["enemy-003"].frames).toHaveLength(2);
+
+      const error = defaultError(lenders((book) => {
+        book.enemies.set(2, enemy({ art: 1 }));
+        book.art.set("enemy-2", { frames: [["kkkk"]] });
+      }));
+      expect(error.issues).toEqual([expect.objectContaining({ sheet: "enemy-art-002", message: expect.stringContaining("This drawing is not used") })]);
+    });
+
+    it("leaves a placeholder when the lender of a recolor has no drawing", () => {
+      const { catalog, report } = loadTestContent({ defaults: lenders((book) => book.enemies.set(3, enemy({ art: 2, colors: "g>r" }))) });
+
+      expect(report.fallbacks).toEqual([]);
+      expect(catalog.entities.get("enemy-003")?.artKey).toBe("enemy-003");
+      expect(catalog.pack.art["enemy-003"]).toBeUndefined();
+    });
+  });
+
   it("ignores an override workbook that cannot be read", () => {
     const { catalog, report } = loadGameContent(workbookSource(bookSheets(defaultTestBook())), {
       text: "<office:document",

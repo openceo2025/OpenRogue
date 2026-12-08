@@ -193,6 +193,8 @@ A field sheet with the hand-drawn layout of a map.
 | `armor` | no | Item number of the armor equipped at the start; the item's category must be `armor` |
 | `fullness` | no | The most fullness, 1–9999, which a run starts with. Empty: the player never gets hungry. |
 | `hungerTurns` | no | Turns to lose 1 fullness, 1–1000, or 10 when empty. Used only with `fullness`. |
+| `art` | no | Number of another player whose drawing this player uses (see [Borrowed Drawings](#borrowed-drawings)) |
+| `colors` | with `art` | Palette key swaps for the borrowed drawing, such as `b>r c>o` |
 
 ## enemies
 
@@ -208,6 +210,8 @@ A field sheet with the hand-drawn layout of a map.
 | `exp` | yes | Experience awarded when defeated, 0–9999 |
 | `drop` | no | Item number it may leave where it falls |
 | `dropChance` | with `drop` | Chance of leaving the drop, 1–100 percent |
+| `art` | no | Number of another enemy whose drawing this enemy uses (see [Borrowed Drawings](#borrowed-drawings)) |
+| `colors` | with `art` | Palette key swaps for the borrowed drawing, such as `b>r c>o` |
 
 Every enemy attacks the player when it is next to them and not cut off by a wall corner. Enemies never attack each other. A drop is not left on a tile that already holds an item or on the goal tile.
 
@@ -224,6 +228,8 @@ Every enemy attacks the player when it is next to them and not cut off by a wall
 | `critical` | no | Weapons only: extra chance of a critical hit, 0–50 percent |
 | `defense` | armor | Defense bonus while equipped, 0–99 |
 | `description` | no | Flavor text shown when the item is inspected, up to 200 characters |
+| `art` | no | Number of another item whose drawing this item uses (see [Borrowed Drawings](#borrowed-drawings)) |
+| `colors` | with `art` | Palette key swaps for the borrowed drawing, such as `b>r c>o` |
 
 A cell that belongs to another category, such as `effect` on a weapon, is a mistake.
 
@@ -249,6 +255,8 @@ Upgrades from `weaponUp` and `armorUp` stay with the item, which shows them afte
 | `no` | yes | Tile number |
 | `name` | yes | Text, up to 60 characters |
 | `blocks` | yes | TRUE if nothing can walk onto the tile or see through it |
+| `art` | no | Number of another tile whose drawing this tile uses (see [Borrowed Drawings](#borrowed-drawings)) |
+| `colors` | with `art` | Palette key swaps for the borrowed drawing, such as `b>r c>o` |
 
 ## palette
 
@@ -291,6 +299,16 @@ A `[frames]` section follows. Its rows are pixel rows, with frame 1 from column 
 - **Twice:** a record drawn both in a stacked sheet and in a sheet of its own keeps the drawing that comes first in the workbook; the other is reported and ignored.
 - **Mistakes:** a pixel outside the drawing, a filled cell between frames, or a key the palette does not have is a mistake in that drawing, so an override drawing with one is not used and the default drawing is used instead.
 
+### Borrowed Drawings
+
+A player, enemy, item, or tile row can use the drawing of another record of the same kind instead of a drawing of its own, so a stronger enemy, a floor of another color, or a second herb needs no new drawing.
+
+- **`art`** is the number of the record whose drawing to use, such as `1` on enemy 12 to draw it like enemy 1. The drawing is the one in use after overrides, so redrawing enemy 1 in the override workbook redraws enemy 12 too.
+- **`colors`** recolors the borrowed drawing. Write palette key swaps separated by spaces, each as the key to replace, `>`, and the key to use instead: `g>r k>b` draws green pixels red and black pixels blue. All swaps apply at once, so `b>r r>b` exchanges two colors. Keys the drawing does not use are fine; both keys of every swap must be in the palette. Empty `colors` shows the drawing unchanged.
+- **One step only:** the record named by `art` must have a drawing of its own; it cannot borrow one itself. A drawing that is borrowed with `colors` but does not exist leaves a placeholder.
+- **`art` comes first:** a record that sets `art` is never drawn with its own drawing. An override drawing of such a record is reported and not used.
+- **Mistakes:** a number that does not exist, the record's own number, a record that borrows its drawing, `colors` without `art`, a swap that cannot be read, a key swapped twice, or a key the palette does not have is a mistake in the row, so an override row with one is not used.
+
 ## workbook
 
 | Field | Required | Value |
@@ -319,7 +337,7 @@ These rules are fixed in the engine and apply to every workbook:
 
 1. **Each part is checked on its own.** A row, floors of a scenario, layout, drawing, or palette row with any mistake is not used. A list sheet with a header mistake is not used at all.
 2. **Numbers must already exist.** Every number an override uses, and the number of every part it replaces, must exist in the default workbook. The override workbook replaces records; it cannot add numbers.
-3. **Drawings need their keys.** An override drawing is used only when every key it uses is in the palette, including override palette rows.
+3. **Drawings need their keys.** An override drawing, or a row's `colors`, is used only when every key it uses is in the palette, including override palette rows. A row can only borrow the drawing of a record that does not borrow one itself; when a default row borrows from a record that an override makes borrow, that override is not used.
 4. **The scenarios on the title screen must stay playable.** The scenario named by `startScenario` and every scenario with `listed` set to `TRUE`, their floors, every map they use with its layout, and their players' starting equipment are checked with the overrides applied.
    - An override row that would make them unplayable is not used, and neither is a hand-drawn override map without a layout.
    - If a default record becomes unplayable because of overrides it uses, such as a floor tile that now blocks movement or a layout whose goal cannot be reached, those overrides are not used.

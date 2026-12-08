@@ -111,7 +111,7 @@
      <table:table-cell office:value-type="string"><text:p>4. ゲームが読み込み直されます。間違いのある行は使われず、初期データの行が使われます。問題はゲームのメニューに表示されます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
-     <table:table-cell office:value-type="string"><text:p>絵を描き直すときは、item-art や tile-art の目印の行とピクセルの行、または enemy-art-004 のようなシートを丸ごとコピーします。</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>絵を描き直すときは、item-art や tile-art の目印の行とピクセルの行、または enemy-art-004 のようなシートを丸ごとコピーします。色違いの敵や床を作るときは、絵を描かずに art 列へ元の番号を書き、colors に b&gt;r のようにパレットのキーの差し替えを書きます。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell office:value-type="string"><text:p>マップを手で描くときは、maps で generator を fixed にし、default.fods の map-001 をコピーして map-NNN シートを追加します。</text:p></table:table-cell>
@@ -219,9 +219,9 @@
    <table:table table:name="players" table:protected="true">
     <table:table-column table:style-name="co5" table:default-cell-style-name="ceOpen"/>
     <table:table-column table:style-name="co6" table:default-cell-style-name="ceOpen"/>
-    <table:table-column table:style-name="co8" table:default-cell-style-name="ceOpen" table:number-columns-repeated="12"/>
+    <table:table-column table:style-name="co8" table:default-cell-style-name="ceOpen" table:number-columns-repeated="14"/>
     <table:table-column table:style-name="co9" table:default-cell-style-name="ceOpen"/>
-    <table:table-column table:style-name="co8" table:default-cell-style-name="ceOpen" table:number-columns-repeated="1009"/>
+    <table:table-column table:style-name="co8" table:default-cell-style-name="ceOpen" table:number-columns-repeated="1007"/>
     <table:table-row>
      <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>no</text:p></table:table-cell>
      <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>name</text:p></table:table-cell>
@@ -237,15 +237,17 @@
      <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>armor</text:p></table:table-cell>
      <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>fullness</text:p></table:table-cell>
      <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>hungerTurns</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>art</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>colors</text:p></table:table-cell>
      <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>note</text:p></table:table-cell>
     </table:table-row>
    </table:table>
    <table:table table:name="enemies" table:protected="true">
     <table:table-column table:style-name="co5" table:default-cell-style-name="ceOpen"/>
     <table:table-column table:style-name="co6" table:default-cell-style-name="ceOpen"/>
-    <table:table-column table:style-name="co8" table:default-cell-style-name="ceOpen" table:number-columns-repeated="8"/>
+    <table:table-column table:style-name="co8" table:default-cell-style-name="ceOpen" table:number-columns-repeated="10"/>
     <table:table-column table:style-name="co9" table:default-cell-style-name="ceOpen"/>
-    <table:table-column table:style-name="co8" table:default-cell-style-name="ceOpen" table:number-columns-repeated="1013"/>
+    <table:table-column table:style-name="co8" table:default-cell-style-name="ceOpen" table:number-columns-repeated="1011"/>
     <table:table-row>
      <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>no</text:p></table:table-cell>
      <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>name</text:p></table:table-cell>
@@ -257,6 +259,8 @@
      <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>exp</text:p></table:table-cell>
      <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>drop</text:p></table:table-cell>
      <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>dropChance</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>art</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>colors</text:p></table:table-cell>
      <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>note</text:p></table:table-cell>
     </table:table-row>
    </table:table>
@@ -265,8 +269,9 @@
     <table:table-column table:style-name="co6" table:default-cell-style-name="ceOpen"/>
     <table:table-column table:style-name="co8" table:default-cell-style-name="ceOpen" table:number-columns-repeated="6"/>
     <table:table-column table:style-name="co7" table:default-cell-style-name="ceOpen"/>
+    <table:table-column table:style-name="co8" table:default-cell-style-name="ceOpen" table:number-columns-repeated="2"/>
     <table:table-column table:style-name="co9" table:default-cell-style-name="ceOpen"/>
-    <table:table-column table:style-name="co8" table:default-cell-style-name="ceOpen" table:number-columns-repeated="1014"/>
+    <table:table-column table:style-name="co8" table:default-cell-style-name="ceOpen" table:number-columns-repeated="1012"/>
     <table:table-row>
      <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>no</text:p></table:table-cell>
      <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>name</text:p></table:table-cell>
@@ -277,19 +282,23 @@
      <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>critical</text:p></table:table-cell>
      <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>defense</text:p></table:table-cell>
      <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>description</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>art</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>colors</text:p></table:table-cell>
      <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>note</text:p></table:table-cell>
     </table:table-row>
    </table:table>
    <table:table table:name="tiles" table:protected="true">
     <table:table-column table:style-name="co5" table:default-cell-style-name="ceOpen"/>
     <table:table-column table:style-name="co6" table:default-cell-style-name="ceOpen"/>
-    <table:table-column table:style-name="co8" table:default-cell-style-name="ceOpen"/>
+    <table:table-column table:style-name="co8" table:default-cell-style-name="ceOpen" table:number-columns-repeated="3"/>
     <table:table-column table:style-name="co9" table:default-cell-style-name="ceOpen"/>
-    <table:table-column table:style-name="co8" table:default-cell-style-name="ceOpen" table:number-columns-repeated="1020"/>
+    <table:table-column table:style-name="co8" table:default-cell-style-name="ceOpen" table:number-columns-repeated="1018"/>
     <table:table-row>
      <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>no</text:p></table:table-cell>
      <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>name</text:p></table:table-cell>
      <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>blocks</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>art</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>colors</text:p></table:table-cell>
      <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>note</text:p></table:table-cell>
     </table:table-row>
    </table:table>
