@@ -79,6 +79,21 @@ export interface GameReplayResult {
   results: GameCommandResult[];
 }
 
+/**
+ * A run suspended on this device: its seed and every command so far, and optionally the state it had when the
+ * player entered the current floor, which spares replaying the floors before it.
+ */
+export interface SuspendedRun {
+  scenarioId: string;
+  seed: number;
+  commands: GameCommand[];
+  checkpoint?: {
+    /** How many of the commands had been applied when the state was taken. */
+    commandCount: number;
+    state: SerializableGameState;
+  };
+}
+
 export class GameEngine {
   private readonly scenario: ScenarioDefinition;
   private readonly playerDefinition: EntityDefinition;
@@ -107,7 +122,7 @@ export class GameEngine {
     const save = parseGameSave(input, source);
     assertSessionCompatibility(save, catalog);
     const engine = new GameEngine(catalog, save.scenarioId, { seed: save.seed });
-    for (const command of save.commands) engine.dispatch(command);
+    for (const command of save.commands) engine.execute(command);
     if (!statesEqual(engine.serializableState(), save.state)) {
       throw new SessionIntegrityError(
         `${source} does not match the state produced by its seed and command history. The save may be corrupted or modified.`,
@@ -124,7 +139,40 @@ export class GameEngine {
     return { engine, results };
   }
 
+  /**
+   * Continues a run suspended on this device. With a checkpoint, it starts from the saved state and applies
+   * only the commands given after it; without one, it replays every command from the seed. Unlike restore(),
+   * it does not check the state against the command history, so use it only for data this game saved itself.
+   */
+  static resume(catalog: ContentCatalog, run: SuspendedRun): GameEngine {
+    const engine = new GameEngine(catalog, run.scenarioId, { seed: run.seed });
+    let applied = 0;
+    if (run.checkpoint) {
+      const { commandCount, state } = run.checkpoint;
+      if (!Number.isInteger(commandCount) || commandCount < 0 || commandCount > run.commands.length) {
+        throw new Error("The checkpoint does not match the command history.");
+      }
+      if (state.random.seed !== (run.seed >>> 0)) throw new Error("The checkpoint belongs to another seed.");
+      engine.state = cloneState(state);
+      engine.commands = run.commands.slice(0, commandCount).map(cloneCommand);
+      applied = commandCount;
+    }
+    for (const command of run.commands.slice(applied)) engine.execute(command);
+    return engine;
+  }
+
   dispatch(command: GameCommand): GameCommandResult {
+    const recordedCommand = cloneCommand(command);
+    const events = this.execute(command);
+    return {
+      command: recordedCommand,
+      events: events.map(cloneEvent),
+      snapshot: this.snapshot(),
+    };
+  }
+
+  /** Applies a command and records it, without building a snapshot; replays use it. */
+  private execute(command: GameCommand): GameEvent[] {
     assertGameCommand(command);
     if (this.commands.length >= MAX_SESSION_COMMANDS) {
       throw new Error(`A game session cannot contain more than ${MAX_SESSION_COMMANDS} commands.`);
@@ -162,11 +210,7 @@ export class GameEngine {
       }
     }
     this.commands.push(recordedCommand);
-    return {
-      command: cloneCommand(recordedCommand),
-      events: events.map(cloneEvent),
-      snapshot: this.snapshot(),
-    };
+    return events;
   }
 
   movePlayer(direction: Direction): GameCommandResult {

@@ -36,6 +36,30 @@ describe("the built-in game played by the bot", () => {
     expect(replayed.engine.snapshot()).toEqual(engine.snapshot());
   });
 
+  it("resumes a suspended run from the floor it was on, or from the seed alone, to the same state", () => {
+    const { catalog } = content;
+    const scenarioId = catalog.pack.entryScenarioId;
+    const { engine, result } = playRun(catalog, scenarioId, 3);
+    expect(result.floor).toBeGreaterThan(2);
+    const commands = engine.commandHistory();
+
+    // Replay the run to take the state it had when it entered its last floor, as a suspend save does.
+    const replay = new GameEngine(catalog, scenarioId, { seed: 3 });
+    let checkpoint = { commandCount: 0, state: replay.serializableState() };
+    commands.forEach((command, index) => {
+      const { events } = replay.dispatch(command);
+      if (events.some((event) => event.type === "FloorChanged")) checkpoint = { commandCount: index + 1, state: replay.serializableState() };
+    });
+    expect(checkpoint.commandCount).toBeGreaterThan(0);
+
+    const fromCheckpoint = GameEngine.resume(catalog, { scenarioId, seed: 3, commands, checkpoint });
+    const fromSeed = GameEngine.resume(catalog, { scenarioId, seed: 3, commands });
+    expect(fromCheckpoint.serializableState()).toEqual(engine.serializableState());
+    expect(fromSeed.serializableState()).toEqual(engine.serializableState());
+    expect(fromCheckpoint.commandHistory()).toEqual(commands);
+    expect(() => GameEngine.resume(catalog, { scenarioId, seed: 4, commands, checkpoint })).toThrow(/another seed/);
+  });
+
   it("plays fixed seeds to the same outcomes as before", () => {
     const { catalog } = content;
     const outcomes = [1, 2, 3, 4, 5].map((seed) => playRun(catalog, catalog.pack.entryScenarioId, seed).result);

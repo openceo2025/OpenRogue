@@ -1,7 +1,9 @@
 import Phaser from "phaser";
 import { loadGameContent, type LoadedGameContent } from "./core/content";
 import { GameEngine } from "./core/GameEngine";
-import type { GameCommand, GameCommandResult } from "./core/gameProtocol";
+import { encodeCommand, encodeTokens } from "./core/commandCode";
+import { ENGINE_VERSION, type GameCommand, type GameCommandResult } from "./core/gameProtocol";
+import { contentHash } from "./core/gameSerialization";
 import type { Direction, EquipmentSlot, GameSnapshot, Position } from "./core/types";
 import { formatWorkbookIssue, type WorkbookReport, type WorkbookSource } from "./core/workbook/resolve";
 import { RogueScene, VIEW_COLUMNS, VIEW_ROWS } from "./scene/RogueScene";
@@ -9,6 +11,7 @@ import { ArtLibrary } from "./ui/art";
 import { DirectionKeys } from "./ui/directionKeys";
 import { Hud, type BestRecord, type ItemSource, type ModalState } from "./ui/hud";
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, type Settings } from "./ui/settings";
+import { SuspendStore, type RunIdentity, type RunSummary, type StoredRun } from "./ui/suspend";
 import "./styles.css";
 
 const KEY_REPEAT_MS = 110;
@@ -62,6 +65,14 @@ class GameApp {
     { chordMs: this.settings.keyChordMs, repeatDelayMs: KEY_HOLD_DELAY_MS, repeatMs: KEY_REPEAT_MS },
     (direction) => this.keyStep(direction),
   );
+  private readonly suspends = new SuspendStore();
+  /** The run being saved, with its command tokens before and on the current floor. */
+  private saving?: { identity: RunIdentity; before: string; tail: string; commandCount: number };
+  /** A saved run of the scenario on the title screen. */
+  private stored?: StoredRun;
+  private confirmingDiscard = false;
+  private warnedNoStorage = false;
+  private readonly hash: string;
   private readonly hud: Hud;
   private readonly scene: RogueScene;
   private game?: Phaser.Game;
@@ -71,6 +82,7 @@ class GameApp {
     root: HTMLElement,
   ) {
     const { pack } = content.catalog;
+    this.hash = contentHash(pack);
     const library = new ArtLibrary(pack);
     const scenario = content.catalog.scenarios.get(pack.entryScenarioId);
     this.hud = new Hud(root, {
@@ -172,15 +184,99 @@ class GameApp {
     this.modal = null;
     this.turnMode = false;
     this.phase = "title";
+    this.saving = undefined;
+    this.stored = skipTitle ? undefined : this.suspends.load(catalog.pack.entryScenarioId);
+    this.confirmingDiscard = false;
     this.scene.showFloor(this.snapshot);
     this.resize();
     this.render();
     if (skipTitle) this.beginRun();
-    else this.hud.showTitle(this.snapshot, readBestRecord());
+    else this.showTitle();
   }
 
+  private showTitle(): void {
+    if (!this.snapshot) return;
+    const stored = this.stored;
+    this.hud.showTitle(
+      this.snapshot,
+      readBestRecord(),
+      stored && { summary: stored.summary, playable: this.isPlayable(stored), confirming: this.confirmingDiscard },
+    );
+  }
+
+  /** What Enter and the touch pad do on the title screen: continue a saved run, or start a new one. */
+  private titleDefault(): void {
+    if (this.confirmingDiscard) return;
+    if (this.stored && this.isPlayable(this.stored)) this.continueRun();
+    else this.beginRun();
+  }
+
+  private isPlayable(run: StoredRun): boolean {
+    return run.engineVersion === ENGINE_VERSION && run.contentHash === this.hash;
+  }
+
+  private identity(seed: number): RunIdentity {
+    return { scenarioId: this.content.catalog.pack.entryScenarioId, seed, engineVersion: ENGINE_VERSION, contentHash: this.hash };
+  }
+
+  /** Starts a new run from the title screen, replacing any saved run of the scenario. */
   private beginRun(): void {
-    if (!this.snapshot || this.phase !== "title") return;
+    if (!this.snapshot || !this.engine || this.phase !== "title") return;
+    const identity = this.identity(this.seed);
+    this.saving = { identity, before: "", tail: "", commandCount: 0 };
+    this.suspends.begin(identity, this.engine.serializableState(), summaryOf(this.snapshot));
+    this.stored = undefined;
+    this.enterRun();
+    if (!this.suspends.available && !this.warnedNoStorage) {
+      this.warnedNoStorage = true;
+      this.hud.toast("このブラウザには保存できないので、閉じると冒険の続きは遊べません。");
+    }
+  }
+
+  /**
+   * Continues the saved run: from the state it had on entering its current floor, or, if that cannot be used,
+   * by replaying every command from its seed. The run is then saved again from where it stands.
+   */
+  private continueRun(): void {
+    const stored = this.stored;
+    if (!stored || this.phase !== "title" || !this.isPlayable(stored)) return;
+    const { catalog } = this.content;
+    let engine: GameEngine | undefined;
+    let commands: GameCommand[] = [];
+    try {
+      commands = SuspendStore.commands(stored);
+      const run = { scenarioId: stored.scenarioId, seed: stored.seed, commands };
+      try {
+        engine = GameEngine.resume(catalog, { ...run, checkpoint: stored.checkpoint });
+      } catch {
+        engine = GameEngine.resume(catalog, run);
+      }
+    } catch {
+      engine = undefined;
+    }
+    if (!engine || engine.snapshot().status !== "playing") {
+      this.suspends.clear(stored.scenarioId);
+      this.stored = undefined;
+      this.showTitle();
+      this.hud.toast("中断した冒険を読み込めませんでした。新しく始めてください。");
+      return;
+    }
+    this.engine = engine;
+    this.seed = stored.seed;
+    this.snapshot = engine.snapshot();
+    const identity = this.identity(stored.seed);
+    const before = encodeTokens(commands);
+    this.saving = { identity, before, tail: "", commandCount: commands.length };
+    this.suspends.checkpoint(identity, before, commands.length, engine.serializableState(), summaryOf(this.snapshot));
+    this.stored = undefined;
+    this.scene.showFloor(this.snapshot);
+    this.resize();
+    this.enterRun();
+  }
+
+  private enterRun(): void {
+    if (!this.snapshot) return;
+    this.confirmingDiscard = false;
     this.phase = "playing";
     this.hud.hideOverlay();
     this.hud.banner(`${this.snapshot.floor}階`, this.snapshot.map.name);
@@ -194,6 +290,7 @@ class GameApp {
     const result = this.engine.dispatch(command);
     const snapshot = result.snapshot;
     this.snapshot = snapshot;
+    this.saveCommand(result);
     this.scene.present(result.events, snapshot);
     if (result.events.some((event) => event.type === "FloorChanged")) this.hud.banner(`${snapshot.floor}階`, snapshot.map.name);
     const stairs = result.events.find((event) => event.type === "StairsReached");
@@ -208,6 +305,25 @@ class GameApp {
       }, RESULT_DELAY_MS);
     }
     this.render();
+  }
+
+  /** Adds a command to the suspend save: the floor's commands after every command, and a checkpoint on each new floor. */
+  private saveCommand(result: GameCommandResult): void {
+    const saving = this.saving;
+    if (!saving || !this.engine) return;
+    const token = encodeCommand(result.command);
+    saving.commandCount += 1;
+    if (result.snapshot.status !== "playing") {
+      this.suspends.clear(saving.identity.scenarioId);
+      this.saving = undefined;
+    } else if (result.events.some((event) => event.type === "FloorChanged")) {
+      saving.before += saving.tail + token;
+      saving.tail = "";
+      this.suspends.checkpoint(saving.identity, saving.before, saving.commandCount, this.engine.serializableState(), summaryOf(result.snapshot));
+    } else {
+      saving.tail += token;
+      this.suspends.record(saving.identity.scenarioId, saving.tail, summaryOf(result.snapshot));
+    }
   }
 
   private explainIgnored(result: GameCommandResult): void {
@@ -302,8 +418,10 @@ class GameApp {
     if (this.phase === "title" || this.phase === "ended") {
       if (key === "o") {
         this.openModal({ view: "settings" });
+      } else if (this.phase === "title" && this.confirmingDiscard && key === "escape") {
+        this.keepRun();
       } else if (key === "enter" || key === " " || (this.phase === "ended" && key === "r")) {
-        if (this.phase === "title") this.beginRun();
+        if (this.phase === "title") this.titleDefault();
         else this.newRun(true);
       } else {
         return;
@@ -377,6 +495,10 @@ class GameApp {
     if (!target) return;
     const action = target.dataset.action;
     if (action === "start") this.beginRun();
+    else if (action === "continue") this.continueRun();
+    else if (action === "new-run") this.askDiscard();
+    else if (action === "discard-run") this.discardRun();
+    else if (action === "keep-run") this.keepRun();
     else if (action === "restart") this.newRun(true);
     else if (action === "settings") this.openModal({ view: "settings" });
     else if (action === "reset-settings") this.applySettings({ ...DEFAULT_SETTINGS }, true);
@@ -406,7 +528,7 @@ class GameApp {
       button.addEventListener("pointerdown", (event) => {
         event.preventDefault();
         if (this.phase === "title") {
-          this.beginRun();
+          this.titleDefault();
           return;
         }
         if (this.phase !== "playing") return;
@@ -550,6 +672,29 @@ class GameApp {
     this.applySettings({ ...this.settings, showMap: !this.settings.showMap });
   }
 
+  /** Asks before a new run replaces the saved one. */
+  private askDiscard(): void {
+    if (this.phase !== "title") return;
+    if (!this.stored) {
+      this.beginRun();
+      return;
+    }
+    this.confirmingDiscard = true;
+    this.showTitle();
+  }
+
+  private discardRun(): void {
+    if (this.phase !== "title" || !this.stored) return;
+    this.suspends.clear(this.stored.scenarioId);
+    this.stored = undefined;
+    this.beginRun();
+  }
+
+  private keepRun(): void {
+    this.confirmingDiscard = false;
+    this.showTitle();
+  }
+
   private armRestart(now: number): void {
     if (now - this.restartArmedAt < RESTART_CONFIRM_MS) {
       this.restartArmedAt = Number.NEGATIVE_INFINITY;
@@ -575,6 +720,10 @@ function bagSlotForKey(code: string): number | undefined {
   if (!match) return undefined;
   const digit = Number(match[1]);
   return digit === 0 ? 9 : digit - 1;
+}
+
+function summaryOf(snapshot: GameSnapshot): RunSummary {
+  return { floor: snapshot.floor, floorCount: snapshot.floorCount, level: snapshot.progress.level, turn: snapshot.turn, savedAt: Date.now() };
 }
 
 function cssSize(element: HTMLElement): { width: number; height: number } {

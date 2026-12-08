@@ -13,12 +13,13 @@ import type {
   Stats,
 } from "./types";
 
-export const ENGINE_VERSION = "0.8.0";
+export const ENGINE_VERSION = "0.9.0";
 export const GAME_SAVE_VERSION = 3;
 export const GAME_REPLAY_VERSION = 3;
 export const DEFAULT_GAME_SEED = 0x6d2b79f5;
 export const MAX_SESSION_COMMANDS = 100000;
-export const MAX_SESSION_MESSAGES = 100000;
+/** Messages kept in the state; the log shows only the newest ones. */
+export const MAX_SESSION_MESSAGES = 200;
 /** Bag slots when the player record leaves `bagSize` empty, and the most a player record may set. */
 export const DEFAULT_BAG_SIZE = 20;
 export const MAX_BAG_SIZE = 40;

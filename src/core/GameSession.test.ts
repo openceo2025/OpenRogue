@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { ContentCatalog } from "./content";
-import { enemy, loadTestContent, smallGrid, withChanges } from "./fixtures/testWorkbooks";
+import { bookSheets, defaultTestBook, enemy, loadTestContent, smallGrid, withChanges, workbookSource } from "./fixtures/testWorkbooks";
 import { GameEngine } from "./GameEngine";
-import { SessionCompatibilityError, SessionIntegrityError, SessionValidationError } from "./gameSerialization";
+import { contentHash, SessionCompatibilityError, SessionIntegrityError, SessionValidationError } from "./gameSerialization";
+import { resolveWorkbooks } from "./workbook/resolve";
 import { MAX_BAG_SIZE, type GameCommand, type GameCommandResult, type GameSave } from "./gameProtocol";
 
 describe("deterministic game sessions", () => {
@@ -133,6 +134,29 @@ describe("deterministic game sessions", () => {
     expect(replayed.engine.snapshot()).toEqual(original.snapshot());
   });
 
+  it("restores a save whose bag holds more than eight items", () => {
+    const grid = [Array.from({ length: 14 }, () => 2), [2, ...Array.from({ length: 11 }, () => 1), 3, 2], Array.from({ length: 14 }, () => 2)];
+    const { catalog } = loadTestContent({
+      defaults: withChanges((book) => book.grids.set(1, smallGrid({ grid, placements: Array.from({ length: 10 }, (_, index) => ["item", 1, index + 2, 1]) }))),
+    });
+    const engine = new GameEngine(catalog, "scenario-001", { seed: 9 });
+    for (let step = 0; step < 10; step += 1) engine.dispatch({ type: "MovePlayer", direction: "east" });
+    expect(engine.snapshot().inventory).toHaveLength(10);
+
+    expect(GameEngine.restore(catalog, engine.serialize(), "full bag save").snapshot()).toEqual(engine.snapshot());
+  });
+
+  it("hashes the content that decides play, not where its sounds are loaded from", () => {
+    const defaults = workbookSource(bookSheets(defaultTestBook()));
+    const here = resolveWorkbooks({ ...defaults, baseUrl: "/content/default/" }).pack;
+    const there = resolveWorkbooks({ ...defaults, baseUrl: "data:audio/" }).pack;
+    const stronger = loadTestContent({ defaults: withChanges((book) => book.enemies.set(1, enemy({ attack: 9 }))) }).catalog.pack;
+
+    expect(here.audio).not.toEqual(there.audio);
+    expect(contentHash(here)).toBe(contentHash(there));
+    expect(contentHash(stronger)).not.toBe(contentHash(here));
+  });
+
   it("replays the command log to the same events and final snapshot", () => {
     const catalog = createCatalog();
     const original = new GameEngine(catalog, "scenario-001", { seed: 314159 });
@@ -161,11 +185,7 @@ describe("deterministic game sessions", () => {
     tampered.state.turn += 1;
     expect(() => GameEngine.restore(catalog, tampered, "tampered save")).toThrow(SessionIntegrityError);
 
-    const changed = loadTestContent({
-      defaults: withChanges((book) => {
-        book.game = { title: "Changed Test Game", startScenario: 1 };
-      }),
-    });
+    const changed = loadTestContent({ defaults: withChanges((book) => book.enemies.set(1, enemy({ attack: 9 }))) });
     expect(() => GameEngine.restore(changed.catalog, engine.toSave(), "old content save")).toThrow(SessionCompatibilityError);
 
     const invalidReplay = engine.toReplay() as unknown as { commands: Array<Record<string, unknown>> };

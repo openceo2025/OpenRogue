@@ -3,6 +3,7 @@ import type { EquipmentSlot, GameMessage, GameSnapshot, InventoryItem, TileDefin
 import { formatWorkbookIssue, type WorkbookReport } from "../core/workbook/resolve";
 import type { ArtLibrary } from "./art";
 import { KEY_CHORD_CHOICES, type Settings } from "./settings";
+import type { RunSummary } from "./suspend";
 
 export type ItemSource = { kind: "bag"; slot: number } | { kind: "equipment"; slot: EquipmentSlot };
 
@@ -13,6 +14,15 @@ export type ModalState =
   | { view: "help" }
   | { view: "stairs" }
   | { view: "settings" };
+
+/** A suspended run shown on the title screen. */
+export interface TitleResume {
+  summary?: RunSummary;
+  /** False when the game has changed since the run was saved, so it cannot be continued. */
+  playable: boolean;
+  /** Asking whether to discard it for a new run. */
+  confirming: boolean;
+}
 
 export interface BestRecord {
   deepestFloor: number;
@@ -174,7 +184,7 @@ export class Hud {
     if (output) output.textContent = `${input.value}%`;
   }
 
-  showTitle(snapshot: GameSnapshot, best: BestRecord | undefined): void {
+  showTitle(snapshot: GameSnapshot, best: BestRecord | undefined, resume?: TitleResume): void {
     const { overlay } = this.elements;
     overlay.hidden = false;
     overlay.className = "title";
@@ -189,10 +199,7 @@ export class Hud {
           <li><b>装備を整える。</b> バッグの武器や防具を使うと装備できます。道具は調べると効果がすべて分かります。</li>
           <li class="touch-tip"><b>マップをタップ。</b> 触れた方向を向き、指を滑らせて向きを変え、離すと1歩進みます。</li>
         </ul>
-        <div class="title-actions">
-          <button type="button" class="primary-button" data-action="start">はじめる <kbd>Enter</kbd></button>
-          <button type="button" class="secondary-button" data-action="settings">${GEAR} 設定 <kbd>O</kbd></button>
-        </div>
+        ${titleActions(resume)}
         ${best ? `<p class="best">これまでの最高：${best.deepestFloor}階 · レベル${best.highestLevel}${best.clears > 0 ? ` · 脱出${best.clears}回` : ""}</p>` : ""}
       </div>`;
   }
@@ -479,6 +486,30 @@ export class Hud {
 function slotKey(slot: number): string | undefined {
   if (slot < 9) return String(slot + 1);
   return slot === 9 ? "0" : undefined;
+}
+
+/** The buttons of the title screen, with a suspended run to continue when there is one. */
+function titleActions(resume: TitleResume | undefined): string {
+  const settings = `<button type="button" class="secondary-button" data-action="settings">${GEAR} 設定 <kbd>O</kbd></button>`;
+  if (!resume) {
+    return `<div class="title-actions"><button type="button" class="primary-button" data-action="start">はじめる <kbd>Enter</kbd></button>${settings}</div>`;
+  }
+  const summary = resume.summary ? escapeHtml(runSummaryText(resume.summary)) : "";
+  if (!resume.playable) {
+    return `<div class="resume-card"><p>ゲームが更新されたため、中断した冒険${summary ? `（${summary}）` : ""}の続きは遊べません。</p></div>
+      <div class="title-actions"><button type="button" class="primary-button" data-action="start">はじめから <kbd>Enter</kbd></button>${settings}</div>`;
+  }
+  if (resume.confirming) {
+    return `<div class="resume-card warning-card"><p>中断した冒険${summary ? `（${summary}）` : ""}は消えます。新しく始めますか？</p></div>
+      <div class="title-actions"><button type="button" class="danger-button" data-action="discard-run">消して始める</button><button type="button" class="secondary-button" data-action="keep-run">やめる <kbd>Esc</kbd></button></div>`;
+  }
+  return `<div class="resume-card"><p class="resume-label">中断した冒険</p><p class="resume-summary">${summary}</p></div>
+    <div class="title-actions"><button type="button" class="primary-button" data-action="continue">つづきから <kbd>Enter</kbd></button><button type="button" class="secondary-button" data-action="new-run">はじめから</button>${settings}</div>`;
+}
+
+function runSummaryText(summary: RunSummary): string {
+  const saved = new Date(summary.savedAt).toLocaleString("ja-JP", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
+  return `${summary.floor}階 / 全${summary.floorCount}階 · レベル${summary.level} · ${summary.turn}ターン · ${saved}`;
 }
 
 function compareEquipment(item: InventoryItem, snapshot: GameSnapshot): string | undefined {

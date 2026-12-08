@@ -220,7 +220,7 @@
         },
         "inventory": {
           "type": "array",
-          "maxItems": 8,
+          "maxItems": 40,
           "items": { "$ref": "#/$defs/inventoryItem" }
         },
         "equipment": { "$ref": "#/$defs/equipment" },

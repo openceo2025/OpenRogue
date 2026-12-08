@@ -789,6 +789,35 @@ code {
   }
 }
 
+.resume-card {
+  margin: 0 auto 14px;
+  max-width: 420px;
+  border: 1px solid #806020;
+  border-radius: 10px;
+  background: rgb(43 35 16 / 85%);
+  padding: 10px 14px;
+  color: #f1dfb5;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.resume-card.warning-card {
+  border-color: #ff8a80;
+  background: rgb(60 20 24 / 85%);
+}
+
+.resume-label {
+  color: var(--gold);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+
+.resume-summary {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
 .title-actions {
   display: flex;
   flex-wrap: wrap;

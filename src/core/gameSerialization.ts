@@ -88,8 +88,14 @@ export function assertSessionCompatibility(
   }
 }
 
+/**
+ * A hash of the content that decides how a run plays: records, maps, and scenarios. Sounds and drawings do not
+ * count, so the same workbooks give the same hash wherever the game loads them from, whether the dev server,
+ * the published site, or the standalone build.
+ */
 export function contentHash(pack: ContentPack): string {
-  const canonical = canonicalJson(pack);
+  const { id, formatVersion, entryScenarioId, tiles, entities, maps, scenarios } = pack;
+  const canonical = canonicalJson({ id, formatVersion, entryScenarioId, tiles, entities, maps, scenarios });
   let hash = 0x811c9dc5;
   for (let index = 0; index < canonical.length; index += 1) {
     hash ^= canonical.charCodeAt(index);
