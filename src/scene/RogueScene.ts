@@ -556,8 +556,33 @@ export class RogueScene extends Phaser.Scene {
       return;
     }
     this.slash(target.x, target.y, event.direction, 0xaab4d4, 0.5);
+    if (event.outcome === "evaded") {
+      // The swing sound comes with the miss message; the defender leans away from the blow.
+      this.dodge(event, target);
+      return;
+    }
     if (isPlayer) this.playSound("se.swing");
     if (event.outcome === "wall") this.burst(target.x - delta.x * TILE * 0.45, target.y - delta.y * TILE * 0.45, 0xffcd75, 6, 14);
+  }
+
+  private dodge(event: AttackMadeEvent, target: { x: number; y: number }): void {
+    this.floatText(target.x, target.y, "ミス", "#aab4d4", 16);
+    const view = event.defenderId ? this.actors.get(event.defenderId) : undefined;
+    if (!view) return;
+    const delta = DIRECTION_DELTAS[event.direction];
+    const tween = this.tweens.add({
+      targets: view.sprite,
+      x: target.x + delta.x * TILE * 0.18,
+      y: target.y + delta.y * TILE * 0.18,
+      duration: 70,
+      yoyo: true,
+      ease: "Quad.easeOut",
+      onComplete: () => {
+        this.actorTweens.delete(tween);
+        view.sprite.setPosition(target.x, target.y);
+      },
+    });
+    this.actorTweens.add(tween);
   }
 
   private slash(x: number, y: number, direction: Direction, color: number, alpha: number): void {

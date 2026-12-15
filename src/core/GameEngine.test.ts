@@ -132,6 +132,61 @@ describe("GameEngine", () => {
     expect(struck.events[0]).toMatchObject({ type: "AttackMade", outcome: "hit", at: { x: 2, y: 2 } });
   });
 
+  it("misses enemies by their evasion and is missed by their accuracy, with a message and no damage", () => {
+    const engine = engineFor((book) => {
+      book.enemies.set(1, enemy({ maxHp: 20, accuracy: 1, evasion: 99 }));
+      layout(book, { grid: LONG_ROOM, placements: [["enemy", 1, 2, 1]] });
+    }, 5);
+    engine.turn("east");
+
+    const swing = engine.attack();
+    const attacks = swing.events.filter((event) => event.type === "AttackMade");
+    expect(attacks.map((event) => event.outcome)).toEqual(["evaded", "evaded"]);
+    expect(swing.events.filter((event) => event.type === "RandomDrawn").map((event) => event.purpose)).toEqual(
+      expect.arrayContaining(["hit"]),
+    );
+    expect(swing.events.some((event) => event.type === "DamageDealt")).toBe(false);
+    expect(swing.snapshot.entities.find((entity) => entity.kind === "enemy")?.stats?.hp).toBe(20);
+    expect(swing.snapshot.player.stats?.hp).toBe(10);
+    const texts = swing.snapshot.messages.map((message) => message.text);
+    expect(texts).toContain(`${swing.snapshot.player.name}の攻撃は外れた。`);
+    expect(texts).toContain("Slimeの攻撃は外れた。");
+  });
+
+  it("draws nothing to decide hits when the enemy row has no accuracy or evasion", () => {
+    const engine = engineFor((book) => {
+      book.enemies.set(1, enemy({ maxHp: 20 }));
+      layout(book, { grid: LONG_ROOM, placements: [["enemy", 1, 2, 1]] });
+    });
+    engine.turn("east");
+
+    const swing = engine.attack();
+    expect(swing.events.filter((event) => event.type === "AttackMade").map((event) => event.outcome)).toEqual(["hit", "hit"]);
+    expect(swing.events.some((event) => event.type === "RandomDrawn" && event.purpose === "hit")).toBe(false);
+  });
+
+  it("decides hits from the seed, so the same commands replay to the same state", () => {
+    const { catalog } = loadTestContent({
+      defaults: withChanges((book) => {
+        book.enemies.set(1, enemy({ maxHp: 60, accuracy: 50, evasion: 50 }));
+        layout(book, { grid: LONG_ROOM, placements: [["enemy", 1, 2, 1]] });
+      }),
+    });
+    const play = () => {
+      const engine = new GameEngine(catalog, "scenario-001", { seed: 11 });
+      engine.turn("east");
+      for (let swing = 0; swing < 8; swing += 1) engine.attack();
+      return engine;
+    };
+    const first = play();
+    const outcomes = first.serialize();
+    expect(play().serialize()).toEqual(outcomes);
+    const texts = first.snapshot().messages.map((message) => message.text);
+    expect(texts.some((text) => text.endsWith("の攻撃は外れた。"))).toBe(true);
+    expect(texts.some((text) => text.includes("のダメージを与えた"))).toBe(true);
+    expect(GameEngine.restore(catalog, outcomes).snapshot()).toEqual(first.snapshot());
+  });
+
   it("cannot attack past a wall corner", () => {
     const grid = [
       [2, 2, 2, 2, 2],

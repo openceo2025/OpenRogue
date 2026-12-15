@@ -68,7 +68,22 @@ export const LIST_COLUMNS: Record<ListKind, readonly string[]> = {
     "art",
     "colors",
   ],
-  enemy: ["no", "name", "maxHp", "attack", "defense", "ai", "speed", "exp", "drop", "dropChance", "art", "colors"],
+  enemy: [
+    "no",
+    "name",
+    "maxHp",
+    "attack",
+    "defense",
+    "ai",
+    "speed",
+    "exp",
+    "drop",
+    "dropChance",
+    "accuracy",
+    "evasion",
+    "art",
+    "colors",
+  ],
   item: ["no", "name", "category", "effect", "amount", "attack", "critical", "defense", "description", "art", "colors"],
   tile: ["no", "name", "blocks", "art", "colors"],
 };
@@ -685,6 +700,8 @@ function readEnemyRow(reader: FieldReader, id: string): EntityDefinition | undef
   if (drop === undefined && dropChance !== undefined) {
     reader.invalid("dropChance", "is only used together with drop", "Enter the item number in drop, or clear dropChance.");
   }
+  const accuracy = reader.integer("accuracy", 1, 100, false);
+  const evasion = reader.integer("evasion", 0, 99, false);
   if (
     name === undefined ||
     maxHp === undefined ||
@@ -707,6 +724,8 @@ function readEnemyRow(reader: FieldReader, id: string): EntityDefinition | undef
     speed,
     exp,
     ...(drop !== undefined && dropChance !== undefined ? { drop: { itemId: recordId("item", drop), chance: dropChance } } : {}),
+    ...(accuracy !== undefined && accuracy < 100 ? { accuracy } : {}),
+    ...(evasion !== undefined && evasion > 0 ? { evasion } : {}),
     blocks: true,
   };
 }

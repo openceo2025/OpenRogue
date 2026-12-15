@@ -517,8 +517,10 @@ export class GameEngine {
     if (!this.canStep(player.position, at)) {
       this.emit(events, { type: "AttackMade", attackerId: player.id, direction, at, outcome: "wall" });
     } else if (defender?.kind === "enemy") {
-      this.emit(events, { type: "AttackMade", attackerId: player.id, direction, at, outcome: "hit", defenderId: defender.id });
-      this.strike(player, defender, events);
+      const hit = this.rollHit(player, defender, events);
+      this.emit(events, { type: "AttackMade", attackerId: player.id, direction, at, outcome: hit ? "hit" : "evaded", defenderId: defender.id });
+      if (hit) this.strike(player, defender, events);
+      else this.logMiss(player, defender, events);
     } else {
       this.emit(events, { type: "AttackMade", attackerId: player.id, direction, at, outcome: "miss" });
     }
@@ -895,6 +897,36 @@ export class GameEngine {
     return CRITICAL_PERCENT + (weapon?.critical ?? 0);
   }
 
+  /**
+   * Chance in percent that an attack lands: an enemy's accuracy when it attacks, and 100 minus an enemy's evasion when
+   * the player attacks it. Both come from the enemy's row, and an empty cell means every attack hits.
+   */
+  private hitChance(attacker: EntityInstance, defender: EntityInstance): number {
+    if (attacker.kind === "enemy") return this.catalog.entities.get(attacker.definitionId)?.accuracy ?? 100;
+    if (defender.kind === "enemy") return 100 - (this.catalog.entities.get(defender.definitionId)?.evasion ?? 0);
+    return 100;
+  }
+
+  /** Decides whether an attack lands. A certain hit draws nothing, so runs against enemies without accuracy or evasion replay as before. */
+  private rollHit(attacker: EntityInstance, defender: EntityInstance, events: GameEvent[]): boolean {
+    const chance = this.hitChance(attacker, defender);
+    if (chance >= 100) return true;
+    return this.randomInt(100, "hit", events) < chance;
+  }
+
+  private logMiss(attacker: EntityInstance, defender: EntityInstance, events: GameEvent[]): void {
+    this.logMessage(
+      {
+        text: `${attacker.name}の攻撃は外れた。`,
+        speakerName: attacker.name,
+        artKey: attacker.artKey,
+        soundKey: "se.swing",
+        tone: defender.kind === "player" ? "info" : "combat",
+      },
+      events,
+    );
+  }
+
   private strike(attacker: EntityInstance, defender: EntityInstance, events: GameEvent[]): void {
     if (!attacker.stats || !defender.stats) return;
     const base = Math.max(1, this.attackPower(attacker) - this.defensePower(defender));
@@ -1034,17 +1066,19 @@ export class GameEngine {
     if (chebyshevDistance(enemy.position, player.position) === 1 && this.canStep(enemy.position, player.position)) {
       const direction = directionToward(enemy.position, player.position) ?? enemy.facing;
       enemy.facing = direction;
+      const hit = this.rollHit(enemy, player, events);
       this.emit(events, {
         type: "AttackMade",
         attackerId: enemy.id,
         direction,
         at: { ...player.position },
-        outcome: "hit",
+        outcome: hit ? "hit" : "evaded",
         defenderId: player.id,
       });
       // The player turns toward whoever attacks, so the attack command strikes back at it.
       this.face(player, directionToward(player.position, enemy.position) ?? player.facing, events);
-      this.strike(enemy, player, events);
+      if (hit) this.strike(enemy, player, events);
+      else this.logMiss(enemy, player, events);
       return;
     }
     if (this.canSee(enemy.position, player.position)) enemy.target = { ...player.position };

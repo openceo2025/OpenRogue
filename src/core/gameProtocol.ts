@@ -13,7 +13,7 @@ import type {
   Stats,
 } from "./types";
 
-export const ENGINE_VERSION = "0.11.0";
+export const ENGINE_VERSION = "0.12.0";
 export const GAME_SAVE_VERSION = 3;
 export const GAME_REPLAY_VERSION = 3;
 export const DEFAULT_GAME_SEED = 0x6d2b79f5;
@@ -78,7 +78,8 @@ export interface AttackMadeEvent extends DomainEventBase {
   attackerId: string;
   direction: Direction;
   at: Position;
-  outcome: "hit" | "miss" | "wall";
+  /** hit: it lands; evaded: it was aimed at someone and missed; miss: it struck empty air; wall: it struck a wall. */
+  outcome: "hit" | "evaded" | "miss" | "wall";
   defenderId?: string;
 }
 

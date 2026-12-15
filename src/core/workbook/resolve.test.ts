@@ -487,6 +487,30 @@ describe("default and override workbooks", () => {
     expect(noAmount.report.fallbacks[0].issues[0].message).toContain('"amount"');
   });
 
+  it("reads accuracy and evasion from the enemy row, and plays an override that changes them", () => {
+    const keen = loadTestContent({ override: override((book) => book.enemies.set(1, enemy({ accuracy: 60, evasion: 25 }))) });
+    expect(keen.report.fallbacks).toEqual([]);
+    expect(keen.catalog.entities.get("enemy-001")).toMatchObject({ accuracy: 60, evasion: 25 });
+
+    // Empty cells, 100 percent accuracy, and 0 percent evasion all mean every attack hits, as before the columns existed.
+    const certain = loadTestContent({ override: override((book) => book.enemies.set(1, enemy({ accuracy: 100, evasion: 0 }))) });
+    expect(certain.catalog.entities.get("enemy-001")?.accuracy).toBeUndefined();
+    expect(certain.catalog.entities.get("enemy-001")?.evasion).toBeUndefined();
+
+    const impossible = loadTestContent({ override: override((book) => book.enemies.set(1, enemy({ accuracy: 0 }))) });
+    expect(formatWorkbookIssue(impossible.report.fallbacks[0].issues[0])).toContain('"accuracy" must be a whole number from 1 to 100');
+    const untouchable = loadTestContent({ override: override((book) => book.enemies.set(1, enemy({ evasion: 100 }))) });
+    expect(formatWorkbookIssue(untouchable.report.fallbacks[0].issues[0])).toContain('"evasion" must be a whole number from 0 to 99');
+    expect(untouchable.catalog.entities.get("enemy-001")?.evasion).toBeUndefined();
+
+    // The override decides how the player's attacks land: with evasion 99 the swing misses and does no damage.
+    const engine = new GameEngine(loadTestContent({ override: override((book) => book.enemies.set(1, enemy({ evasion: 99 }))) }).catalog, "scenario-001", { seed: 3 });
+    engine.turn("east");
+    const swing = engine.attack();
+    expect(swing.events.find((event) => event.type === "AttackMade")).toMatchObject({ outcome: "evaded" });
+    expect(swing.events.some((event) => event.type === "DamageDealt" && event.defenderId !== swing.snapshot.player.id)).toBe(false);
+  });
+
   it("does not use a player override whose starting weapon is not a weapon", () => {
     const { catalog, report } = loadTestContent({
       defaults: withChanges((book) => book.items.set(2, weapon(3))),

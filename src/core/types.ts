@@ -86,6 +86,9 @@ export interface EntityDefinition {
   speed?: number;
   exp?: number;
   drop?: EnemyDrop;
+  /** Enemies: chance in percent that their attacks hit the player, and that the player's attacks miss them. Left out, every attack hits. */
+  accuracy?: number;
+  evasion?: number;
   /** Players: stats gained per level, turns per regenerated HP (0 for none), bag slots, and starting equipment. */
   growth?: Growth;
   regen?: number;

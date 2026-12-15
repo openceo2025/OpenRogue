@@ -210,10 +210,12 @@ A field sheet with the hand-drawn layout of a map.
 | `exp` | yes | Experience awarded when defeated, 0–9999 |
 | `drop` | no | Item number it may leave where it falls |
 | `dropChance` | with `drop` | Chance of leaving the drop, 1–100 percent |
+| `accuracy` | no | Chance that its attacks hit the player, 1–100 percent, or 100 when empty |
+| `evasion` | no | Chance that the player's attacks miss it, 0–99 percent, or 0 when empty |
 | `art` | no | Number of another enemy whose drawing this enemy uses (see [Borrowed Drawings](#borrowed-drawings)) |
 | `colors` | with `art` | Palette key swaps for the borrowed drawing, such as `b>r c>o` |
 
-Every enemy attacks the player when it is next to them and not cut off by a wall corner. Enemies never attack each other. A drop is not left on a tile that already holds an item or on the goal tile.
+Every enemy attacks the player when it is next to them and not cut off by a wall corner. Enemies never attack each other. An attack that misses does no damage and shows a message; the player still turns toward the enemy that attacked. With `accuracy` and `evasion` both empty, every attack hits, as before these columns existed. A drop is not left on a tile that already holds an item or on the goal tile.
 
 ## items
 
