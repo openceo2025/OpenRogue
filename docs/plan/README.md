@@ -137,9 +137,11 @@ npm run dev -- --port 5180 --strictPort   # 開発サーバー。ワークブッ
 - 2026-12-08：公開先は `openceo2025/OpenRogue`。2025年の Pyxel 版は `OpenRogue-pyxel` に改名してアーカイブした。公開サイトは https://openceo2025.github.io/OpenRogue/ 。
 - 2026-12-15：部屋の見え方は今のまま周囲8マスの見通し（変更なし）。社長の言葉：「部屋の見え方は今のまま周囲8マスでいい」。詳しくは [stage-2-mechanics.md](stage-2-mechanics.md)。
 - 2026-12-15：命中率を入れる。敵ごとにワークブックで決める（`enemies` の `accuracy` と `evasion`）。社長の言葉：「Open Rogue③：命中率を入れて。敵ごとにワークブックで決められるように」。詳しくは [stage-2-mechanics.md](stage-2-mechanics.md)。
+- 2026-12-15：店は売り買いに加えて泥棒まで作る（払わずに出ると店主が敵になり、その階の敵が強くなる）。作るのは計画どおり第2段階の最後（作業 2-8）。社長の言葉：「Open Rogue④：店は泥棒まで作って」。詳しくは [stage-2-mechanics.md](stage-2-mechanics.md)。
 
 ## 変更の記録
 
+- 2026-12-15：社長の判断④「店の範囲」を記録（泥棒まで作る）。作業 2-8 の「オーナーに確認」を外した。
 - 2026-12-15：社長の判断③「命中率」を入れた（`enemies` に `accuracy` と `evasion`、エンジン 0.12.0）。自動プレイの数字は [stage-2-mechanics.md](stage-2-mechanics.md) の「決まったこと」。
 - 2026-12-15：社長の判断②「部屋の見え方」を記録（周囲8マスのまま）。第2段階の計画から、部屋単位の見え方の作業を外した。
 - 2026-12-15：第1段階を公開（`stage-1` を `main` に早送りして push、公開サイトを更新）。社長のスマホ試遊待ち。
