@@ -1,12 +1,12 @@
 :root {
   color-scheme: dark;
   --bg: #06070b;
-  --panel: #10131c;
-  --panel-raised: #171b28;
-  --line: #262c3e;
-  --line-strong: #39415a;
+  --panel: #101a27;
+  --panel-raised: #182637;
+  --line: #26384e;
+  --line-strong: #425573;
   --text: #e8ecf4;
-  --muted: #8a94a8;
+  --muted: #a4b3c9;
   --gold: #ffcd75;
   --green: #38b764;
   --red: #ff5f5f;
@@ -80,10 +80,10 @@ code {
   inset: 0;
   display: grid;
   grid-template-columns: minmax(0, 1fr) var(--side-width);
-  grid-template-rows: minmax(0, 1fr);
-  grid-template-areas: "stage side";
-  gap: 12px;
-  padding: 12px;
+  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-areas: "stage side" "field side";
+  gap: 8px;
+  padding: 10px;
 }
 
 #status-bar,
@@ -99,7 +99,7 @@ code {
   min-height: 0;
   overflow: hidden;
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: 8px;
   background: var(--bg);
 }
 
@@ -123,7 +123,7 @@ code {
   grid-area: side;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
   min-height: 0;
   overflow-y: auto;
   scrollbar-width: thin;
@@ -132,9 +132,9 @@ code {
 .panel {
   flex: none;
   border: 1px solid var(--line);
-  border-radius: 10px;
+  border-radius: 8px;
   background: var(--panel);
-  padding: 9px 11px;
+  padding: 7px 10px;
 }
 
 .panel h2,
@@ -142,9 +142,9 @@ code {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
-  margin-bottom: 6px;
+  margin-bottom: 4px;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 800;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -170,7 +170,7 @@ code {
 
 .side-header p {
   margin-top: 2px;
-  color: #9ecbff;
+  color: #e8bf79;
   font-size: 12px;
 }
 
@@ -221,8 +221,8 @@ code {
 .gauge {
   position: relative;
   overflow: hidden;
-  height: 10px;
-  margin-bottom: 7px;
+  height: 9px;
+  margin-bottom: 5px;
   border: 1px solid var(--line-strong);
   border-radius: 999px;
   background: #07090f;
@@ -292,7 +292,7 @@ code {
 
 .stat-grid dt {
   color: var(--muted);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 800;
 }
 
@@ -453,10 +453,35 @@ code {
   font-size: 11px;
 }
 
-/* The sidebar shows icons only, so a large bag still fits beside the play area. */
+/* The quick bar leaves room for the log even on a laptop. All slots are in the bag. */
+.bag-open {
+  border: 0;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  background: none;
+}
+
+.bag-grid.compact {
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  gap: 2px;
+}
+
+.bag-grid.compact .sprite {
+  --px: 24px !important;
+}
+
+.bag-grid.compact .bag-slot kbd {
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 10px;
+  color: #fff;
+}
+
 .bag-grid.compact .bag-slot {
-  min-height: 40px;
-  padding: 9px 2px 2px;
+  min-height: 43px;
+  padding: 14px 1px 1px;
 }
 
 #app:not(.map-open) #sidebar .panel.map {
@@ -468,7 +493,7 @@ code {
   display: block;
   width: 100%;
   height: auto;
-  max-height: 20vh;
+  max-height: clamp(70px, calc(100vh - 616px), 185px);
   object-fit: contain;
   border-radius: 6px;
   image-rendering: pixelated;
@@ -478,7 +503,7 @@ code {
   display: flex;
   flex: 1 1 110px;
   flex-direction: column;
-  min-height: 110px;
+  min-height: 88px;
 }
 
 .panel.log ol,
@@ -490,8 +515,8 @@ code {
   overflow-y: auto;
   padding: 0;
   list-style: none;
-  font-size: 12px;
-  line-height: 1.35;
+  font-size: 13px;
+  line-height: 1.5;
 }
 
 .panel.log li:first-child {
@@ -531,7 +556,7 @@ code {
   line-height: 1.9;
 }
 
-@media (max-height: 820px) {
+@media (max-height: 980px) {
   .panel.keys {
     display: none;
   }
@@ -784,33 +809,246 @@ code {
   line-height: 1.5;
 }
 
-.tips {
-  display: grid;
-  gap: 8px;
-  margin: 18px 0;
-  padding: 0;
-  list-style: none;
-  text-align: left;
-}
-
-.tips li {
+/* The strip has its own grid row: instructions and threat information never cover an explored cell. */
+#field {
+  grid-area: field;
+  display: flex;
+  min-width: 0;
+  min-height: 70px;
+  align-items: center;
+  gap: 14px;
   border: 1px solid var(--line);
-  border-radius: 10px;
-  background: rgb(16 19 28 / 85%);
-  padding: 9px 12px;
-  color: #c9d1e0;
-  font-size: 13px;
-  line-height: 1.5;
+  border-radius: 8px;
+  background: linear-gradient(105deg, #1a2b36, #101a27 55%);
+  padding: 8px 14px;
+  container-type: inline-size;
 }
 
-.tips b {
+.field-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 52px;
+  height: 52px;
+  background: radial-gradient(#405061, #0b131e 70%);
+  border: 1px solid #425570;
+  border-radius: 5px;
+}
+
+.field-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.field-text strong,
+.field-text span {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  line-height: 1.55;
+}
+
+.field-text strong {
+  display: flex;
+  align-items: baseline;
+  gap: 1em;
+  color: #fff0c6;
+  font-size: 17px;
+}
+
+.field-text b {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: inherit;
+}
+
+.field-text small {
+  flex: none;
+  font-size: inherit;
+}
+
+.field-text span {
+  font-size: 14px;
+  color: #c3d4e6;
+}
+
+#field button,
+.chart-tools button {
+  flex: none;
+  padding: 0 14px;
+  height: 42px;
+  border: 1px solid #3f526f;
+  border-bottom-width: 3px;
+  border-radius: 6px;
+  font-size: 14px;
+  font-weight: 800;
+  background: #203044;
+}
+
+#field [data-action="target"] {
+  border-color: #ab8351;
   color: var(--gold);
 }
 
-@media (hover: hover) and (pointer: fine) {
-  .tips .touch-tip {
-    display: none;
-  }
+.in-range {
+  flex: none;
+  padding: 5px 8px;
+  color: #88f0c2;
+  border-left: 3px solid currentColor;
+  font-size: 13px;
+  font-weight: 800;
+}
+
+.in-range.danger {
+  color: #ff9b8f;
+}
+
+#field button:hover,
+.chart-tools button:enabled:hover,
+.icon-button:hover,
+.secondary-button:hover,
+.bag-open:hover {
+  border-color: var(--gold);
+  color: var(--gold);
+}
+
+@container (max-width: 488px) {
+  .field-icon { width: 34px; height: 34px; }
+  .field-icon .sprite { --px: 30px !important; }
+  .field-text strong { font-size: 13px; }
+  .field-text span { font-size: 12px; }
+  #field button { height: 38px; padding: 0 8px; font-size: 12px; }
+  #field kbd { display: none; }
+  .in-range { padding: 2px 4px; font-size: 11px; }
+}
+
+@container (max-width: 333px) {
+  .field-icon { display: none; }
+  .field-text span { font-size: 11px; }
+  #field button { padding: 0 6px; }
+  .in-range { padding: 2px; border: none; font-size: 10px; }
+}
+
+/* Title scenery is independent of the floor underneath it. */
+#overlay.title {
+  background: #060e1c;
+  isolation: isolate;
+  align-items: safe center;
+}
+
+.entrance,
+#overlay.title::after {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.entrance {
+  object-fit: cover;
+  image-rendering: pixelated;
+}
+
+#overlay.title::after {
+  content: "";
+  background: radial-gradient(ellipse 39% 70%, #060d1dea 18%, #090f1eae 50%, transparent 88%),
+    linear-gradient(#030a1666, transparent 40%, #03081599);
+}
+
+.title-hero {
+  margin: 0 auto 12px;
+  width: 110px;
+  height: 78px;
+  background: radial-gradient(ellipse 50% 14% at 50% 95%, #030a19 46%, #d2af7066 65%, transparent 95%);
+  filter: drop-shadow(0 0 18px #ffca7c55);
+}
+
+.title .eyebrow {
+  font: bold 14px/1.6 Georgia, serif;
+  letter-spacing: .34em;
+  text-shadow: 0 2px 2px #1f1523;
+}
+
+.title .eyebrow::before,
+.title .eyebrow::after {
+  content: "◆";
+  display: inline-block;
+  margin: 0 12px;
+  vertical-align: 2px;
+  font-size: 8px;
+}
+
+.title h1 {
+  color: #fff5d7;
+  font-family: "Yu Mincho", "Hiragino Mincho ProN", "Noto Serif CJK JP", serif;
+  letter-spacing: .05em;
+  line-height: 1.22;
+  overflow-wrap: anywhere;
+}
+
+.title .objective {
+  text-shadow: 0 1px 2px #07101a;
+  color: #d4e5ee;
+}
+
+.title .title-actions {
+  margin-top: 20px;
+}
+
+.title .primary-button,
+.title .secondary-button {
+  min-height: 48px;
+  border-radius: 6px;
+}
+
+.first-move {
+  margin-top: 25px;
+  font-size: 13px;
+  line-height: 1.7;
+  color: #c5d4e4;
+  text-shadow: 1px 1px 2px #000;
+}
+
+.narrow-break {
+  display: none;
+}
+
+@media (max-width: 600px) {
+  #overlay.title::after { background: linear-gradient(#08121e33, #091324d9 34%, #080f1ddb 68%, #08101f66); }
+  .narrow-break { display: block; }
+  .scenario-choice { font-size: 14px; }
+  .title .primary-button { min-width: 150px; }
+  .title .secondary-button { padding-inline: 12px; }
+  .title .objective { font-size: 13px; }
+}
+
+@media (pointer: coarse) {
+  .title kbd, .keyboard-only, .chart-summary kbd, #field kbd { display: none; }
+}
+
+@media (max-height: 660px) {
+  .title-hero { height: 50px; margin-bottom: 4px; }
+  .title-hero .sprite { --px: 46px !important; }
+  .first-move { margin-top: 14px; }
+}
+
+@media (max-height: 480px) and (orientation: landscape) {
+  .title h1 { font-size: 28px; margin-block: 3px; }
+  .title-hero, .first-move, .title .picker-hint { display: none; }
+  .title .scenario-picker, .title .title-actions { margin-top: 10px; }
+  .title .scenario-choice { padding-block: 6px; }
+  .title .objective { font-size: 13px; }
+  .title .resume-card { padding: 4px 8px; font-size: 12px; margin-block: 5px; }
+  .title .primary-button, .title .secondary-button { min-height: 40px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .overlay-card, .overlay-card .primary-button, .title-hero .sprite, #stairs-button,
+  .modal-card, .modal-backdrop, .gauge.hp.bad span { animation: none; }
 }
 
 .resume-card {
@@ -856,8 +1094,8 @@ code {
   justify-content: space-between;
   gap: 2px 12px;
   border: 1px solid var(--line);
-  border-radius: 10px;
-  background: rgb(16 19 28 / 85%);
+  border-radius: 5px;
+  background: rgb(11 21 36 / 92%);
   padding: 9px 14px;
   color: #c9d1e0;
   text-align: left;
@@ -865,7 +1103,7 @@ code {
 
 .scenario-choice.selected {
   border-color: var(--gold);
-  background: rgb(43 35 16 / 90%);
+  background: linear-gradient(110deg, #563c20, #241d1a);
   color: #f1dfb5;
   box-shadow: inset 4px 0 0 var(--gold);
 }
@@ -939,8 +1177,7 @@ code {
 
 @keyframes breathe {
   50% {
-    transform: translateY(-2px);
-    filter: brightness(1.08);
+    filter: brightness(1.1);
   }
 }
 
@@ -1461,26 +1698,153 @@ table.controls td {
   white-space: pre-wrap;
 }
 
-/* Wide touch screens such as tablets: keep the sidebar and float the touch controls over the play area. */
-@media (min-width: 900px) and (pointer: coarse) {
+/* Both map thumbnails open a full-size chart. Its CSS box and painted area must match for hit testing. */
+.map-open-button,
+#map-button {
+  display: block;
+  width: 100%;
+  min-height: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 5px;
+  background: #091018;
+  padding: 0;
+  cursor: zoom-in;
+}
+
+#app:not(.map-open) #map-button {
+  display: none;
+}
+
+.map-open-button:hover {
+  box-shadow: 0 0 0 1px var(--gold);
+}
+
+.route-card {
+  width: min(720px, 100%);
+}
+
+/* Repositioning the destination redraws the chart. It must not animate in again on every input. */
+.modal-backdrop:has(.route-card),
+.route-card {
+  animation: none;
+}
+
+.route-card .modal-head small {
+  color: var(--gold);
+}
+
+.chart-wrap {
+  display: grid;
+  place-items: center;
+  border-radius: 5px;
+  background: #091018;
+  overflow: hidden;
+}
+
+#chart {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: 54dvh;
+  cursor: crosshair;
+  image-rendering: pixelated;
+  touch-action: manipulation;
+}
+
+.chart-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 10px 0;
+  font-size: 12px;
+}
+
+.chart-tools button {
+  padding-inline: 10px;
+  font-size: 13px;
+}
+
+.chart-tools > *::before {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 5px;
+  background: #fffcef;
+  content: "";
+}
+
+.chart-tools [data-action="stairs"]::before { background: var(--gold); }
+.chart-tools [data-action="loot"]::before { background: #58f3f2; }
+.chart-tools span::before { background: #ff6774; }
+.chart-tools span { margin-left: auto; }
+
+.route-card button:disabled {
+  cursor: default;
+  opacity: .48;
+  box-shadow: none;
+}
+
+.chart-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.chart-summary strong {
+  color: var(--gold);
+  overflow-wrap: anywhere;
+}
+
+.chart-summary .hint {
+  margin-top: 3px;
+  color: #becadb;
+}
+
+.chart-summary button {
+  flex: none;
+}
+
+@media (max-width: 390px) {
+  .chart-tools button { padding-inline: 7px; font-size: 12px; }
+  .chart-summary button { padding-inline: 10px; }
+  .chart-summary kbd { display: none; }
+}
+
+@media (max-height: 480px) and (orientation: landscape) {
+  .modal-card.route-card {
+    display: grid;
+    width: min(790px, 100%);
+    max-height: 100dvh;
+    grid-template-columns: 1.25fr minmax(235px, 1fr);
+    grid-template-rows: auto auto 1fr;
+    gap: 6px 12px;
+    padding: 10px;
+  }
+  .chart-wrap { grid-row: 1 / 4; }
+  #chart { max-height: 84dvh; }
+  .chart-tools { margin: 0; }
+  .chart-tools button { padding: 0 6px; font-size: 12px; }
+  .chart-summary { display: grid; }
+  .chart-summary button { justify-self: end; }
+}
+
+/* Tablets: keep the sidebar, but never cover a tile with either hand's controls. */
+@media (min-width: 900px) and (min-height: 541px) and (pointer: coarse) {
+  #app {
+    grid-template-areas: "stage side" "field side" "pad side";
+    grid-template-rows: minmax(0, 1fr) auto auto;
+    --pad-size: clamp(44px, 7dvh, 60px);
+  }
+
   #pad {
-    display: contents;
-  }
-
-  #dpad,
-  #actions {
-    position: absolute;
-    z-index: 4;
-    bottom: 28px;
-    opacity: 0.88;
-  }
-
-  #dpad {
-    left: 28px;
-  }
-
-  #actions {
-    right: calc(var(--side-width) + 40px);
+    display: flex;
+    grid-area: pad;
+    justify-content: space-between;
+    align-items: center;
+    padding: 0 18px env(safe-area-inset-bottom);
   }
 }
 
@@ -1491,10 +1855,11 @@ table.controls td {
 @media (max-width: 899px) {
   #app {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, calc(100vw * var(--view-rows) / var(--view-columns))) minmax(64px, 1fr) auto;
+    grid-template-rows: auto minmax(0, calc(100vw * var(--view-rows) / var(--view-columns))) auto minmax(64px, 1fr) auto;
     grid-template-areas:
       "status"
       "stage"
+      "field"
       "info"
       "pad";
     gap: 0;
@@ -1532,12 +1897,21 @@ table.controls td {
     padding: 8px 12px;
   }
 
-  #minimap-panel {
-    flex: 0 1 auto;
-    width: 100%;
-    height: auto;
-    min-height: 0;
+  #field {
+    gap: 7px;
+    min-height: 54px;
+    border-radius: 0;
+    padding: 5px 9px;
+  }
+
+  #map-button {
+    flex: 1.5;
     max-height: 62%;
+  }
+
+  #minimap-panel {
+    width: 100%;
+    height: 100%;
     object-fit: contain;
   }
 
@@ -1568,23 +1942,25 @@ table.controls td {
     padding-bottom: calc(16px + env(safe-area-inset-bottom));
   }
 
-  .tips li {
-    font-size: 12px;
-  }
-
   .result-stats {
     grid-template-columns: repeat(2, 1fr);
   }
+}
+
+@media (max-width: 899px) and (max-height: 690px) {
+  #info-panel { flex-direction: row; gap: 10px; padding: 4px 9px; }
+  #map-button { flex: 0 0 33%; max-height: none; }
 }
 
 /* Phones in landscape: touch controls on both sides of the play area, and the map above the action buttons. */
 @media (max-height: 540px) and (orientation: landscape) {
   #app {
     grid-template-columns: auto minmax(0, 1fr) auto;
-    grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-rows: auto minmax(0, 1fr) auto auto;
     grid-template-areas:
       "dpad status actions"
       "dpad stage actions"
+      "dpad field actions"
       "dpad strip actions";
     gap: 0;
     padding: 0;
@@ -1633,16 +2009,27 @@ table.controls td {
     display: none;
   }
 
-  #minimap-panel {
+  #field {
+    min-height: 44px;
+    padding: 2px 6px;
+    gap: 5px;
+    border-radius: 0;
+  }
+
+  #map-button {
     position: absolute;
     top: calc(8px + env(safe-area-inset-top));
     right: calc(10px + env(safe-area-inset-right));
     width: calc(var(--pad-size) * 2.9);
     height: auto;
-    max-height: none;
+    max-height: calc(100dvh - var(--pad-size) * 3 - 64px);
     border: 1px solid var(--line-strong);
     opacity: 0.92;
-    pointer-events: none;
+  }
+
+  #minimap-panel {
+    width: 100%;
+    height: auto;
   }
 
   #pad {
@@ -1650,14 +2037,39 @@ table.controls td {
   }
 
   #dpad {
+    position: static;
     grid-area: dpad;
     align-self: end;
     padding: 10px calc(10px + env(safe-area-inset-left));
   }
 
   #actions {
+    position: static;
     grid-area: actions;
     align-self: end;
     padding: 10px calc(10px + env(safe-area-inset-right)) 12px 10px;
   }
+}
+
+@media (max-width: 400px), (max-height: 540px) and (max-width: 715px) and (orientation: landscape) {
+  #status-bar { gap: 4px; padding-inline: 5px; font-size: 12px; }
+  .chip { padding-inline: 4px; }
+  .sb-stat { display: grid; justify-items: center; line-height: 1.12; }
+  .sb-stat b { margin: 1px 0 0; font-size: 12px; }
+  .sb-bars { min-width: 42px; }
+  #pad { padding-inline: 8px; gap: 6px; }
+  #actions { gap: 8px 6px; }
+}
+
+@media (max-width: 345px) {
+  #app { --pad-size: 43px; }
+  #actions .dash, #actions .wait, #actions .bag-button { height: 34px; }
+}
+
+@media (max-height: 540px) and (max-width: 630px) and (orientation: landscape) {
+  #app { --pad-size: 37px; }
+  #status-bar { gap: 3px; }
+  #dpad, #actions { padding-inline: 5px; }
+  #actions .dash, #actions .wait, #actions .bag-button { height: 31px; font-size: 11px; }
+  #field kbd { display: none; }
 }

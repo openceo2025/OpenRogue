@@ -12,6 +12,8 @@ Open Rogue に含まれる素材と、ビルドに組み込まれるライブラ
 - **作り方：** 2026年9月、このプロジェクトのために AI（Claude）の支援で描きました。外部の画像や素材は使っていません。
 - **仮の絵：** 絵のない記録に出る「？」の絵は `src/ui/art.ts` にあります。同じくこのプロジェクトで描いたものです。
 
+- **画面演出：** タイトルの月夜の門（`src/ui/entrance.ts`）、壁の光や影（`src/scene/light.ts`）、照準や地図は2026年12月、このプロジェクト用にコードで描いたものです。外部素材は使っていません。プレイヤーや地形などの絵は従来どおりワークブックから読み込みます。
+
 ## 音声
 
 すべて `public/content/default/assets/audio/` にある、22,050Hz・16ビット・モノラルの WAV です。外部の音源やサンプルは使っていません。
@@ -23,7 +25,7 @@ Open Rogue に含まれる素材と、ビルドに組み込まれるライブラ
 | `se-hit.wav` | 敵の攻撃を受けた | 2026年12月、`scripts/make-sounds.ts` で合成 |
 | `se-defeat.wav` | 敵をたおした | 2026年12月、`scripts/make-sounds.ts` で合成 |
 | `se-item.wav` | 道具を使った | 2026年12月、`scripts/make-sounds.ts` で合成 |
-| `se-message.wav` | 冒険の始まりのメッセージ | 2026年12月、`scripts/make-sounds.ts` で合成 |
+| `se-message.wav` | 冒険の始まり・経路移動中の発見 | 2026年12月、`scripts/make-sounds.ts` で合成 |
 | `se-clear.wav` | 脱出成功 | 2026年12月、`scripts/make-sounds.ts` で合成 |
 | `se-gameover.wav` | ゲームオーバー | 2026年12月、`scripts/make-sounds.ts` で合成 |
 | `se-swing.wav` | 攻撃が空振りした | 2026年9月、このプロジェクトのスクリプトで合成（スクリプトは残っていない） |

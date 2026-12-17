@@ -14,7 +14,8 @@
 | `src/core/gameProtocol.ts` | コマンド、イベント、保存される状態、各種の上限とバージョン。 |
 | `src/core/GameEngine.ts` | ルール本体（約1150行）。移動、攻撃、敵の行動、道具、階の移動、経験値。 |
 | `src/core/mapGenerator.ts` | 部屋と通路のマップ生成。 |
-| `src/core/geometry.ts` | 方向、距離、視界、経路探索。 |
+| `src/core/geometry.ts` | 方向、距離、視界、経路探索、斜めの角の判定。 |
+| `src/core/melee.ts` | 通常攻撃のダメージ幅と会心時の計算。エンジンと戦況欄で共有。 |
 | `src/core/seededRandom.ts` | シードつき乱数（xorshift32）。 |
 | `src/core/gameSerialization.ts` | セーブとリプレイの検証、内容のハッシュ。 |
 | `src/core/itemText.ts` | 道具の名前と効果の日本語の説明。 |
@@ -28,6 +29,9 @@
 | `src/core/playtestBot.ts` | 自動プレイのボット。`npm run playtest` とテストが使う。 |
 | `src/core/fixtures/testWorkbooks.ts` | テスト用のワークブックを組み立てる部品。 |
 | `src/scene/RogueScene.ts` | Phaser の描画。イベントを順に演出する。ルールは判断しない。 |
+| `src/scene/light.ts`、`src/ui/entrance.ts` | 視界で切り抜く光と影、タイトル背景。ゲームの乱数は使わない。 |
+| `src/ui/field.ts` | 視界内の敵・射程・通常ダメージの目安・隣接する敵の向き替え。 |
+| `src/ui/chart.ts`、`src/ui/route.ts` | 地図の描画と座標変換、探索済み経路と中断判定。経路は保存せず、実際の1歩ずつを保存する。 |
 | `src/ui/hud.ts` | まわりの HTML（状態、装備、バッグ、ログ、各種ダイアログ、タイトル、結果）。 |
 | `src/ui/settings.ts` | 設定（ブラウザに保存される好み）。 |
 | `src/ui/directionKeys.ts` | 矢印キーと WASD の同時押しを斜め移動にする。 |
