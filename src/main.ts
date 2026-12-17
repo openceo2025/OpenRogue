@@ -1,7 +1,11 @@
 import Phaser from "phaser";
 import { loadGameContent, type LoadedGameContent } from "./core/content";
 import { GameEngine } from "./core/GameEngine";
-import { dashDirection, keepResting, restRefusal } from "./core/autoMove";
+import { DIRECTION_DELTAS, directionToward } from "./core/geometry";
+import { chartPoint } from "./ui/chart";
+import { contacts, nextTarget } from "./ui/field";
+import { cycle, knownRoute, landmarks, mayContinueRoute, routeWarning } from "./ui/route";
+import { dashDirection, enemyInSight, interrupts, keepResting, restRefusal } from "./core/autoMove";
 import { encodeCommand, encodeTokens } from "./core/commandCode";
 import { ENGINE_VERSION, type GameCommand, type GameCommandResult } from "./core/gameProtocol";
 import { contentHash } from "./core/gameSerialization";
@@ -69,8 +73,10 @@ class GameApp {
   private settings: Settings = loadSettings();
   /** The next direction dashes instead of stepping, after V or the dash button. */
   private dashArmed = false;
-  /** A dash or rest in progress, which sends its next command when the timer fires. */
-  private auto?: { kind: "dash" | "rest"; timer: number };
+  /** A dash, a planned walk or a rest in progress, which sends its next command when the timer fires. */
+  private auto?: { kind: "dash" | "rest" | "route"; timer: number };
+  private heldTarget?: string;
+  private heldStep?: string;
   private lastKeyAt = Number.NEGATIVE_INFINITY;
   private shiftHeld = false;
   private readonly directionKeys = new DirectionKeys(
@@ -105,7 +111,7 @@ class GameApp {
     this.scenarioId = rememberedScenario(this.offered);
     this.records = new BestRecords(pack.entryScenarioId);
     const library = new ArtLibrary(pack);
-    this.hud = new Hud(root, { library, tiles: content.catalog.tiles });
+    this.hud = new Hud(root, { library });
     // The game's title names the browser tab; the interface names the scenario being played.
     document.title = pack.title;
     this.scene = new RogueScene(pack, library, {
@@ -136,13 +142,33 @@ class GameApp {
       scene: this.scene,
     });
     new ResizeObserver(() => this.resize()).observe(this.hud.stage);
+    window.addEventListener("resize", () => this.hud.repaintTitle());
     window.addEventListener("keydown", (event) => this.onKey(event));
     window.addEventListener("keyup", (event) => {
       this.shiftHeld = event.shiftKey;
       this.directionKeys.release(event.code);
+      if (this.heldStep === event.code) this.heldStep = undefined;
+      if (["KeyF", "KeyJ", "Enter", "Numpad0"].includes(event.code)) this.heldTarget = undefined;
     });
-    window.addEventListener("blur", () => this.directionKeys.reset());
-    document.addEventListener("click", (event) => this.onClick(event));
+    window.addEventListener("blur", () => {
+      this.directionKeys.reset();
+      this.heldStep = this.heldTarget = undefined;
+      this.stopAuto();
+    });
+    // During travel even a touch outside the pad must stop the walk, not trigger another action.
+    let stoppingTravel = false;
+    document.addEventListener("pointerdown", (event) => {
+      stoppingTravel = this.auto?.kind === "route";
+      if (!stoppingTravel) return;
+      this.stopAuto();
+      event.preventDefault();
+      event.stopPropagation();
+    }, true);
+    document.addEventListener("click", (event) => {
+      // Preventing pointerdown alone doesn't cancel a synthesized click on a button.
+      if (!stoppingTravel || event.detail === 0) this.onClick(event);
+      stoppingTravel = false;
+    });
     document.addEventListener("input", (event) => this.onSettingInput(event));
     document.addEventListener("change", (event) => this.onSettingInput(event));
     this.bindPad();
@@ -176,7 +202,7 @@ class GameApp {
     const fit = Math.max(1, Math.floor(Math.min((width * ratio) / VIEW_COLUMNS, (height * ratio) / VIEW_ROWS)));
     // Whole multiples of 16 device pixels draw every art pixel the same size; give that up when it would waste much of the screen.
     const snapped = Math.floor(fit / 16) * 16;
-    const tilePixels = snapped >= fit * 0.85 ? snapped : fit;
+    const tilePixels = snapped >= fit * 0.93 ? snapped : fit;
     const view: ViewSize = { ratio, tilePixels, deviceWidth: tilePixels * VIEW_COLUMNS, deviceHeight: tilePixels * VIEW_ROWS };
     const root = this.hud.gameRoot;
     root.style.width = `${view.deviceWidth / ratio}px`;
@@ -442,12 +468,124 @@ class GameApp {
     if (resting) this.auto = { kind: "rest", timer: window.setTimeout(() => this.restStep(rested), REST_STEP_MS / this.pace()) };
   }
 
-  /** Stops a dash or rest in progress; returns whether one was running. */
+  private openRoute(): void {
+    const snapshot = this.snapshot;
+    if (!snapshot || this.phase !== "playing") return;
+    const { stairs, items } = landmarks(snapshot, this.goalTileId());
+    this.openModal({ view: "route", cursor: stairs[0] ?? items[0] ?? snapshot.player.position });
+  }
+
+  private selectRoute(point: Position | undefined): void {
+    if (point && this.modal?.view === "route") {
+      this.modal.cursor = point;
+      this.render();
+    }
+  }
+
+  private selectLandmark(action: "stairs" | "loot" | "here"): void {
+    if (this.modal?.view !== "route" || !this.snapshot) return;
+    const { stairs, items } = landmarks(this.snapshot, this.goalTileId());
+    this.selectRoute(action === "here" ? this.snapshot.player.position :
+      cycle(action === "stairs" ? stairs : items, this.modal.cursor));
+  }
+
+  private routeKey(event: KeyboardEvent, key: string): void {
+    const snapshot = this.snapshot;
+    if (!snapshot || this.modal?.view !== "route") return;
+    const directions: Record<string, Direction> = {
+      arrowup: "north", w: "north", arrowdown: "south", s: "south",
+      arrowleft: "west", a: "west", arrowright: "east", d: "east",
+    };
+    const direction = directions[key] ?? DIAGONAL_KEYS[key] ?? NUMPAD_DIRECTIONS[event.code];
+    if (direction) {
+      const { x, y } = this.modal.cursor;
+      const delta = DIRECTION_DELTAS[direction];
+      this.selectRoute({
+        x: Phaser.Math.Clamp(x + delta.x, 0, snapshot.map.width - 1),
+        y: Phaser.Math.Clamp(y + delta.y, 0, snapshot.map.height - 1),
+      });
+    } else if (key === "g") this.selectLandmark("stairs");
+    else if (key === "i") this.selectLandmark("loot");
+    else if (key === "home") this.selectLandmark("here");
+    else if (key === "l" && !event.repeat) this.closeModal();
+    else if (key === "enter") {
+      if (event.target instanceof HTMLButtonElement && event.target.closest(".route-card")) return;
+      if (!event.repeat) this.travel();
+    } else return;
+    event.preventDefault();
+  }
+
+  /** Confirmed itineraries are not commands themselves. Clicking on a chart can never spend a turn. */
+  private travel(): void {
+    const snapshot = this.snapshot;
+    if (!snapshot || this.modal?.view !== "route" || this.phase !== "playing" || routeWarning(snapshot)) return;
+    const path = knownRoute(snapshot, this.modal.cursor, this.goalTileId());
+    if (!path?.length) return;
+    this.modal = null;
+    this.turnMode = false;
+    this.directionKeys.reset();
+    this.scene.setPace(this.pace() * DASH_PACE);
+    this.routeStep(path, 0);
+  }
+
+  private routeStep(path: Position[], index: number): void {
+    const before = this.snapshot;
+    if (!before || this.phase !== "playing" || this.modal || routeWarning(before)) {
+      this.stopAuto();
+      return;
+    }
+    const direction = directionToward(before.player.position, path[index]);
+    if (!direction) {
+      this.stopAuto();
+      return;
+    }
+    this.auto = {
+      kind: "route",
+      timer: window.setTimeout(() => this.routeStep(path, index + 1), DASH_STEP_MS / this.pace()),
+    };
+    const result = this.play({ type: "MovePlayer", direction });
+    if (!result || index + 1 >= path.length) {
+      this.stopAuto();
+    } else if (!mayContinueRoute(before, result, path[index], this.goalTileId())) {
+      this.stopAuto();
+      // Pickups, combat and hunger already have their own log and sound.
+      if (!interrupts(result)) {
+        this.hud.toast(enemyInSight(result.snapshot) ? "敵を発見。ここで止まります。" : "新しい発見。ここで止まります。");
+        this.scene.playSound("se.message");
+      }
+    }
+  }
+
+  private faceTarget(): void {
+    if (!this.snapshot || this.modal || this.phase !== "playing") return;
+    const next = nextTarget(contacts(this.snapshot));
+    if (!next) return;
+    this.directionKeys.reset();
+    this.dashArmed = false;
+    this.play({ type: "Turn", direction: next.direction });
+  }
+
+  /** Releasing and pressing again still permits deliberate air swings. Holding never changes targets. */
+  private attack(repeat: boolean): boolean {
+    if (!this.snapshot) return false;
+    const target = contacts(this.snapshot).find((entry) => entry.targeted)?.enemy.id;
+    if (repeat && (!target || target !== this.heldTarget)) return false;
+    this.heldTarget = target;
+    const result = this.play({ type: "Attack" });
+    if (!result || !target || !contacts(result.snapshot).some((entry) => entry.targeted && entry.enemy.id === target)) {
+      this.heldTarget = undefined;
+    }
+    return this.heldTarget !== undefined;
+  }
+
+  /** Stops a dash, route, or rest in progress; returns whether one was running. */
   private stopAuto(): boolean {
     if (!this.auto) return false;
+    const travelling = this.auto.kind === "route";
     window.clearTimeout(this.auto.timer);
     this.auto = undefined;
     this.scene.setPace(this.pace());
+    if (travelling) this.render();
     return true;
   }
 
@@ -488,6 +626,7 @@ class GameApp {
       modal: this.modal,
       turnMode: this.turnMode,
       dashArmed: this.dashArmed,
+      walking: this.auto?.kind === "route",
       settings: this.settings,
       suspendable: this.suspends.available,
     });
@@ -520,6 +659,7 @@ class GameApp {
     this.settings = settings;
     saveSettings(settings);
     this.scene.setVolumes(settings.musicVolume / 100, settings.effectsVolume / 100);
+    this.scene.setLighting(settings.lighting);
     if (!this.auto) this.scene.setPace(this.pace());
     this.directionKeys.setChordMs(settings.keyChordMs);
     if (redrawDialog) this.hud.redrawModal();
@@ -538,6 +678,7 @@ class GameApp {
         settings[key] = Number(input.value);
         break;
       case "confirmStairs":
+      case "lighting":
       case "showMap":
       case "tapToMove":
         settings[key] = input instanceof HTMLInputElement && input.checked;
@@ -552,8 +693,10 @@ class GameApp {
     this.hud.showSettingValue(input);
   }
 
-  private step(direction: Direction, turnOnly: boolean): void {
-    this.play(turnOnly || this.turnMode ? { type: "Turn", direction } : { type: "MovePlayer", direction });
+  /** Repeat only while the way stays quiet. In particular, don't step off stairs before the prompt. */
+  private step(direction: Direction, turnOnly: boolean): boolean {
+    const result = this.play(turnOnly || this.turnMode ? { type: "Turn", direction } : { type: "MovePlayer", direction });
+    return !!result && !turnOnly && !this.turnMode && !interrupts(result) && !enemyInSight(result.snapshot);
   }
 
   /** A step from the arrow or WASD keys; returns whether holding the keys should keep stepping. */
@@ -563,8 +706,7 @@ class GameApp {
       this.startDash(direction);
       return false;
     }
-    this.step(direction, this.shiftHeld);
-    return !this.shiftHeld && !this.turnMode;
+    return this.step(direction, this.shiftHeld);
   }
 
   private onKey(event: KeyboardEvent): void {
@@ -624,9 +766,14 @@ class GameApp {
     }
     let handled = true;
     if (direction && this.dashArmed) this.startDash(direction);
-    else if (direction) this.step(direction, event.shiftKey);
-    else if (slot !== undefined) this.openItem({ kind: "bag", slot });
-    else if (key === "f" || key === "j" || key === "enter" || event.code === "Numpad0") this.play({ type: "Attack" });
+    else if (direction) {
+      if (!event.repeat || this.heldStep === event.code) {
+        this.heldStep = this.step(direction, event.shiftKey) ? event.code : undefined;
+      }
+    } else if (slot !== undefined) this.openItem({ kind: "bag", slot });
+    else if (key === "f" || key === "j" || key === "enter" || event.code === "Numpad0") this.attack(event.repeat);
+    else if (key === "l" && !event.repeat) this.openRoute();
+    else if (key === "x" && !event.repeat) this.faceTarget();
     else if (key === " " || key === "." || event.code === "Numpad5") this.play({ type: "Wait" });
     else if (key === ">" || key === "g") this.takeStairs();
     else if (key === "b" || key === "i") this.openModal({ view: "bag" });
@@ -650,6 +797,9 @@ class GameApp {
     const slot = bagSlotForKey(event.code);
     if (key === "escape" || key === "backspace") {
       this.closeModal();
+    } else if (modal.view === "route") {
+      this.routeKey(event, key);
+      return;
     } else if (modal.view === "stairs") {
       // A key still held from walking onto the stairs never answers the question.
       if (!event.repeat && (key === "enter" || key === " " || key === "y" || key === ">" || key === "g")) this.descend();
@@ -690,7 +840,14 @@ class GameApp {
     else if (action === "modal-backdrop") {
       if (event.target === target) this.closeModal();
     } else if (this.phase !== "playing") return;
-    else if (action === "inspect-bag") this.openItem({ kind: "bag", slot: Number(target.dataset.slot) }, this.modal?.view === "bag" ? "bag" : undefined);
+    else if (action === "route") this.openRoute();
+    else if (action === "bag") this.openModal({ view: "bag" });
+    else if (action === "target") this.faceTarget();
+    else if (action === "stairs" || action === "loot" || action === "here") this.selectLandmark(action);
+    else if (action === "travel") this.travel();
+    else if (action === "chart" && target instanceof HTMLCanvasElement && this.snapshot && this.modal?.view === "route") {
+      this.selectRoute(chartPoint(this.snapshot, target, event.clientX, event.clientY, this.modal.cursor));
+    } else if (action === "inspect-bag") this.openItem({ kind: "bag", slot: Number(target.dataset.slot) }, this.modal?.view === "bag" ? "bag" : undefined);
     else if (action === "inspect-equipment") {
       this.openItem({ kind: "equipment", slot: target.dataset.slot as EquipmentSlot }, this.modal?.view === "bag" ? "bag" : undefined);
     } else if (action === "use-item") this.useSelected();
@@ -732,11 +889,12 @@ class GameApp {
         } else if (this.onPad(button)) {
           delay = window.setTimeout(() => {
             interval = window.setInterval(() => {
-              if (this.phase !== "playing" || this.modal || !this.onPad(button)) stop();
+              if (this.phase !== "playing" || this.modal || this.auto || !this.onPad(button, true)) stop();
             }, PAD_REPEAT_MS);
           }, PAD_REPEAT_DELAY_MS);
         }
       });
+      window.addEventListener("blur", stop);
       for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) button.addEventListener(type, stop);
       button.addEventListener("contextmenu", (event) => event.preventDefault());
     }
@@ -796,7 +954,7 @@ class GameApp {
   }
 
   /** Runs a touch control; returns whether holding it down should repeat it. */
-  private onPad(button: HTMLButtonElement): boolean {
+  private onPad(button: HTMLButtonElement, repeat = false): boolean {
     if (this.modal) return false;
     const direction = button.dataset.dir as Direction | undefined;
     if (direction && this.dashArmed) {
@@ -804,14 +962,12 @@ class GameApp {
       return false;
     }
     if (direction) {
-      this.step(direction, false);
-      return !this.turnMode;
+      return this.step(direction, false);
     }
     switch (button.dataset.pad) {
       case "attack":
         this.disarmDash();
-        this.play({ type: "Attack" });
-        return true;
+        return this.attack(repeat);
       case "wait":
         this.disarmDash();
         this.play({ type: "Wait" });
@@ -836,6 +992,8 @@ class GameApp {
     if (!this.snapshot || (this.phase !== "playing" && modal.view !== "settings")) return;
     this.stopAuto();
     this.dashArmed = false;
+    this.directionKeys.reset();
+    this.heldStep = this.heldTarget = undefined;
     this.modal = modal;
     this.render();
   }

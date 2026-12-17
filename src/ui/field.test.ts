@@ -1,0 +1,65 @@
+import { describe, expect, it } from "vitest";
+import { GameEngine } from "../core/GameEngine";
+import { enemy, loadTestContent, smallGrid, withChanges } from "../core/fixtures/testWorkbooks";
+import { criticalDamage, strikeRange } from "../core/melee";
+import { contacts, nextTarget } from "./field";
+
+function game() {
+  const defaults = withChanges((book) => {
+    book.enemies.set(1, enemy({ maxHp: 12, attack: 6, speed: 2 }));
+    book.grids.set(1, smallGrid({ placements: [["enemy", 1, 2, 1], ["enemy", 1, 1, 2]] }));
+  });
+  return new GameEngine(loadTestContent({ defaults }).catalog, "scenario-001", { seed: 11 });
+}
+
+describe("field contacts", () => {
+  it("cycles only adjacent targets with free turns, without rolling attacks", () => {
+    const engine = game();
+    const before = engine.snapshot();
+    const random = engine.serializableState().random;
+    const visible = contacts(before);
+    expect(visible.find((contact) => contact.targeted)?.direction).toBe("south");
+    expect(visible[0]).toMatchObject({ danger: true, incoming: { min: 4, max: 6 }, outgoing: { min: 3, max: 5 } });
+    const next = nextTarget(visible)!;
+    expect(next.direction).toBe("east");
+    const result = engine.dispatch({ type: "Turn", direction: next.direction });
+    expect(result.snapshot.turn).toBe(before.turn);
+    expect(nextTarget(contacts(result.snapshot))?.direction).toBe("south");
+    expect(engine.serializableState().random).toEqual(random);
+    expect(result.events.some((event) => event.type === "AttackMade")).toBe(false);
+  });
+
+  it("does not describe remembered enemies or offer to face through a wall corner", () => {
+    const snapshot = game().snapshot();
+    const right = snapshot.entities.find((entity) => entity.kind === "enemy" && entity.position.x === 2)!;
+    right.position = { x: 2, y: 2 };
+    snapshot.map.cells[1][2] = "tile-002";
+    snapshot.visible[2] = "00100";
+    expect(contacts(snapshot)).toMatchObject([{ direction: "southeast", reachable: false, targeted: false }]);
+    expect(nextTarget(contacts(snapshot))).toBeUndefined();
+    snapshot.visible[2] = "00000";
+    expect(contacts(snapshot)).toEqual([]);
+  });
+
+  it("does not turn to a lone enemy that is already targeted", () => {
+    const snapshot = game().snapshot();
+    snapshot.visible[1] = "01000";
+    expect(contacts(snapshot)).toMatchObject([{ targeted: true }]);
+    expect(nextTarget(contacts(snapshot))).toBeUndefined();
+  });
+
+  it("reports the engine's inclusive range, not the upcoming random roll or the critical amount", () => {
+    expect(strikeRange(2, 100)).toEqual({ min: 1, max: 1 });
+    expect(strikeRange(5, 2)).toEqual({ min: 3, max: 3 });
+    expect(strikeRange(14, 2)).toEqual({ min: 9, max: 15 });
+    expect(criticalDamage(5)).toBe(8);
+    const engine = game();
+    const target = contacts(engine.snapshot()).find((contact) => contact.targeted)!;
+    const hit = engine.attack().events.find((event) => event.type === "DamageDealt");
+    if (hit?.type !== "DamageDealt") throw new Error("No melee damage");
+    const scale = hit.critical ? criticalDamage : (value: number) => value;
+    expect(hit.defenderId).toBe(target.enemy.id);
+    expect(hit.amount).toBeGreaterThanOrEqual(scale(target.outgoing.min));
+    expect(hit.amount).toBeLessThanOrEqual(scale(target.outgoing.max));
+  });
+});

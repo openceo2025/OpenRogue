@@ -1,6 +1,11 @@
 import { describeItem, itemCategoryLabel, itemDisplayName, itemSummary } from "../core/itemText";
-import type { EquipmentSlot, GameMessage, GameSnapshot, InventoryItem, TileDefinition } from "../core/types";
+import type { EquipmentSlot, GameMessage, GameSnapshot, InventoryItem, Position } from "../core/types";
 import { formatWorkbookIssue, type WorkbookReport } from "../core/workbook/resolve";
+import { positionsEqual } from "../core/geometry";
+import { drawChart } from "./chart";
+import { ARROWS, contacts, nextTarget } from "./field";
+import { landmarks, knownRoute, routeWarning } from "./route";
+import { paintEntrance } from "./entrance";
 import type { ArtLibrary } from "./art";
 import type { BestRecord } from "./bestRecords";
 import { ANIMATION_SPEED_CHOICES, KEY_CHORD_CHOICES, type Settings } from "./settings";
@@ -14,6 +19,7 @@ export type ModalState =
   | { view: "menu" }
   | { view: "help" }
   | { view: "stairs" }
+  | { view: "route"; cursor: Position }
   | { view: "settings" };
 
 /** A suspended run shown on the title screen. */
@@ -51,6 +57,7 @@ export interface HudView {
   turnMode: boolean;
   /** The next direction dashes instead of stepping. */
   dashArmed: boolean;
+  walking: boolean;
   settings: Settings;
   /** The run is saved as it is played, so leaving it for the title screen keeps it. */
   suspendable: boolean;
@@ -58,7 +65,6 @@ export interface HudView {
 
 interface HudOptions {
   library: ArtLibrary;
-  tiles: Map<string, TileDefinition>;
 }
 
 const SLOT_LABELS: Record<EquipmentSlot, string> = { weapon: "武器", armor: "防具" };
@@ -79,7 +85,7 @@ const GEAR = "⚙&#xFE0E;";
 /** The HTML around the play area: status, equipment, bag, map, log, touch controls, dialogs, and title and result screens. */
 export class Hud {
   private readonly elements = {} as Record<
-    "statusBar" | "stage" | "gameRoot" | "sidebar" | "strip" | "overlay" | "banner" | "toast" | "modal" | "turnButton" | "dashButton" | "stairsButton",
+    "statusBar" | "stage" | "gameRoot" | "sidebar" | "strip" | "overlay" | "banner" | "toast" | "modal" | "turnButton" | "dashButton" | "stairsButton" | "field",
     HTMLElement
   > & { minimapPanel: HTMLCanvasElement };
   private workbookHtml = "";
@@ -115,10 +121,11 @@ export class Hud {
         <button id="stairs-button" type="button" data-action="descend" hidden></button>
         <div id="toast" role="status"></div>
       </main>
+      <section id="field" aria-label="戦況"></section>
       <div id="overlay" hidden></div>
       <aside id="sidebar"></aside>
       <section id="info-panel">
-        <canvas id="minimap-panel" width="240" height="160" aria-label="探索したフロアの地図"></canvas>
+        <button id="map-button" type="button" data-action="route" aria-label="探索地図を拡大"><canvas id="minimap-panel" width="300" height="200"></canvas></button>
         <div id="message-strip" data-action="menu" aria-live="polite"></div>
       </section>
       <nav id="pad" aria-label="タッチ操作">
@@ -140,6 +147,7 @@ export class Hud {
     Object.assign(this.elements, {
       statusBar: find("#status-bar"),
       stage: find("#stage"),
+      field: find("#field"),
       gameRoot: find("#game-root"),
       sidebar: find("#sidebar"),
       strip: find("#message-strip"),
@@ -173,6 +181,7 @@ export class Hud {
 
   render(view: HudView): void {
     const { snapshot, settings } = view;
+    this.elements.field.innerHTML = this.fieldHtml(view);
     this.elements.statusBar.innerHTML = this.statusBarHtml(snapshot);
     this.elements.sidebar.innerHTML = this.sidebarHtml(view);
     this.elements.strip.innerHTML = `<ol>${snapshot.messages.slice(-6).map(messageItem).join("")}</ol>`;
@@ -183,8 +192,8 @@ export class Hud {
     this.root.classList.toggle("map-open", settings.showMap);
     if (settings.showMap) {
       const sideMap = this.elements.sidebar.querySelector<HTMLCanvasElement>("canvas.minimap");
-      if (sideMap) this.drawMinimap(sideMap, snapshot);
-      this.drawMinimap(this.elements.minimapPanel, snapshot);
+      if (sideMap) drawChart(sideMap, snapshot, this.goalTileId);
+      drawChart(this.elements.minimapPanel, snapshot, this.goalTileId);
     }
     const stairs = snapshot.onStairs && !view.modal;
     this.elements.stairsButton.hidden = !stairs;
@@ -218,21 +227,24 @@ export class Hud {
     overlay.hidden = false;
     overlay.className = "title";
     overlay.innerHTML = `
+      <canvas class="entrance" width="512" height="286" aria-hidden="true"></canvas>
       <div class="overlay-card${again ? " settled" : ""}">
+        <div class="title-hero">${this.options.library.spriteHtml(snapshot.player.artKey, "player", 72)}</div>
         <p class="eyebrow">Open Rogue</p>
         <h1>${escapeHtml(snapshot.scenarioName)}</h1>
         <p class="objective">${escapeHtml(snapshot.objective)}</p>
         ${scenarioPicker(view)}
-        <ul class="tips">
-          <li><b>向いてから攻撃。</b> 敵に向かって歩くと、その方を向くだけです。<kbd>F</kbd>キーか<b>攻撃</b>ボタンで攻撃します。</li>
-          <li><b>空振りで間合いを計る。</b> 何もない所を攻撃しても1ターン進むので、近づいてくる敵に先手を取れます。</li>
-          <li><b>装備を整える。</b> バッグの武器や防具を使うと装備できます。道具は調べると効果がすべて分かります。</li>
-          <li class="touch-tip"><b>マップをタップ。</b> 触れた方向を向き、指を滑らせて向きを変え、離すと1歩進みます。</li>
-        </ul>
         ${titleActions(resume)}
+        <p class="first-move">敵の方を向き、<span class="keyboard-only"><kbd>F</kbd> か</span>「攻撃」で一撃。<br class="narrow-break">空振りも1ターン使います。</p>
         ${best ? `<p class="best">これまでの最高：${best.deepestFloor}階 · レベル${best.highestLevel}${best.clears > 0 ? ` · 脱出${best.clears}回` : ""}</p>` : ""}
       </div>`;
+    this.repaintTitle();
     if (pickerFocused) overlay.querySelector<HTMLElement>(".scenario-choice.selected")?.focus();
+  }
+
+  repaintTitle(): void {
+    const entrance = this.elements.overlay.querySelector<HTMLCanvasElement>(".entrance");
+    if (entrance) paintEntrance(entrance);
   }
 
   showResult(snapshot: GameSnapshot, record: BestRecord): void {
@@ -338,12 +350,12 @@ export class Hud {
         <div class="gear-slots">${this.gearSlotsHtml(snapshot)}</div>
       </section>
       <section class="panel bag">
-        <h2>バッグ <small>${snapshot.inventory.length} / ${snapshot.bagSize}</small></h2>
-        <div class="bag-grid compact">${this.bagSlotsHtml(snapshot, 28, false)}</div>
+        <h2><button class="bag-open" data-action="bag" type="button">バッグ <kbd>B</kbd></button><small>${snapshot.inventory.length} / ${snapshot.bagSize}</small></h2>
+        <div class="bag-grid compact">${this.bagSlotsHtml(snapshot, 24, false)}</div>
       </section>
       <section class="panel map">
-        <h2>地図</h2>
-        <canvas class="minimap" width="300" height="190" aria-label="探索したフロアの地図"></canvas>
+        <h2>探索地図 <small>押して行き先を選ぶ</small></h2>
+        <button class="map-open-button" type="button" data-action="route" aria-label="探索地図を拡大"><canvas class="minimap" width="300" height="190"></canvas></button>
       </section>
       <section class="panel log">
         <h2>ログ</h2>
@@ -372,7 +384,7 @@ export class Hud {
   }
 
   private bagSlotsHtml(snapshot: GameSnapshot, iconSize: number, withNames: boolean): string {
-    return Array.from({ length: snapshot.bagSize }, (_, slot) => {
+    return Array.from({ length: withNames ? snapshot.bagSize : Math.min(10, snapshot.bagSize) }, (_, slot) => {
       const item = snapshot.inventory[slot];
       const key = slotKey(slot);
       const keyHtml = key ? `<kbd>${key}</kbd>` : "";
@@ -398,7 +410,12 @@ export class Hud {
     if (view.modal.view === "settings" && this.renderedModal === "settings") return;
     modal.hidden = false;
     let body: string;
+    let path: Position[] | undefined;
     switch (view.modal.view) {
+      case "route":
+        path = knownRoute(view.snapshot, view.modal.cursor, this.goalTileId);
+        body = this.routeHtml(view.snapshot, view.modal.cursor, path);
+        break;
       case "item":
         body = this.itemModalHtml(view.snapshot, view.modal.source, view.modal.returnTo === "bag");
         break;
@@ -425,6 +442,10 @@ export class Hud {
         break;
     }
     modal.innerHTML = `<div class="modal-backdrop" data-action="modal-backdrop"><div class="modal-card ${view.modal.view}-card" role="dialog" aria-modal="true">${body}</div></div>`;
+    if (view.modal.view === "route") {
+      const canvas = modal.querySelector<HTMLCanvasElement>("#chart");
+      if (canvas) drawChart(canvas, view.snapshot, this.goalTileId, view.modal.cursor, path);
+    }
     this.renderedModal = view.modal.view;
   }
 
@@ -486,36 +507,91 @@ export class Hud {
       <div class="workbook">${this.workbookHtml}</div>`;
   }
 
-  private drawMinimap(canvas: HTMLCanvasElement, snapshot: GameSnapshot): void {
-    const context = canvas.getContext("2d");
-    if (!context) return;
-    const { map } = snapshot;
-    const cell = Math.max(1, Math.floor(Math.min(canvas.width / map.width, canvas.height / map.height)));
-    const left = Math.floor((canvas.width - map.width * cell) / 2);
-    const top = Math.floor((canvas.height - map.height * cell) / 2);
-    context.clearRect(0, 0, canvas.width, canvas.height);
-    context.fillStyle = "rgba(6, 7, 11, 0.9)";
-    context.fillRect(0, 0, canvas.width, canvas.height);
-    for (let y = 0; y < map.height; y += 1) {
-      for (let x = 0; x < map.width; x += 1) {
-        if (snapshot.explored[y][x] !== "1") continue;
-        const tile = this.options.tiles.get(map.cells[y][x]);
-        const visible = snapshot.visible[y][x] === "1";
-        context.fillStyle =
-          tile?.id === this.goalTileId ? "#ffcd75" : tile?.blocks ? (visible ? "#4d5a86" : "#2c3350") : visible ? "#8d9ab4" : "#4a5366";
-        context.fillRect(left + x * cell, top + y * cell, cell, cell);
+  /** A short prompt at the decision point, not a second combat log. */
+  private fieldHtml(view: HudView): string {
+    const { snapshot, turnMode, dashArmed } = view;
+    const { player } = snapshot;
+    const visible = contacts(snapshot);
+    const focus = visible.find((entry) => entry.targeted) ?? visible[0];
+    const arrows = ARROWS[player.facing];
+    const picture = focus?.enemy ?? player;
+    let title = `${snapshot.map.name} · ${snapshot.floor}階`;
+    let health = "";
+    let note: string;
+    let action = "";
+    if (focus && focus.enemy.stats) {
+      const { enemy, outgoing, incoming, distance, direction, targeted, reachable } = focus;
+      const range = ({ min, max }: typeof outgoing) => min === max ? String(min) : `${min}〜${max}`;
+      title = `${ARROWS[direction]} ${enemy.name}`;
+      health = `HP ${focus.enemy.stats.hp}/${focus.enemy.stats.maxHp}`;
+      const speed = (enemy.speed ?? 1) > 1 ? `${enemy.speed}回行動` : "";
+      if (targeted) {
+        note = `目安　与${range(outgoing)}・被${range(incoming)}${speed ? ` ×${enemy.speed}` : ""}`;
+      } else if (reachable) {
+        note = "今は空振り。「向く」で照準";
+      } else if (distance === 1) {
+        note = "壁の角ごしには届かない";
+      } else {
+        note = `${distance}マス先・射程外${speed ? `　${speed}` : ""}`;
       }
+      if (nextTarget(visible)) {
+        action = `<button data-action="target" type="button">${targeted ? "切替" : "向く"} <kbd>X</kbd></button>`;
+      }
+    } else if (snapshot.onStairs) {
+      note = snapshot.floor === snapshot.floorCount ? "出口に到着" : "次の階へ進めます";
+    } else if (snapshot.fullness && snapshot.fullness.value <= snapshot.fullness.max / 5) {
+      note = "空腹です。バッグに食料は？";
+    } else if (snapshot.turn > 5) {
+      note = `${arrows} 向き　${snapshot.turn}ターン・撃破 ${snapshot.progress.kills}`;
+    } else {
+      note = `${arrows} 向き　敵を向いて攻撃`;
     }
-    for (const entity of snapshot.entities) {
-      const { x, y } = entity.position;
-      if (entity.kind === "enemy" && snapshot.visible[y]?.[x] === "1") context.fillStyle = "#ff5f5f";
-      else if (entity.kind === "item" && snapshot.explored[y]?.[x] === "1") context.fillStyle = "#73eff7";
-      else continue;
-      context.fillRect(left + x * cell, top + y * cell, cell, cell);
+    if (turnMode) note = "向き固定中：移動せず方向だけ変更";
+    if (dashArmed) note = "走る方向を選ぶ";
+    if (view.walking) {
+      title = "経路を移動中";
+      note = "画面に触れるかキーで停止";
+      action = "";
     }
-    const { x, y } = snapshot.player.position;
-    context.fillStyle = "#ffffff";
-    context.fillRect(left + x * cell - 1, top + y * cell - 1, cell + 2, cell + 2);
+    const lethal = visible.some((entry) => entry.danger);
+    return `<span class="field-icon">${this.options.library.spriteHtml(picture.artKey, picture.kind, 40)}</span>
+      <div class="field-text">
+        <strong><b>${escapeHtml(title)}</b>${health ? `<small>${escapeHtml(health)}</small>` : ""}</strong>
+        <span>${escapeHtml(note)}</span>
+      </div>
+      ${lethal || focus?.targeted ? `<span class="in-range${lethal ? " danger" : ""}">${lethal ? "致死注意" : "射程内"}${focus?.targeted ? " <kbd>F</kbd>" : ""}</span>` : ""}
+      ${action}<button data-action="route" type="button" aria-label="探索地図を開く">地図 <kbd>L</kbd></button>`;
+  }
+
+  private routeHtml(snapshot: GameSnapshot, cursor: Position, path: Position[] | undefined): string {
+    const { stairs, items } = landmarks(snapshot, this.goalTileId);
+    const { x, y } = cursor;
+    const isHere = (point: Position) => positionsEqual(point, cursor);
+    const known = snapshot.explored[y]?.[x] === "1";
+    const item = known && snapshot.entities.find((entry) => entry.kind === "item" && isHere(entry.position));
+    const name = !known ? "未探索" : isHere(snapshot.player.position) ? "現在地" : stairs.some(isHere) ? "階段"
+      : item ? itemDisplayName(item) : path ? "目的地" : "移動できない場所";
+    const warning = routeWarning(snapshot);
+    const hint = warning ?? (path === undefined ? "見つけた通り道だけを選べます。" :
+      path.length === 0 ? "地図をタップ、または矢印キーで行き先を選択。" : "敵や新しい部屋を見つけたら止まります。");
+    const { width, height } = snapshot.map;
+    const scale = Math.max(1, Math.floor(880 / Math.max(width, height)));
+    return `
+      <header class="modal-head"><h2>探索地図 <small>${snapshot.floor}階</small></h2>
+        <button type="button" class="icon-button" data-action="close-modal" aria-label="閉じる">✕</button></header>
+      <div class="chart-wrap">
+        <canvas id="chart" data-action="chart" width="${width * scale}" height="${height * scale}" aria-label="地図上で目的地を選ぶ"></canvas>
+      </div>
+      <div class="chart-tools">
+        <button type="button" data-action="here">現在地</button>
+        <button type="button" data-action="stairs"${stairs.length ? "" : " disabled"}>階段</button>
+        <button type="button" data-action="loot"${items.length ? "" : " disabled"}>道具 ${items.length}</button>
+        <span>敵</span>
+      </div>
+      <div class="chart-summary"><div><strong>${escapeHtml(name)}${path?.length ? `　${path.length}歩` : ""}</strong>
+        <p class="hint">${escapeHtml(hint)}</p></div>
+        <button type="button" class="primary-button" data-action="travel"${!path?.length || warning ? " disabled" : ""}>移動する <kbd>Enter</kbd></button>
+      </div>`;
   }
 }
 
@@ -630,7 +706,7 @@ function settingsHtml(settings: Settings): string {
       <label class="setting-label" for="${id}"><span>${label}</span><output id="${id}-value" for="${id}">${settings[key]}%</output></label>
       <input type="range" id="${id}" min="0" max="100" step="5" value="${settings[key]}" data-setting="${key}">
     </div>`;
-  const toggle = (id: string, key: "confirmStairs" | "showMap" | "tapToMove", label: string, note: string) => `
+  const toggle = (id: string, key: "confirmStairs" | "showMap" | "tapToMove" | "lighting", label: string, note: string) => `
     <label class="setting toggle" for="${id}">
       <span class="setting-text"><b>${label}</b><small>${note}</small></span>
       <input type="checkbox" role="switch" id="${id}" data-setting="${key}"${settings[key] ? " checked" : ""}>
@@ -648,6 +724,7 @@ function settingsHtml(settings: Settings): string {
     ${slider("setting-effects", "effectsVolume", "効果音")}
     <h3>プレイ</h3>
     ${toggle("setting-stairs", "confirmStairs", "階段で確認する", "オフにすると、階段に乗った時点で下ります。")}
+    ${toggle("setting-lighting", "lighting", "迷宮の光と影", "オフにすると、地形を元のドット絵の色で表示します。")}
     ${toggle("setting-map", "showMap", "地図を表示する", "探索したフロアを画面の横か下に表示します。<kbd>M</kbd>キーでも切り替えられます。")}
     <div class="setting">
       <label class="setting-text" for="setting-speed"><b>演出の速さ</b><small>歩く、攻撃するなどの動きの速さです。ダッシュと足踏みも速くなります。</small></label>
@@ -675,6 +752,9 @@ function helpHtml(): string {
       <li>攻撃は、向いている方向の1マスを攻撃します。何もなくても1ターン進みます。</li>
       <li>敵に攻撃されると、その敵の方を向きます。そのまま攻撃すれば反撃できます。</li>
       <li>近づいてくる敵には、空振りや待機で間合いを計り、先に攻撃しましょう。</li>
+      <li>戦況欄の「与」は与えるダメージ、「被」は受けるダメージの目安です。通常の一撃分で、会心は含みません。「×2」なら敵は2回行動します。射程内なら「攻撃」でその敵を狙えます。</li>
+      <li>「向く」「切替」は隣接する敵に向き直るだけで、ターンを使いません。致死注意は隣の敵の一連の攻撃がすべて会心なら倒され得るときの警告です。</li>
+      <li>「地図」で探索済みの行き先を選び、「移動する」で歩きます。歩数分のターンを使い、敵が見えた時や道具を拾った時などに止まります。途中で止めるにはタップかキーを押します。</li>
       <li>速さ2の敵は1ターンに2回行動します。走って逃げ切ることはできません。</li>
       <li>階段に乗ると、下りるかどうかを聞かれます。上の階には戻れません。</li>
       <li>どの画面でも、見える範囲は周りの17×11マスで同じです。スマホでもPCでも難しさは変わりません。</li>
@@ -684,6 +764,8 @@ function helpHtml(): string {
       <tr><th>移動</th><td><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>、矢印キー、テンキー</td></tr>
       <tr><th>斜め移動</th><td>方向キーを2つ同時に（<kbd>↑</kbd>+<kbd>→</kbd>など）、または片方を押したままもう片方 · <kbd>Q</kbd><kbd>E</kbd><kbd>Z</kbd><kbd>C</kbd>、テンキー</td></tr>
       <tr><th>向きだけ</th><td><kbd>Shift</kbd>+方向、または<kbd>T</kbd>で向き固定</td></tr>
+      <tr><th>敵を向く</th><td><kbd>X</kbd>で隣接する敵の方を向く・切り替える</td></tr>
+      <tr><th>探索地図</th><td><kbd>L</kbd>で開閉 · 矢印で選択 · <kbd>G</kbd> 階段 · <kbd>I</kbd> 道具 · <kbd>Enter</kbd> で移動</td></tr>
       <tr><th>攻撃</th><td><kbd>F</kbd>または<kbd>Enter</kbd></td></tr>
       <tr><th>待機</th><td><kbd>Space</kbd>またはテンキーの<kbd>5</kbd></td></tr>
       <tr><th>ダッシュ</th><td><kbd>V</kbd>を押してから方向 · 通路は曲がり角に沿って進み、敵が見えた時、道具や階段の隣、分かれ道、部屋の入口で止まります</td></tr>
@@ -696,7 +778,7 @@ function helpHtml(): string {
     <ul class="effects">
       <li>マップに触れるとその方向を向き、指を滑らせると向きが変わり、離すとその方向へ1歩進みます。</li>
       <li>パッドでも移動できます。中央の「向き」を押すと向き固定になり、パッドで向きだけ変えられます。</li>
-      <li>「攻撃」で攻撃、「待機」で1ターン待ち、「バッグ」で装備と道具を確認します。押し続けると連続で動きます。</li>
+      <li>「攻撃」で攻撃、「待機」で1ターン待ち、「バッグ」で装備と道具を確認します。攻撃の長押しは同じ敵を狙える間だけ続きます。</li>
       <li>「走る」を押してから方向を押すとダッシュします。「待機」を長押しすると足踏みします。どちらも、画面のどこかに触れると止まります。</li>
       <li>階段の上では「階段を下りる」をタップします。${GEAR}で設定を開きます。</li>
     </ul>`;
