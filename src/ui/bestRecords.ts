@@ -23,7 +23,7 @@ const LEGACY_KEY = "open-rogue.best-record";
 export class BestRecords {
   constructor(
     private readonly startScenarioId: string,
-    private readonly storage: Storage | undefined = browserStorage(),
+    private readonly storage: Storage | undefined | null = browserStorage(),
   ) {}
 
   /** A scenario's record. The start scenario also reads the record kept before scenarios could be chosen. */

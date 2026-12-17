@@ -28,7 +28,7 @@ Open Rogue is not:
 - a general-purpose 2D or 3D game engine;
 - a chat wrapper that produces uninspectable game code;
 - an AI client: Open Rogue itself does not call AI models or embed an assistant (see Decision Record);
-- a data editor: the spreadsheet application is the editor (see Decision Record);
+- a general-purpose data editor: the browser's small entity workshop writes the same .fods format (see Decision Record);
 - an asset generator with a weak game attached;
 - a Pyxel or Phaser product whose identity depends on one renderer;
 - a marketplace, social network, or multiplayer platform before the authoring loop works.
@@ -57,10 +57,16 @@ This restates the owner's original concept. The original specification document 
 - Either workbook may be edited in any spreadsheet application or by an external AI agent (see No Built-In AI).
 - This supersedes conflicting guidance below, including JSON as the canonical content format, string IDs, and rejecting all content when any part is invalid.
 
+### 2026-12-17: In-Browser Workshop For Characters, Enemies And Items
+
+- At the owner's explicit request, the title screen also offers a browser editor for player, enemy, and item records and their drawings. This is a narrow exception to the September decision below. The spreadsheet remains the full editor for scenarios, maps, and other data.
+- The browser workshop edits a local copy of an override .fods. It never rewrites a source file, mutates the normal game, or keeps test runs in normal save/record slots. Export stays interoperable with the canonical workbook loader.
+- The project may choose built-in encounter tables or a fixed practice room to try entities. Neither option introduces an alternate engine, content format, or AI integration.
+
 ### 2026-09-13: The Spreadsheet Application Is The Editor
 
-- Creators edit the workbooks in a spreadsheet application such as LibreOffice Calc. Open Rogue does not build its own form, map, or data editor, and has no in-app undo/redo; the spreadsheet application and version control provide editing history.
-- The game never writes to a creator's workbooks. It reads them, reports problems by workbook, sheet, and cell, and reloads when they are saved.
+- The full authoring workflow is in a spreadsheet application such as LibreOffice Calc; see the December 17 exception for entity records. Open Rogue does not have a map editor or general-purpose workbook editor.
+- The game never overwrites a creator's workbook file. It reads workbooks, reports problems by workbook, sheet, and cell, and reloads when they are saved. The workshop explicitly exports a separate override file.
 - Authoring work goes into the workbook format, its documentation and in-sheet guidance, diagnostics, and the save-and-play loop.
 - This supersedes the earlier plans for editor operations, editor screens, and in-app undo/redo.
 
@@ -199,7 +205,7 @@ Use an explicit, documented, versioned format. Support export early. Cloud featu
 
 Do not start another framework rewrite merely because the current UI is incomplete. TypeScript plus a browser runtime is easy for agents to inspect, test, automate, and distribute. Keep Vite and Phaser while they serve the first vertical slice. Phaser is a replaceable play-surface adapter, not a domain dependency.
 
-Do not build editor screens (see Decision Record). Introduce a component UI framework only if the game's own UI outgrows plain DOM rendering. Consider a desktop wrapper only after real users demonstrate a need for deeper filesystem integration or offline packaging. Do not move the core model into Phaser, React, Electron, Tauri, Godot, or another framework.
+Do not grow the entity workshop into a general editor (see Decision Record). Introduce a component UI framework only if the game's own UI outgrows plain DOM rendering. Consider a desktop wrapper only after real users demonstrate a need for deeper filesystem integration or offline packaging. Do not move the core model into Phaser, React, Electron, Tauri, Godot, or another framework.
 
 ### Workbook Contract
 
@@ -219,7 +225,7 @@ Do not build editor screens (see Decision Record). Introduce a component UI fram
 
 ### Authoring Contract
 
-The spreadsheet application is the editor. Open Rogue supports it with:
+The spreadsheet application is the full editor. Open Rogue's optional workshop covers entity data, and it also supports spreadsheets with:
 
 - a default workbook that doubles as the template, with a note column explaining each field;
 - `docs/workbook-format.md` and README sheets inside both workbooks;
@@ -408,7 +414,7 @@ While changing code:
 
 - keep `src/core` free of Phaser, DOM, storage, network, and UI-framework dependencies;
 - do not add built-in AI features, AI provider SDKs, or AI credentials (see Decision Record);
-- do not build in-app data editors (see Decision Record);
+- keep the workshop limited to the entity editing approved in the Decision Record;
 - make content changes through the canonical workbooks under `public/content`, never by editing `dist`;
 - never regenerate `public/content/default/default.fods` from scratch: read it, change it, and write it back (see `docs/plan/handover.md`);
 - extend the workbook parser, `docs/workbook-format.md`, and tests before relying on new content fields;

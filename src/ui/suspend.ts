@@ -39,8 +39,8 @@ const VERSION = 1;
 export class SuspendStore {
   readonly available: boolean;
 
-  constructor(private readonly storage: Storage | undefined = browserStorage()) {
-    this.available = storage !== undefined;
+  constructor(private readonly storage: Storage | undefined | null = browserStorage()) {
+    this.available = storage != null;
   }
 
   /** The saved run of a scenario, or undefined when there is none or it cannot be read. */

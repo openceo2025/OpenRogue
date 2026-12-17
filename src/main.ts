@@ -14,7 +14,10 @@ import { BestRecords } from "./ui/bestRecords";
 import { Hud, type ItemSource, type ModalState, type TitleScenario } from "./ui/hud";
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, speedScale, type Settings } from "./ui/settings";
 import { SuspendStore, type RunIdentity, type RunSummary, type StoredRun } from "./ui/suspend";
+import type { StudioSources, Trial } from "./core/studio";
+import type { Studio } from "./ui/studio";
 import "./styles.css";
+import "./ui/studioEntry.css";
 
 const KEY_REPEAT_MS = 110;
 const KEY_HOLD_DELAY_MS = 240;
@@ -58,6 +61,10 @@ const DIAGONAL_KEYS: Record<string, Direction> = {
 
 type Phase = "loading" | "title" | "playing" | "ended";
 
+type SessionMode =
+  | { studio: () => void; studioOpen: () => boolean }
+  | { trial: Trial; leave: () => void };
+
 /** Connects the engine, the Phaser play surface, and the HTML interface, and turns keys, clicks, and touches into commands. */
 class GameApp {
   private engine?: GameEngine;
@@ -81,7 +88,9 @@ class GameApp {
   private readonly offered: string[];
   /** The scenario chosen on the title screen, and the one being played. */
   private scenarioId: string;
-  private readonly suspends = new SuspendStore();
+  private readonly suspends: SuspendStore;
+  private readonly listeners = new AbortController();
+  private sizeObserver?: ResizeObserver;
   private readonly records: BestRecords;
   /** The run being saved, with its command tokens before and on the current floor. */
   private saving?: { identity: RunIdentity; before: string; tail: string; commandCount: number };
@@ -96,16 +105,20 @@ class GameApp {
 
   constructor(
     private readonly content: LoadedGameContent,
-    root: HTMLElement,
+    private readonly root: HTMLElement,
+    private readonly mode: SessionMode,
   ) {
     const { pack, scenarios } = content.catalog;
     this.hash = contentHash(pack);
     const listed = [...scenarios.values()].filter((scenario) => scenario.listed && scenario.id !== pack.entryScenarioId);
     this.offered = [pack.entryScenarioId, ...listed.map((scenario) => scenario.id).sort()];
-    this.scenarioId = rememberedScenario(this.offered);
-    this.records = new BestRecords(pack.entryScenarioId);
+    const trial = "trial" in mode;
+    this.scenarioId = trial ? pack.entryScenarioId : rememberedScenario(this.offered);
+    // The trial shares rules, not history. Even if a built-in scenario is tried, no record or save slot is opened.
+    this.suspends = new SuspendStore(trial ? null : undefined);
+    this.records = new BestRecords(pack.entryScenarioId, trial ? null : undefined);
     const library = new ArtLibrary(pack);
-    this.hud = new Hud(root, { library, tiles: content.catalog.tiles });
+    this.hud = new Hud(root, { library, tiles: content.catalog.tiles, trial });
     // The game's title names the browser tab; the interface names the scenario being played.
     document.title = pack.title;
     this.scene = new RogueScene(pack, library, {
@@ -135,24 +148,37 @@ class GameApp {
       input: { keyboard: false, mouse: false, touch: false, gamepad: false },
       scene: this.scene,
     });
-    new ResizeObserver(() => this.resize()).observe(this.hud.stage);
-    window.addEventListener("keydown", (event) => this.onKey(event));
+    this.sizeObserver = new ResizeObserver(() => this.resize());
+    this.sizeObserver.observe(this.hud.stage);
+    const life = { signal: this.listeners.signal };
+    window.addEventListener("keydown", (event) => this.onKey(event), life);
     window.addEventListener("keyup", (event) => {
       this.shiftHeld = event.shiftKey;
       this.directionKeys.release(event.code);
-    });
-    window.addEventListener("blur", () => this.directionKeys.reset());
-    document.addEventListener("click", (event) => this.onClick(event));
-    document.addEventListener("input", (event) => this.onSettingInput(event));
-    document.addEventListener("change", (event) => this.onSettingInput(event));
+    }, life);
+    window.addEventListener("blur", () => this.directionKeys.reset(), life);
+    this.root.addEventListener("click", (event) => this.onClick(event), life);
+    this.root.addEventListener("input", (event) => this.onSettingInput(event), life);
+    this.root.addEventListener("change", (event) => this.onSettingInput(event), life);
     this.bindPad();
     this.bindMapTouch();
     this.applySettings(this.settings);
   }
 
+  destroy(): void {
+    this.listeners.abort();
+    this.sizeObserver?.disconnect();
+    this.directionKeys.reset();
+    this.stopAuto();
+    this.phase = "loading";
+    this.snapshot = undefined;
+    this.game?.destroy(true);
+  }
+
   private onSceneReady(): void {
+    if (this.listeners.signal.aborted) return;
     this.resize();
-    this.newRun(false);
+    this.newRun("trial" in this.mode);
   }
 
   private resize(): void {
@@ -186,6 +212,7 @@ class GameApp {
 
   /** The first run uses the seed from a ?seed= URL parameter when there is one, so a dungeon can be replayed. */
   private nextSeed(): number {
+    if ("trial" in this.mode) return this.mode.trial.seed;
     const requested = new URLSearchParams(window.location.search).get("seed");
     if (!this.engine && requested !== null && /^\d{1,10}$/.test(requested) && Number(requested) <= 0xffffffff) {
       return Number(requested);
@@ -262,6 +289,10 @@ class GameApp {
 
   /** Leaves a run, or the result screen, for the title screen. A run being played stays saved to continue. */
   private toTitle(): void {
+    if ("trial" in this.mode) {
+      this.mode.leave();
+      return;
+    }
     if (this.phase === "playing" && !this.suspends.available) return;
     if (this.phase !== "playing" && this.phase !== "ended") return;
     this.newRun(false);
@@ -285,6 +316,10 @@ class GameApp {
   /** Starts a new run from the title screen, replacing any saved run of the scenario. */
   private beginRun(): void {
     if (!this.snapshot || !this.engine || this.phase !== "title") return;
+    if ("trial" in this.mode) {
+      this.enterRun();
+      return;
+    }
     const identity = this.identity(this.seed);
     this.saving = { identity, before: "", tail: "", commandCount: 0 };
     this.suspends.begin(identity, this.engine.serializableState(), summaryOf(this.snapshot));
@@ -343,6 +378,9 @@ class GameApp {
     this.scene.startBgm();
     this.scene.playSound("se.message");
     this.render();
+    if ("trial" in this.mode) this.hud.toast(this.mode.trial.scenario
+      ? "工房の試遊：この冒険は通常のセーブに残りません。"
+      : "工房の試遊：上の敵を向いて攻撃。道具は左下です。");
   }
 
   /** Sends a command to the engine and shows what happened; resting redraws the interface once for several turns. */
@@ -518,7 +556,7 @@ class GameApp {
 
   private applySettings(settings: Settings, redrawDialog = false): void {
     this.settings = settings;
-    saveSettings(settings);
+    if (!("trial" in this.mode)) saveSettings(settings);
     this.scene.setVolumes(settings.musicVolume / 100, settings.effectsVolume / 100);
     if (!this.auto) this.scene.setPace(this.pace());
     this.directionKeys.setChordMs(settings.keyChordMs);
@@ -568,6 +606,7 @@ class GameApp {
   }
 
   private onKey(event: KeyboardEvent): void {
+    if ("studioOpen" in this.mode && this.mode.studioOpen()) return;
     this.shiftHeld = event.shiftKey;
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     const key = event.key.toLowerCase();
@@ -576,6 +615,7 @@ class GameApp {
       return;
     }
     if (this.phase === "title" || this.phase === "ended") {
+      if ((key === "enter" || key === " ") && event.target instanceof HTMLButtonElement && event.target.dataset.action === "studio") return;
       if (key === "o") {
         this.openModal({ view: "settings" });
       } else if (this.phase === "title" && this.confirmingDiscard && key === "escape") {
@@ -683,6 +723,7 @@ class GameApp {
     else if (action === "keep-run") this.keepRun();
     else if (action === "restart") this.newRun(true);
     else if (action === "to-title") this.toTitle();
+    else if (action === "studio" && this.phase === "title" && "studio" in this.mode) this.mode.studio();
     else if (action === "pick-scenario") this.selectScenario(target.dataset.scenario ?? "");
     else if (action === "settings") this.openModal({ view: "settings" });
     else if (action === "reset-settings") this.applySettings({ ...DEFAULT_SETTINGS }, true);
@@ -701,7 +742,7 @@ class GameApp {
   }
 
   private bindPad(): void {
-    for (const button of document.querySelectorAll<HTMLButtonElement>("#pad button")) {
+    for (const button of this.root.querySelectorAll<HTMLButtonElement>("#pad button")) {
       let delay: number | undefined;
       let interval: number | undefined;
       const stop = () => {
@@ -737,6 +778,7 @@ class GameApp {
           }, PAD_REPEAT_DELAY_MS);
         }
       });
+      this.listeners.signal.addEventListener("abort", stop, { once: true });
       for (const type of ["pointerup", "pointercancel", "lostpointercapture"]) button.addEventListener(type, stop);
       button.addEventListener("contextmenu", (event) => event.preventDefault());
     }
@@ -954,7 +996,7 @@ function rememberScenario(id: string): void {
   }
 }
 
-async function loadContent(): Promise<LoadedGameContent> {
+async function loadContent(): Promise<{ content: LoadedGameContent; sources: StudioSources }> {
   if (import.meta.env.MODE === "standalone") {
     // The standalone build carries its workbooks and sounds in the script instead of fetching them.
     const { loadEmbeddedContent } = await import("./embedded");
@@ -964,7 +1006,7 @@ async function loadContent(): Promise<LoadedGameContent> {
   const defaults: WorkbookSource = { text: defaultText ?? "", source: defaultWorkbook.source, baseUrl: defaultWorkbook.baseUrl };
   const override: WorkbookSource | undefined =
     overrideText === undefined ? undefined : { text: overrideText, source: overrideWorkbook.source, baseUrl: overrideWorkbook.baseUrl };
-  return loadGameContent(defaults, override);
+  return { content: loadGameContent(defaults, override), sources: { defaults, override } };
 }
 
 async function fetchText(url: string, required: boolean): Promise<string | undefined> {
@@ -1001,10 +1043,41 @@ function renderStartupError(error: unknown): void {
 }
 
 void loadContent()
-  .then((content) => {
+  .then(({ content, sources }) => {
     logWorkbookReport(content.report);
-    const root = document.querySelector<HTMLElement>("#app");
+    let root = document.querySelector<HTMLElement>("#app");
     if (!root) throw new Error("The page has no #app element.");
-    new GameApp(content, root).start();
+    let app: GameApp;
+    let studio: Studio | undefined;
+    let opening = false;
+    const mount = (loaded: LoadedGameContent, mode: SessionMode) => {
+      app?.destroy();
+      // Old Phaser renders are torn down on its next frame; don't reuse a container it still owns.
+      const next = document.createElement("div");
+      next.id = "app";
+      root?.replaceWith(next);
+      root = next;
+      app = new GameApp(loaded, next, mode);
+      app.start();
+    };
+    const standard: SessionMode = {
+      studioOpen: () => opening || (studio?.isOpen ?? false),
+      studio: () => {
+        if (opening) return;
+        opening = true;
+        void import("./ui/studio").then(({ Studio }) => {
+          studio ??= new Studio(sources, (test, trial) => {
+            mount(test, { trial, leave: () => {
+              mount(content, standard);
+              studio?.open();
+            } });
+          });
+          studio.open();
+        }).catch(() => {
+          window.alert("工房を開けませんでした。ページを読み直してもう一度お試しください。");
+        }).finally(() => { opening = false; });
+      },
+    };
+    mount(content, standard);
   })
   .catch((error: unknown) => renderStartupError(error));

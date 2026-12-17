@@ -59,6 +59,7 @@ export interface HudView {
 interface HudOptions {
   library: ArtLibrary;
   tiles: Map<string, TileDefinition>;
+  trial: boolean;
 }
 
 const SLOT_LABELS: Record<EquipmentSlot, string> = { weapon: "武器", armor: "防具" };
@@ -112,6 +113,9 @@ export class Hud {
       <main id="stage">
         <div id="game-root"></div>
         <div id="banner" aria-live="polite"></div>
+        ${this.options.trial ? `<button type="button" id="studio-return" data-action="to-title">
+          <span>試遊中</span> 工房へ戻る
+        </button>` : ""}
         <button id="stairs-button" type="button" data-action="descend" hidden></button>
         <div id="toast" role="status"></div>
       </main>
@@ -230,6 +234,9 @@ export class Hud {
           <li class="touch-tip"><b>マップをタップ。</b> 触れた方向を向き、指を滑らせて向きを変え、離すと1歩進みます。</li>
         </ul>
         ${titleActions(resume)}
+        <button type="button" class="studio-entry" data-action="studio">
+          <span aria-hidden="true">◇</span> エディット工房 <small>主人公・敵・道具</small>
+        </button>
         ${best ? `<p class="best">これまでの最高：${best.deepestFloor}階 · レベル${best.highestLevel}${best.clears > 0 ? ` · 脱出${best.clears}回` : ""}</p>` : ""}
       </div>`;
     if (pickerFocused) overlay.querySelector<HTMLElement>(".scenario-choice.selected")?.focus();
@@ -251,10 +258,11 @@ export class Hud {
           <div><dt>倒した数</dt><dd>${snapshot.progress.kills}</dd></div>
           <div><dt>ターン</dt><dd>${snapshot.turn}</dd></div>
         </dl>
-        <p class="best">最高記録：${record.deepestFloor}階 · レベル${record.highestLevel}${record.fastestClear ? ` · 最速脱出 ${record.fastestClear}ターン` : ""}</p>
+        ${this.options.trial ? `<p class="best">工房の試遊は記録されません。</p>` :
+          `<p class="best">最高記録：${record.deepestFloor}階 · レベル${record.highestLevel}${record.fastestClear ? ` · 最速脱出 ${record.fastestClear}ターン` : ""}</p>`}
         <div class="title-actions">
           <button type="button" class="primary-button" data-action="restart">もう一度挑む <kbd>Enter</kbd></button>
-          <button type="button" class="secondary-button" data-action="to-title">タイトルへ <kbd>Esc</kbd></button>
+          <button type="button" class="secondary-button" data-action="to-title">${this.options.trial ? "工房へ戻る" : "タイトルへ"} <kbd>Esc</kbd></button>
         </div>
       </div>`;
   }
@@ -473,11 +481,13 @@ export class Hud {
         <div><dt>倒した数</dt><dd>${snapshot.progress.kills}</dd></div>
         <div><dt>シード</dt><dd>${seed}</dd></div>
       </dl>
-      <p class="hint">URLに <code>?seed=${seed}</code> を付けて開くと、同じダンジョンをもう一度遊べます。</p>
+      <p class="hint">${this.options.trial
+        ? "この試遊は保存されません。もう一度挑むと同じシードで始まります。"
+        : `URLに <code>?seed=${seed}</code> を付けて開くと、同じダンジョンをもう一度遊べます。`}</p>
       <div class="menu-buttons">
         <button type="button" class="secondary-button" data-action="settings">${GEAR} 設定</button>
         <button type="button" class="secondary-button" data-action="help">操作方法</button>
-        ${view.suspendable ? `<button type="button" class="secondary-button" data-action="to-title">タイトルへ</button>` : ""}
+        ${this.options.trial || view.suspendable ? `<button type="button" class="secondary-button" data-action="to-title">${this.options.trial ? "工房へ戻る" : "タイトルへ"}</button>` : ""}
         <button type="button" class="danger-button" data-action="restart">新しいダンジョン</button>
       </div>
       <h3>ログ</h3>

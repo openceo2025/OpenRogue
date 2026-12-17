@@ -58,11 +58,12 @@ interface PendingCell {
   paragraphs: number;
 }
 
-export function parseFods(text: string, source = "workbook"): Workbook {
+export function parseFods(text: string, source = "workbook", maxExpandedCells = Infinity): Workbook {
   if (text.length > WORKBOOK_LIMITS.maxCharacters) {
     throw new WorkbookParseError(source, `The file is larger than ${WORKBOOK_LIMITS.maxCharacters} characters.`);
   }
   const sheets: Sheet[] = [];
+  let expandedCells = 0;
   let sawDocument = false;
   let sawSpreadsheet = false;
   let spreadsheetDepth = 0;
@@ -100,6 +101,10 @@ export function parseFods(text: string, source = "workbook"): Workbook {
       if (row.hasValue) {
         if (nextRow + row.repeat > WORKBOOK_LIMITS.maxRows) {
           throw new WorkbookParseError(source, `Sheet "${sheet.name}" has values beyond row ${WORKBOOK_LIMITS.maxRows}.`);
+        }
+        expandedCells += row.cells.length * row.repeat;
+        if (expandedCells > maxExpandedCells) {
+          throw new WorkbookParseError(source, `The workbook exceeds ${maxExpandedCells} expanded cells.`);
         }
         while (sheet.rows.length < nextRow) sheet.rows.push([]);
         const cells = Array.from(row.cells, (value) => value);

@@ -1,0 +1,14 @@
+.studio-entry {
+  display: block;
+  margin: 14px auto 0;
+  min-height: 42px;
+  padding: 6px 13px;
+  border: 1px solid #43716c;
+  border-radius: 8px;
+  background: #142c36;
+  color: #b4f1df;
+  font-size: 13px;
+  font-weight: 780;
+}
+.studio-entry small { margin-left: 5px; color: #abc3d7; font-size: 11px; }
+.studio-entry:hover { border-color: #92ddc9; }

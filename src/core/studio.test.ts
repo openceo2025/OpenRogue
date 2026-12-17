@@ -1,0 +1,110 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { GameEngine } from "./GameEngine";
+import { contentHash } from "./gameSerialization";
+import { commitRecord, editableDrawing, entityCells, exportProject, loadWithAudio, nextFree, numberOf, startProject, StudioIssue, trialContent, type Project, type StudioSources } from "./studio";
+import type { EntityKind } from "./types";
+import { parseFods, writeFods } from "./workbook/fods";
+import { recordId } from "./workbook/records";
+
+const sources: StudioSources = {
+  defaults: { text: readFileSync("public/content/default/default.fods", "utf8"), source: "default.fods", baseUrl: "content/default/" },
+  override: { text: readFileSync("public/content/override/override.fods", "utf8"), source: "override.fods", baseUrl: "content/override/" },
+};
+
+function clone(project: Project, kind: EntityKind, no: number, fields = {}) {
+  const donor = project.content.catalog.entities.get(recordId(kind, no))!;
+  const n = nextFree(project, kind)!;
+  expect(n).toBeGreaterThan(no === 1 ? 1 : 0);
+  const id = recordId(kind, n);
+  const art = project.content.catalog.pack.art[donor.artKey];
+  const drawing = editableDrawing(art, project.palette);
+  return { id, project: commitRecord(project, { kind, number: n, cells: { ...entityCells(donor), ...fields }, drawing }) };
+}
+
+describe("the workbook-backed creator studio", () => {
+  it("validates a clone, round trips as FODS, and changes real combat, pickups, and item effects", () => {
+    const base = startProject(sources);
+    const hero = clone(base, "player", 1, { name: "夜警", maxHp: 45, attack: 18, regen: 0, weapon: undefined });
+    const foe = clone(hero.project, "enemy", 4, { name: "試作スライム", maxHp: 3, attack: 1, ai: "guard" });
+    const item = clone(foe.project, "item", 4, { name: "命の果実", effect: "maxHpUp", amount: 22 });
+    const fromFile = startProject(sources, exportProject(item.project));
+    expect(contentHash(fromFile.content.catalog.pack)).toBe(contentHash(item.project.content.catalog.pack));
+    expect(fromFile.content.catalog.entities.get(item.id)?.item?.effect).toEqual({ type: "maxHpUp", amount: 22 });
+    expect(nextFree(fromFile, "item")).not.toBe(numberOf(item.id));
+    expect(base.content.catalog.entities.get("player-001")?.stats?.maxHp).toBe(32);
+    expect(loadWithAudio(sources).catalog.pack).toEqual(base.content.catalog.pack);
+    const trial = { player: hero.id, enemy: foe.id, item: item.id, seed: 42 };
+    const started = trialContent(fromFile, trial);
+    const engine = new GameEngine(started.catalog, started.catalog.pack.entryScenarioId, { seed: trial.seed });
+    const same = new GameEngine(started.catalog, started.catalog.pack.entryScenarioId, { seed: trial.seed });
+    expect(engine.snapshot()).toEqual(same.snapshot());
+    expect(engine.snapshot().player).toMatchObject({ name: "夜警", stats: { hp: 45, attack: 18 } });
+    expect(engine.snapshot().entities).toEqual(expect.arrayContaining([expect.objectContaining({ name: "試作スライム", stats: expect.objectContaining({ hp: 3 }) })]));
+    engine.dispatch({ type: "Turn", direction: "north" });
+    expect(engine.attack().events.some((event) => event.type === "ActorDefeated")).toBe(true);
+    const picked = engine.movePlayer("southwest").snapshot.inventory[0];
+    expect(picked).toMatchObject({ definitionId: item.id, name: "命の果実" });
+    const used = engine.dispatch({ type: "UseItem", slot: 0 });
+    expect(used.snapshot.player.stats?.maxHp).toBe(67);
+    expect(used.snapshot.inventory).toHaveLength(0);
+  });
+
+  it("preserves the original borrowing rule for stats-only edits and independently paints copies", () => {
+    const base = startProject(sources);
+    const borrowed = base.content.catalog.entities.get("enemy-009")!;
+    const changed = commitRecord(base, { kind: "enemy", number: 9, cells: { ...entityCells(borrowed), name: "色違いガサゴソ" } });
+    expect(changed.content.catalog.pack.art[borrowed.artKey]).toEqual(base.content.catalog.pack.art[borrowed.artKey]);
+    const next = clone(changed, "enemy", 9);
+    const donor = base.content.catalog.pack.art[borrowed.artKey];
+    expect(next.project.content.catalog.pack.art[next.id]).toEqual(donor);
+    const paint = editableDrawing(donor, next.project.palette);
+    paint.frames[0][0][0] = next.project.palette.keys().next().value;
+    const custom = next.project.content.catalog.entities.get(next.id)!;
+    const saved = commitRecord(next.project, { kind: "enemy", number: numberOf(next.id), cells: entityCells(custom), drawing: paint });
+    const art = saved.content.catalog.pack.art[next.id];
+    expect(art.frames[0][0][0]).toBeGreaterThan(0);
+    expect(saved.content.catalog.pack.art[borrowed.artKey]).toEqual(donor);
+  });
+
+  it("rejects invalid rows and references without changing a previously valid project", () => {
+    const project = startProject(sources);
+    const hero = project.content.catalog.entities.get("player-001")!;
+    const before = project.text;
+    expect(() => commitRecord(project, { kind: "player", number: 1, cells: { ...entityCells(hero), maxHp: 0 } })).toThrow(StudioIssue);
+    expect(() => commitRecord(project, { kind: "player", number: 1, cells: { ...entityCells(hero), weapon: 1 } })).toThrow(StudioIssue);
+    // Changing a starting weapon into a potion rejects the whole edit instead of silently falling back.
+    expect(() => commitRecord(project, { kind: "item", number: 9, cells: { name: "薬", category: "consumable", effect: "heal", amount: 2 } })).toThrow(StudioIssue);
+    expect(project.text).toBe(before);
+    expect(project.content.catalog.entities.get(hero.id)).toEqual(hero);
+  });
+
+  it("imports valid other sheets unchanged and rejects a damaged workbook, game/audio settings, or oversized expansions", () => {
+    const project = startProject(sources);
+    const book = parseFods(project.text);
+    book.sheets.find((sheet) => sheet.name === "palette")?.rows.push(["z9", "#ffeeaa"]);
+    const imported = startProject(sources, writeFods(book));
+    expect(imported.palette.get("z9")).toBe("#ffeeaa");
+    const roundTrip = startProject(sources, exportProject(imported));
+    expect(roundTrip.palette.get("z9")).toBe("#ffeeaa");
+    expect(() => startProject(sources, "<!DOCTYPE broken>")).toThrow(StudioIssue);
+    book.sheets.push({ name: "game", rows: [["title", "別の作品"]] });
+    expect(() => startProject(sources, writeFods(book))).toThrow(/game シート/);
+    const giant = project.text.replace("<table:table-row>", '<table:table-row table:number-rows-repeated="1000">')
+      .replace("<table:table-cell office:value-type", '<table:table-cell table:number-columns-repeated="400" office:value-type');
+    expect(giant).not.toBe(project.text);
+    expect(() => startProject(sources, giant)).toThrow(StudioIssue);
+    expect(() => startProject(sources, " ".repeat(2_000_001))).toThrow(/2MB/);
+  });
+
+  it("keeps the 99-floor rules, edits only the selected trial player, and rejects invalid seeds", () => {
+    const project = startProject(sources);
+    const player = clone(project, "player", 1, { maxHp: 96 });
+    const trial = { player: player.id, enemy: "enemy-001", item: "item-001", seed: 42, scenario: "scenario-002" };
+    const content = trialContent(player.project, trial);
+    expect(content.catalog.scenarios.get("scenario-002")?.floors).toHaveLength(99);
+    expect(content.catalog.scenarios.get("scenario-002")?.playerDefinitionId).toBe(player.id);
+    expect(player.project.content.catalog.scenarios.get("scenario-002")?.playerDefinitionId).toBe("player-001");
+    expect(() => trialContent(player.project, { ...trial, seed: Number.NaN })).toThrow(StudioIssue);
+  });
+});
