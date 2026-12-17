@@ -90,7 +90,8 @@ export class PadForm {
     if(!e||e.control instanceof HTMLSelectElement)return;
     const chars=[...e.value];
     const length=e.control.maxLength<0?200:e.control.maxLength;
-    if(key==="erase")chars.pop();
+    if(key==="clearall")chars.splice(0);
+    else if(key==="erase")chars.pop();
     else if(key==="dakuten"||key==="handakuten"){
       if(chars.length)chars[chars.length-1]=(chars[chars.length-1]+(key==="dakuten"?"\u3099":"\u309a")).normalize("NFC");
     }else if(key==="small"){
@@ -119,7 +120,7 @@ export class PadForm {
       opts?`<div class="pf-options">${opts.map((o,i)=>`<button type="button" data-pf="opt${i}" aria-pressed="${o.value===e.value}">${h(o.label)}</button>`).join("")}</div>`:
       `<div class="pf-mode"><button data-pf="mode0" type="button" aria-pressed="${e.page===0}">ひらがな</button><button data-pf="mode1" type="button" aria-pressed="${e.page===1}">カタカナ</button><button data-pf="mode2" type="button" aria-pressed="${e.page===2}">英数</button></div>
       <output></output><div class="pf-kana">${ROWS[e.page].map(c=>`<button type="button" data-pf="text${h(c)}">${h(c)}</button>`).join("")}</div>
-      <div class="pf-mode">${[[" ","空白"],["dakuten","濁点"],["handakuten","半濁点"],["small","小文字"],["erase","1文字戻す"]].map(([k,n])=>`<button type="button" data-pf="text${k}">${n}</button>`).join("")}</div>`;
+      <div class="pf-mode">${[[" ","空白"],["dakuten","濁点"],["handakuten","半濁点"],["small","小文字"],["erase","1文字戻す"],["clearall","全文消す"]].map(([k,n])=>`<button type="button" data-pf="text${k}">${n}</button>`).join("")}</div>`;
     layer.innerHTML=`<div class="pf-card"><strong>${numeric?"数値を変更":opts?"項目を選択":"画面キーボード"}</strong>${screen}
       <footer><span>十字キーで選ぶ · B 戻る ${opts?"": "· START 確定"}</span><button type="button" data-pf="cancel">取消</button>
       ${opts?"":'<button type="button" data-pf="ok">確定</button>'}</footer></div>`;

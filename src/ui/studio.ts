@@ -14,7 +14,8 @@ import {StudioExtras,type ExtraPane} from "./studioExtras";
 import "./studio.css";
 import "./studioPad.css";
 
-const DRAFT_KEY = "open-rogue.studio.workbook.v1";
+const DRAFT_KEY = "open-rogue.studio.project.v2";
+const LEGACY_KEY = "open-rogue.studio.workbook.v1";
 const KIND_LIST = Object.keys(KINDS) as EntityKind[];
 const SEED_MAX = 4294967295;
 const MAX_BUNDLE=4_300_000;
@@ -62,10 +63,14 @@ export class Studio {
     sources: StudioSources,
     private readonly launch: (content: LoadedGameContent, trial: Trial) => void,
   ) {
-    try { this.stored = localStorage.getItem(DRAFT_KEY); }
-    catch { this.storageOk = false; }
+    let previous:string|null=null;
     try {
-      const opened=this.stored===null?undefined:unpack(this.stored);
+      this.stored = localStorage.getItem(DRAFT_KEY);
+      // Copy on first save instead of replacing the old editor's workbook.
+      previous = this.stored ?? localStorage.getItem(LEGACY_KEY);
+    } catch { this.storageOk = false; }
+    try {
+      const opened=previous===null?undefined:unpack(previous);
       this.project = startProject(sources, opened?.workbook);
       if(opened)this.score=opened.score;
     } catch (error) {
