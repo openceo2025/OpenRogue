@@ -44,6 +44,8 @@ export function drawChart(
   const { cell, left, top } = chartFrame(snapshot, canvas.width, canvas.height, cursor);
   const walls = new Set(snapshot.tiles.filter((tile) => tile.blocks).map((tile) => tile.id));
   const pixel = Math.max(1, Math.round(cell / 6));
+  // One raw canvas pixel can disappear under nearest-neighbour downscaling on narrow phones.
+  const grid = cursor ? Math.max(1, Math.ceil(canvas.width / (canvas.clientWidth || canvas.width))) : 0;
   const square = (x: number, y: number, color: string, padding = 0) => {
     ctx.fillStyle = color;
     ctx.fillRect(left + x * cell + padding, top + y * cell + padding, cell - 2 * padding, cell - 2 * padding);
@@ -58,10 +60,10 @@ export function drawChart(
       const floor = visible ? "#a3b9ca" : "#4e687d";
       const blocked = walls.has(id);
       square(x, y, blocked ? (visible ? "#344764" : "#203144") : floor);
-      if (cursor && cell > 12 && !blocked) {
+      if (grid && cell > grid * 5 && !blocked) {
         ctx.fillStyle = "#11273822";
-        ctx.fillRect(left + x * cell, top + y * cell, 1, cell);
-        ctx.fillRect(left + x * cell, top + y * cell, cell, 1);
+        ctx.fillRect(left + x * cell, top + y * cell, grid, cell);
+        ctx.fillRect(left + x * cell, top + y * cell, cell, grid);
       }
       if (id === goalTileId) {
         square(x, y, "#48311a", -pixel);
