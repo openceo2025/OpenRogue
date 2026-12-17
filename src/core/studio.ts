@@ -1,6 +1,7 @@
+import { scoreURL, type Score } from "./score";
 import { ContentCatalog, loadGameContent, type LoadedGameContent } from "./content";
-import type { AssetSource, EntityDefinition, EntityKind, FixedMapDefinition, PixelArt } from "./types";
-import { addColumn, paletteColors, setDrawing, setRow, tileColorsFromArt, writeWorkbook, type CellUpdates, type Drawing } from "./workbook/edit";
+import type { AssetSource, EntityDefinition, EntityKind, FixedMapDefinition, FloorDefinition, PixelArt, SpawnEntry } from "./types";
+import { addColumn, paletteColors, setDrawing, setRow, setFloor, tileColorsFromArt, writeWorkbook, type CellUpdates, type Drawing } from "./workbook/edit";
 import { parseFods, writeFods, type Workbook } from "./workbook/fods";
 import { ART_KINDS, GAME_ID, LIST_COLUMNS, LIST_SHEETS, MAX_RECORD_NUMBER, WORKBOOK_FORMAT, WORKBOOK_FORMAT_VERSION, artId, parseWorkbook, recordId } from "./workbook/records";
 import { formatWorkbookIssue, type WorkbookSource } from "./workbook/resolve";
@@ -209,6 +210,40 @@ export function commitRecord(project: Project, edit: RecordEdit): Project {
   return next;
 }
 
+/** Art-only tile edits never change walkability or the dungeon rules. */
+export function commitTile(project: Project, number: number, drawing: Drawing): Project {
+  const id=recordId("tile",number);
+  const tile=project.content.catalog.tiles.get(id);
+  if (!tile) throw new StudioIssue("タイルがありません。");
+  const book=structuredClone(project.book);
+  let sheet=book.sheets.find((s)=>s.name.trim().toLowerCase()==="tiles");
+  if(!sheet){sheet={name:"tiles",rows:[[...LIST_COLUMNS.tile,"note"]]};book.sheets.push(sheet);}
+  const header=sheet.rows.find(row=>row.some(cell=>String(cell).trim().toLowerCase()==="no"));
+  for(const field of ["art","colors"])if(!header?.some(cell=>String(cell).trim().toLowerCase()===field)) addColumn(book,"tiles",field);
+  setRow(book,"tiles",number,{name:tile.name,blocks:tile.blocks,art:undefined,colors:undefined});
+  setDrawing(book,"tile",number,drawing);
+  return checkedProject(project.sources,parseFods(project.sources.defaults.text),book);
+}
+
+export function commitEncounters(project: Project, scenarioId: string, first: number, last: number, changes: Pick<FloorDefinition,"enemySpawns"|"itemSpawns"|"enemies"|"items">): Project {
+  const { catalog }=project.content;
+  const scenario=catalog.scenarios.get(scenarioId);
+  if(!scenario || !Number.isInteger(first) || !Number.isInteger(last) || first<1 || last<first || last>scenario.floors.length)throw new StudioIssue("階の範囲が正しくありません。");
+  const book=structuredClone(project.book);
+  let sheet=book.sheets.find(s=>s.name.trim().toLowerCase()==="floors");
+  if(!sheet){sheet={name:"floors",rows:[["scenario","floor","map","enemies","items","spawnTurns","spawnCap"]]};book.sheets.push(sheet);}
+  const header=sheet.rows.find(row=>row.some(cell=>String(cell).trim().toLowerCase()==="scenario"));
+  for(const field of ["spawnTurns","spawnCap"])if(!header?.some(cell=>String(cell).trim().toLowerCase()===field.toLowerCase()))addColumn(book,"floors",field);
+  const pairs=(entries: SpawnEntry[])=>entries.map(e=>({no:numberOf(e.definitionId),weight:e.weight}));
+  // A scenario's floor list is one override unit. Write all the rows, changing only the chosen range.
+  scenario.floors.forEach((f,index)=>{
+    const used=index+1>=first&&index+1<=last?{...f,...changes}:f;
+    setFloor(book,numberOf(scenarioId),index+1,{cells:{map:numberOf(f.mapId),enemies:used.enemies,items:used.items,
+      spawnTurns:f.spawnTurns,spawnCap:f.spawnCap},enemySpawns:pairs(used.enemySpawns),itemSpawns:pairs(used.itemSpawns)});
+  });
+  return checkedProject(project.sources,parseFods(project.sources.defaults.text),book);
+}
+
 export function exportProject(project: Project): string {
   const styled = writeWorkbook(project.book, {
     role: "override",
@@ -226,10 +261,15 @@ export interface Trial {
   seed: number;
   /** Without a scenario, play a compact practice room with the selected enemy and item. */
   scenario?: string;
+  floor?: number;
+  /** Composed audio is supplied separately from the worksheet, not accepted as an arbitrary URL. */
+  score?: Score;
 }
 
 export function trialContent(project: Project, trial: Trial): LoadedGameContent {
-  const { pack, entities, maps } = project.content.catalog;
+  const { pack: original, entities, maps } = project.content.catalog;
+  const pack = trial.score && Object.values(trial.score.tracks).some(track=>track.some(note=>note!==null))
+    ? {...original,bgmKey:"bgm.studio",audio:{...original.audio,"bgm.studio":{url:scoreURL(trial.score)}}} : original;
   if (entities.get(trial.player)?.kind !== "player" || entities.get(trial.enemy)?.kind !== "enemy" || entities.get(trial.item)?.kind !== "item") {
     throw new StudioIssue("試遊する主人公・敵・道具を選んでください。");
   }
@@ -237,7 +277,9 @@ export function trialContent(project: Project, trial: Trial): LoadedGameContent 
   const scenario = pack.scenarios.find((entry) => entry.id === trial.scenario);
   if (trial.scenario && !scenario) throw new StudioIssue("選択したダンジョンがありません。");
   if (scenario) {
-    const playable = { ...scenario, playerDefinitionId: trial.player };
+    if(trial.floor!==undefined && (!Number.isInteger(trial.floor)||trial.floor<1||trial.floor>scenario.floors.length))throw new StudioIssue("試す階が正しくありません。");
+    const playable = { ...scenario, playerDefinitionId: trial.player, name:trial.floor===undefined?scenario.name:`${scenario.name} · 元の${trial.floor}階の出現を確認`,
+      floors:trial.floor===undefined?scenario.floors:[scenario.floors[trial.floor-1]] };
     const catalog = new ContentCatalog({ ...pack, entryScenarioId: scenario.id, scenarios: pack.scenarios.map((s) => s.id === scenario.id ? playable : s) });
     return { ...project.content, catalog };
   }

@@ -116,7 +116,12 @@ export class RogueScene extends Phaser.Scene {
       const binary = atob(source.url.slice(source.url.indexOf(",") + 1));
       const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
       context.decodeAudioData(bytes.buffer).then(
-        (buffer) => this.cache.audio.add(key, buffer),
+        (buffer) => {
+          if(!this.sys.isActive())return;
+          this.cache.audio.add(key,buffer);
+          // The trial may already have entered its first turn before Web Audio finishes decoding.
+          if(key==="bgm.studio")this.startBgm();
+        },
         () => undefined,
       );
     }

@@ -43,7 +43,7 @@ const group = (title: string, html: string, hint?: string) =>
   `<fieldset class="st-group"><legend>${title}</legend>${hint ? `<p class="st-help">${hint}</p>` : ""}<div class="st-fields">${html}</div></fieldset>`;
 
 export function recordForm(project: Project, kind: EntityKind, cells: CellUpdates): string {
-  const name = field("name", "表示名", `<input id="${idFor("name")}" name="name" value="${fill(cells, "name")}" maxlength="60" required>`, true);
+  const name = field("name", "表示名", `<input id="${idFor("name")}" name="name" type="text" value="${fill(cells, "name")}" maxlength="60" required>`, true);
   const statGroup = group("基本ステータス", name + num(cells, "maxHp", "最大HP", 1, 9999) +
     num(cells, "attack", "攻撃力", 0, 999) + num(cells, "defense", "防御力", 0, 999));
   const gear = [...project.content.catalog.entities.values()].filter((e) => e.kind === "item" && project.occupied.item.has(numberOf(e.id)));

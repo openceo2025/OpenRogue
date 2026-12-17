@@ -15,6 +15,7 @@ import { Hud, type ItemSource, type ModalState, type TitleScenario } from "./ui/
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, speedScale, type Settings } from "./ui/settings";
 import { SuspendStore, type RunIdentity, type RunSummary, type StoredRun } from "./ui/suspend";
 import type { StudioSources, Trial } from "./core/studio";
+import {isArrow,padFocus,PAD_EVENT,startPad,steerFocus,type PadKey} from "./ui/pad";
 import type { Studio } from "./ui/studio";
 import "./styles.css";
 import "./ui/studioEntry.css";
@@ -152,6 +153,7 @@ class GameApp {
     this.sizeObserver.observe(this.hud.stage);
     const life = { signal: this.listeners.signal };
     window.addEventListener("keydown", (event) => this.onKey(event), life);
+    window.addEventListener(PAD_EVENT,event=>this.onGamepad((event as CustomEvent<PadKey>).detail),life);
     window.addEventListener("keyup", (event) => {
       this.shiftHeld = event.shiftKey;
       this.directionKeys.release(event.code);
@@ -603,6 +605,36 @@ class GameApp {
     }
     this.step(direction, this.shiftHeld);
     return !this.shiftHeld && !this.turnMode;
+  }
+
+  private onGamepad(key:PadKey):void{
+    if(this.phase==="loading"||("studioOpen" in this.mode&&this.mode.studioOpen()))return;
+    this.root.classList.add("using-pad");
+    if(this.modal||this.phase==="title"||this.phase==="ended"){
+      const area=this.root.querySelector<HTMLElement>(this.modal?"#modal":"#overlay");
+      if(!area)return;
+      if(key==="b"){
+        if(this.modal)this.closeModal();else if(this.phase==="ended")this.toTitle();
+      }else if(key==="y"&&this.phase==="title"&&"studio" in this.mode)this.mode.studio();
+      else if(isArrow(key))steerFocus(area,key);
+      else if(key==="a"){
+        const active=document.activeElement;
+        if(active instanceof HTMLButtonElement&&area.contains(active))active.click();
+        else if(this.modal?.view==="stairs")this.descend();
+        else if(this.phase==="title")this.titleDefault();
+        else padFocus(area);
+      }
+      return;
+    }
+    if(this.stopAuto())return;
+    if(isArrow(key)){
+      this.dashArmed=false;this.step({up:"north",down:"south",left:"west",right:"east"}[key] as Direction,this.turnMode);
+    }else if(key==="a")this.play({type:"Attack"});
+    else if(key==="b")this.openModal({view:"bag"});
+    else if(key==="x")this.play({type:"Wait"});
+    else if(key==="y")this.toggleTurnMode();
+    else if(key==="start")this.openModal({view:"menu"});
+    else if(key==="r")this.takeStairs();
   }
 
   private onKey(event: KeyboardEvent): void {
@@ -1079,5 +1111,6 @@ void loadContent()
       },
     };
     mount(content, standard);
+    startPad();
   })
   .catch((error: unknown) => renderStartupError(error));

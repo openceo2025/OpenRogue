@@ -57,6 +57,11 @@ This restates the owner's original concept. The original specification document 
 - Either workbook may be edited in any spreadsheet application or by an external AI agent (see No Built-In AI).
 - This supersedes conflicting guidance below, including JSON as the canonical content format, string IDs, and rejecting all content when any part is invalid.
 
+### 2026-12-17: Gamepad-Based Authoring
+
+- The owner also requested pad-first creation of entity data, tile art, floor encounter weights, and music. The workshop may edit these narrowly scoped records. It is not a free-form map layout or engine scripting tool.
+- Tile art and encounter rows remain native override workbook data. A versioned portable workshop bundle adds a bounded chip score beside the workbook; WAV is synthesized for isolated test play. Ordinary games still use their original workbook/audio and save keys.
+
 ### 2026-12-17: In-Browser Workshop For Characters, Enemies And Items
 
 - At the owner's explicit request, the title screen also offers a browser editor for player, enemy, and item records and their drawings. This is a narrow exception to the September decision below. The spreadsheet remains the full editor for scenarios, maps, and other data.

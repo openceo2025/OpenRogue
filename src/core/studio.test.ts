@@ -2,7 +2,8 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { GameEngine } from "./GameEngine";
 import { contentHash } from "./gameSerialization";
-import { commitRecord, editableDrawing, entityCells, exportProject, loadWithAudio, nextFree, numberOf, startProject, StudioIssue, trialContent, type Project, type StudioSources } from "./studio";
+import { starterScore } from "./score";
+import { commitTile,commitEncounters,commitRecord, editableDrawing, entityCells, exportProject, loadWithAudio, nextFree, numberOf, startProject, StudioIssue, trialContent, type Project, type StudioSources } from "./studio";
 import type { EntityKind } from "./types";
 import { parseFods, writeFods } from "./workbook/fods";
 import { recordId } from "./workbook/records";
@@ -23,6 +24,30 @@ function clone(project: Project, kind: EntityKind, no: number, fields = {}) {
 }
 
 describe("the workbook-backed creator studio", () => {
+  it("exports a visually changed tile, spawns the chosen enemy in the changed floor range, and loads the composed BGM",()=>{
+    const base=startProject(sources);
+    const old=base.content.catalog.pack.art["tile-001"];
+    const drawing=editableDrawing(old,base.palette);
+    drawing.frames[0][0][0]=undefined;
+    const art=commitTile(base,1,drawing);
+    expect(art.content.catalog.pack.art["tile-001"].frames[0][0][0]).toBe(0);
+    expect(art.content.catalog.tiles.get("tile-001")?.blocks).toBe(false);
+    const scenario="scenario-002";
+    const project=commitEncounters(art,scenario,2,4,{enemies:2,items:1,enemySpawns:[{definitionId:"enemy-004",weight:23}],itemSpawns:[{definitionId:"item-004",weight:9}]});
+    const actual=startProject(sources,exportProject(project));
+    const floors=actual.content.catalog.scenarios.get(scenario)!.floors;
+    expect(floors).toHaveLength(99);
+    expect(floors[0]).toEqual(base.content.catalog.scenarios.get(scenario)!.floors[0]);
+    expect(floors[4]).toEqual(base.content.catalog.scenarios.get(scenario)!.floors[4]);
+    expect(floors[1].enemySpawns).toEqual([{definitionId:"enemy-004",weight:23}]);
+    const trial=trialContent(actual,{scenario,floor:4,player:"player-001",enemy:"enemy-001",item:"item-001",seed:42,score:starterScore()});
+    const hero=new GameEngine(trial.catalog,scenario,{seed:42}).snapshot();
+    expect(hero.entities.filter(e=>e.kind==="enemy").map(e=>e.definitionId)).toEqual(["enemy-004","enemy-004"]);
+    expect(hero.entities.filter(e=>e.kind==="item").map(e=>e.definitionId)).toEqual(["item-004"]);
+    const pack=trial.catalog.pack;
+    expect(pack.audio[pack.bgmKey!].url.startsWith("data:audio/wav;base64,UklGR")).toBe(true);
+    expect(base.content.catalog.pack.bgmKey).not.toBe(pack.bgmKey);
+  });
   it("validates a clone, round trips as FODS, and changes real combat, pickups, and item effects", () => {
     const base = startProject(sources);
     const hero = clone(base, "player", 1, { name: "夜警", maxHp: 45, attack: 18, regen: 0, weapon: undefined });

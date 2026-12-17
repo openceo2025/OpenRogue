@@ -20,7 +20,7 @@
 }
 
 #creator-studio::backdrop { background: #040910e8; backdrop-filter: blur(5px); }
-.st-shell { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto minmax(0, 1fr) auto; height: 100%; }
+.st-shell { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto auto minmax(0, 1fr) auto; height: 100%; }
 .st-header, .st-toolbar, .st-notice { padding: 12px 22px; }
 .st-header { display: flex; align-items: center; justify-content: space-between; gap: 14px; background: linear-gradient(124deg, #142b3b, #101d2b 65%); }
 .st-header p, .st-kicker { color: var(--st-cyan); font-size: 11px; letter-spacing: .12em; font-weight: 900; }
@@ -207,6 +207,7 @@
   .st-header h1 { font-size: 18px; white-space: nowrap; }
   .st-header p { font-size: 7px; white-space: nowrap; }
   .st-header-actions button { font-size: 11px !important; }
+  .st-header p { display:none; }
   .st-fields { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .st-art-picks { grid-template-columns: minmax(0, 1fr); }
 }

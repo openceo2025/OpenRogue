@@ -11,4 +11,5 @@
   font-weight: 780;
 }
 .studio-entry small { margin-left: 5px; color: #abc3d7; font-size: 11px; }
+.using-pad :focus, .using-pad:focus { outline: 3px solid #ffe095; outline-offset: 2px; }
 .studio-entry:hover { border-color: #92ddc9; }

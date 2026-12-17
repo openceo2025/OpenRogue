@@ -7,11 +7,26 @@ import { ArtLibrary } from "./art";
 import { escapeHtml as h } from "./hud";
 import { StudioArt } from "./studioArt";
 import { fieldValue, KINDS, optionList, recordForm, updateField } from "./studioFields";
+import {emptyScore,readScore,type Score} from "../core/score";
+import {isArrow,padFocus,PAD_EVENT,PAD_STATUS,steerFocus,type PadKey} from "./pad";
+import {PadForm} from "./padForm";
+import {StudioExtras,type ExtraPane} from "./studioExtras";
 import "./studio.css";
+import "./studioPad.css";
 
 const DRAFT_KEY = "open-rogue.studio.workbook.v1";
 const KIND_LIST = Object.keys(KINDS) as EntityKind[];
 const SEED_MAX = 4294967295;
+const MAX_BUNDLE=4_300_000;
+type Pane="records"|"trial"|ExtraPane;
+const PAGES: Record<Pane,string>={records:"キャラ・道具",tiles:"タイル",floors:"出現",music:"作曲",trial:"試遊"};
+function unpack(text: string): { workbook:string; score:Score }{
+  if(!text.trimStart().startsWith("{"))return {workbook:text,score:emptyScore()};
+  if(text.length>MAX_BUNDLE)throw new StudioIssue("作品データが大きすぎます。");
+  const value=JSON.parse(text);
+  if(!value||value.format!=="open-rogue-studio"||value.version!==1||typeof value.workbook!=="string")throw new StudioIssue("OpenRogue工房の作品ファイルではありません。");
+  return {workbook:value.workbook,score:readScore(value.score)};
+}
 
 interface Editing extends RecordEdit {
   artSource: string;
@@ -29,7 +44,13 @@ export class Studio {
   private current: Editing;
   private trial: Trial;
   private dirty = false;
-  private pane: "records" | "trial" = "records";
+  private pane: Pane = "records";
+  private score=emptyScore();
+  private readonly extras:StudioExtras;
+  private readonly padForm=new PadForm(this.dialog);
+  private padMode=false;
+  private padConnected=false;
+  private recordArt?:StudioArt;
   private search = "";
   private stored: string | null = null;
   private storageOk = true;
@@ -44,7 +65,9 @@ export class Studio {
     try { this.stored = localStorage.getItem(DRAFT_KEY); }
     catch { this.storageOk = false; }
     try {
-      this.project = startProject(sources, this.stored ?? undefined);
+      const opened=this.stored===null?undefined:unpack(this.stored);
+      this.project = startProject(sources, opened?.workbook);
+      if(opened)this.score=opened.score;
     } catch (error) {
       this.project = startProject({ ...sources, override: undefined });
       this.note = this.errorNote(error, "読み込めない工房データがあり、空の工房を開きました。ファイルを読み直すまで元の下書きは変更しません。");
@@ -55,6 +78,18 @@ export class Studio {
     const player = scenarios.get(pack.entryScenarioId)?.playerDefinitionId ?? choose("player");
     this.trial = { player, enemy: choose("enemy"), item: choose("item"), seed: 42 };
     this.current = this.editing(player);
+    this.extras=new StudioExtras(this.dialog,{
+      project:()=>this.project,trial:()=>({...this.trial}),commit:p=>this.persist(p),
+      notice:(text,bad)=>this.announce({text,bad}),score:()=>this.score,
+      saveScore:score=>{this.score=score;this.persist(this.project);this.announce({text:this.storageOk?"BGMを保存しました。試遊に反映されます。":this.storageNotice()});},
+      audition:trial=>this.launchTrial(trial),
+    });
+    window.addEventListener(PAD_STATUS,event=>{
+      this.padConnected=Boolean((event as CustomEvent).detail);
+      this.padHelp();
+    });
+    window.addEventListener(PAD_EVENT,event=>{if(this.isOpen)this.onPad((event as CustomEvent<PadKey>).detail);});
+    this.dialog.addEventListener("pointerdown",()=>{this.padMode=false;this.dialog.classList.remove("using-pad");});
     this.dialog.id = "creator-studio";
     this.dialog.setAttribute("aria-labelledby", "creator-title");
     this.dialog.lang = "ja";
@@ -63,7 +98,10 @@ export class Studio {
     this.dialog.addEventListener("input", (event) => this.input(event));
     this.dialog.addEventListener("change", (event) => this.change(event));
     this.dialog.addEventListener("submit", (event) => this.submit(event));
-    this.dialog.addEventListener("cancel", (event) => { event.preventDefault(); this.close(); });
+    this.dialog.addEventListener("cancel", (event) => {
+      event.preventDefault();
+      if(this.padForm.open)this.padForm.close(false);else this.close();
+    });
     window.addEventListener("beforeunload", (event) => {
       if (!this.dirty && this.storageOk) return;
       if (!this.dirty && !this.project.content.report.overrides.length) return;
@@ -84,6 +122,8 @@ export class Studio {
   private close(): void {
     // Closing doesn't discard in-memory edits; reopen this same editor without disturbing the normal game.
     if (this.importing) return;
+    this.padForm.close(false);
+    this.extras.close();
     this.dialog.close();
   }
 
@@ -132,20 +172,21 @@ export class Studio {
         <div class="st-header-actions">
           <button type="button" class="st-quiet" data-studio="import-trigger">読込 <span>.fods</span></button>
           <button type="button" class="st-quiet" data-studio="export">書出 <span>.fods</span></button>
+          <button type="button" class="st-quiet" data-studio="bundle">作品 <span>保存</span></button>
           <button type="button" data-studio="close">タイトルへ</button>
-          <input type="file" id="studio-import" accept=".fods,application/vnd.oasis.opendocument.spreadsheet-flat-xml" hidden>
+          <input type="file" id="studio-import" accept=".fods,.json,application/vnd.oasis.opendocument.spreadsheet-flat-xml,application/json" hidden>
         </div>
       </header>
       <div class="st-toolbar">
         <div class="st-step" aria-label="工房の画面">
-          <button type="button" data-studio="records" aria-pressed="${pane === "records"}"><b>01</b> 編集</button>
-          <button type="button" data-studio="trial" aria-pressed="${pane === "trial"}"><b>02</b> ${this.dirty ? "保存して試遊" : "試遊"}</button>
+          ${(Object.keys(PAGES) as Pane[]).map((page,i)=>`<button type="button" data-studio="${page}" aria-pressed="${pane===page}"><b>0${i+1}</b> ${PAGES[page]}</button>`).join("")}
         </div>
-        <span class="st-local">${this.storageOk ? "この端末に保存" : "端末保存なし · 書き出して保管"}</span>
+
       </div>
+      <div id="studio-pad-help" aria-live="polite"></div>
       <div class="st-notice" role="status" aria-live="polite"></div>
       <div class="st-scroll">
-        ${pane === "records" ? this.recordsHtml() : this.trialHtml()}
+        ${pane === "records" ? this.recordsHtml() : pane==="trial"?this.trialHtml():'<div id="studio-extra"></div>'}
       </div>
       ${pane === "records" ? `<div class="st-save">
         <button type="button" class="st-quiet" data-studio="undo"${this.dirty ? "" : " disabled"}>未保存の変更を戻す</button>
@@ -156,6 +197,53 @@ export class Studio {
     if (pane === "records") {
       this.renderList();
       this.renderRecord();
+    }else if(pane!=="trial")this.extras.refresh(pane);
+    this.padHelp();
+  }
+
+  private padHelp():void {
+    const node=this.dialog.querySelector("#studio-pad-help");
+    if(!node)return;
+    node.textContent=this.padConnected||this.padMode
+      ? "十字キー 選ぶ　A 決定／編集　B 戻る　X 取り消し　L/R 画面切替　START 保存"
+      : "ゲームパッド対応。接続してボタンを押すと使えます。";
+  }
+
+  private onPad(key:PadKey):void {
+    if(this.importing)return;
+    this.padMode=true;
+    this.dialog.classList.add("using-pad");
+    if(this.padForm.open){this.padForm.key(key);return;}
+    if(this.pane==="records"&&this.recordArt?.canvasNode.isConnected&&this.recordArt.pad(key))return;
+    if(this.extras.pad(key))return;
+    if(isArrow(key)){steerFocus(this.dialog,key);return;}
+    if(key==="b"){
+      if(this.pane!=="records")this.changePane("records");
+      else this.close();
+      return;
+    }
+    if(key==="x"&&this.pane==="records"&&this.dirty){this.undoRecord();return;}
+    if(key==="l"||key==="r"){
+      const pages=Object.keys(PAGES) as Pane[];
+      const i=pages.indexOf(this.pane);
+      if(!this.dirty||this.save())this.changePane(pages[(i+(key==="l"?pages.length-1:1))%pages.length]);
+      return;
+    }
+    if(key==="y"&&this.recordArt?.canvasNode.isConnected){padFocus(this.dialog,this.recordArt.canvasNode);return;}
+    if(key==="start"&&this.pane==="records"){if(this.dirty)this.save();else this.changePane("trial");return;}
+    if(key==="start"&&this.pane==="trial"){this.dialog.querySelector<HTMLFormElement>("#studio-trial-form")?.requestSubmit();return;}
+    if(key!=="a")return;
+    const active=document.activeElement;
+    if(!(active instanceof HTMLElement)||!this.dialog.contains(active)||active.id==="creator-title"){
+      padFocus(this.dialog,this.dialog.querySelector('[data-studio="records"]')??undefined);
+    }else if(active instanceof HTMLSelectElement || active instanceof HTMLTextAreaElement ||
+      active instanceof HTMLInputElement && ["number","text","search"].includes(active.type)){
+      this.padForm.begin(active);
+    }else{
+      const retained=active.dataset.studio;
+      active.click();
+      if(this.isOpen&&!this.dialog.contains(document.activeElement))padFocus(this.dialog,
+        retained?this.dialog.querySelector(`[data-studio="${retained}"]`)??undefined:undefined);
     }
   }
 
@@ -235,7 +323,7 @@ export class Studio {
     const draft = this.current;
     const art = this.project.content.catalog.entities.get(draft.artSource);
     const pixels = art && this.project.content.catalog.pack.art[art.artKey];
-    new StudioArt(host, draft.drawing ?? editableDrawing(pixels, this.project.palette), this.project.palette, (drawing) => {
+    this.recordArt=new StudioArt(host, draft.drawing ?? editableDrawing(pixels, this.project.palette), this.project.palette, (drawing) => {
       draft.drawing = drawing;
       this.markDirty();
       this.drawPortrait();
@@ -302,13 +390,12 @@ export class Studio {
     if (!button || button.disabled || this.importing) return;
     const action = button.dataset.studio;
     if (action === "close") this.close();
-    else if (action === "records") this.changePane("records");
-    else if (action === "trial") {
-      if (!this.dirty || this.save()) this.changePane("trial");
+    else if(action&&Object.hasOwn(PAGES,action)) {
+      if (!this.dirty || this.save()) this.changePane(action as Pane);
     } else if (action === "import-trigger") {
       this.dialog.querySelector<HTMLInputElement>("#studio-import")?.click();
-    } else if (action === "export") {
-      if (!this.dirty || this.save()) this.download();
+    } else if (action === "export"||action==="bundle") {
+      if (!this.dirty || this.save()) this.download(action==="bundle");
     } else if (action === "kind") {
       const kind = button.dataset.kind as EntityKind;
       if (kind === this.current.kind) return;
@@ -324,8 +411,8 @@ export class Studio {
       this.dialog.querySelector<HTMLElement>(`[data-id="${id}"]`)?.focus();
     } else if (action === "clone" && (!this.dirty || this.save())) {
       this.clone();
-    } else if (action === "undo" && this.allowDiscard()) {
-      this.select(this.current.added ? this.current.artSource : recordId(this.current.kind, this.current.number), false);
+    } else if (action === "undo" && (this.padMode||this.allowDiscard())) {
+      this.undoRecord();
     } else if (action === "art") {
       const host = this.dialog.querySelector<HTMLElement>("#studio-art");
       if (!host) return;
@@ -337,12 +424,25 @@ export class Studio {
     }
   }
 
+  private undoRecord():void{
+    const current=this.current;
+    const source=current.added&&current.artSource!=="blank"?current.artSource:recordId(current.kind,current.number);
+    this.select(current.added&&!this.project.occupied[current.kind].has(current.number)
+      ? (this.entities(current.kind).find(e=>e.id===source)?.id??this.entities(current.kind)[0].id):source,false);
+    this.announce({text:"未保存の変更を戻しました。"});
+    if(this.padMode)padFocus(this.dialog,this.dialog.querySelector('[data-studio="clone"]')??undefined);
+  }
+
   private allowDiscard(): boolean {
+    if(this.dirty&&this.padMode){
+      this.announce({text:"未保存の変更があります。START で保存、X で取り消せます。"});return false;
+    }
     return !this.dirty || window.confirm("このレコードの未保存の変更を取り消しますか？");
   }
 
-  private changePane(pane: "records" | "trial"): void {
+  private changePane(pane: Pane): void {
     if (pane === this.pane) return;
+    this.extras.close();
     this.pane = pane;
     this.render();
     this.dialog.querySelector<HTMLElement>(`[data-studio="${pane}"]`)?.focus();
@@ -379,7 +479,7 @@ export class Studio {
     this.dirty = true;
     const badge = this.dialog.querySelector("#studio-draft-badge");
     const trial = this.dialog.querySelector<HTMLButtonElement>("[data-studio=trial]");
-    if (trial) trial.innerHTML = "<b>02</b> 保存して試遊";
+    if (trial) trial.innerHTML = "<b>05</b> 保存して試遊";
     if (badge) {
       badge.textContent = "未保存";
       badge.classList.add("pending");
@@ -481,8 +581,9 @@ export class Studio {
         this.storageConflict = true;
         this.storageOk = false;
       } else {
-        localStorage.setItem(DRAFT_KEY, project.text);
-        this.stored = project.text;
+        const bundle=this.pack(project);
+        localStorage.setItem(DRAFT_KEY,bundle);
+        this.stored=bundle;
         this.storageOk = true;
         this.storageConflict = false;
       }
@@ -499,16 +600,24 @@ export class Studio {
       : "このブラウザには保存できないので .fods を書き出してください。";
   }
 
+  private pack(project=this.project):string{
+    return JSON.stringify({format:"open-rogue-studio",version:1,workbook:project.text,score:this.score});
+  }
+
   private async importFile(file: File): Promise<void> {
     if (this.importing) return;
     this.importing = true;
     try {
-      if (!file.name.toLowerCase().endsWith(".fods") || file.size > STUDIO_MAX_BYTES) {
-        throw new StudioIssue("2MB以下の上書き用 .fods を選んでください。");
+      const json=file.name.toLowerCase().endsWith(".json");
+      if ((!json&&!file.name.toLowerCase().endsWith(".fods")) || file.size > (json?MAX_BUNDLE:STUDIO_MAX_BYTES)) {
+        throw new StudioIssue("上書き用 .fods（2MBまで）か、工房の作品 .json を選んでください。");
       }
-      const next = startProject(this.project.sources, await file.text());
+      const imported=unpack(await file.text());
+      const next = startProject(this.project.sources, imported.workbook);
       if ((this.dirty || this.project.content.report.overrides.length > 0) &&
         !window.confirm("今の工房をこのファイルで置き換えますか？ 保存済みの工房を残すならキャンセルして書き出してください。")) return;
+      this.score=imported.score;
+      this.extras.reset();
       this.persist(next);
       for (const kind of KIND_LIST) {
         if (!this.entities(kind).some((e) => e.id === this.trial[kind])) this.trial[kind] = this.entities(kind)[0]?.id ?? recordId(kind, 1);
@@ -523,14 +632,14 @@ export class Studio {
     }
   }
 
-  private download(): void {
-    const url = URL.createObjectURL(new Blob([exportProject(this.project)], { type: "application/vnd.oasis.opendocument.spreadsheet-flat-xml" }));
+  private download(bundle=false): void {
+    const url = URL.createObjectURL(new Blob([bundle?this.pack():exportProject(this.project)], { type:bundle?"application/json":"application/vnd.oasis.opendocument.spreadsheet-flat-xml" }));
     const link = document.createElement("a");
     link.href = url;
-    link.download = "open-rogue-override.fods";
+    link.download = bundle?"open-rogue-studio.json":"open-rogue-override.fods";
     link.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
-    this.announce({ text: "上書き用 .fods を書き出しました。工房や LibreOffice で開けます。" });
+    this.announce({ text: bundle?"BGMも入った作品ファイルを書き出しました。":"上書き用 .fods を書き出しました。BGMも残すには「作品 保存」を使います。" });
   }
 
   private submit(event: SubmitEvent): void {
@@ -538,15 +647,16 @@ export class Studio {
     event.preventDefault();
     if (this.importing) return;
     if (event.target.id === "studio-edit-form") this.save();
-    if (event.target.id === "studio-trial-form") {
-      try {
-        const trial = { ...this.trial };
-        const content = trialContent(this.project, trial);
-        this.dialog.close();
-        this.launch(content, trial);
-      } catch (error) {
-        this.announce(this.errorNote(error));
-      }
-    }
+    if (event.target.id === "studio-trial-form") this.launchTrial(this.trial);
+  }
+
+  private launchTrial(request:Trial):void{
+    try{
+      const trial={...request,score:this.score};
+      const content=trialContent(this.project,trial);
+      this.extras.close();
+      this.dialog.close();
+      this.launch(content,trial);
+    }catch(error){this.announce(this.errorNote(error));}
   }
 }
