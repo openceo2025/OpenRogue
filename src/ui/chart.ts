@@ -1,0 +1,106 @@
+import type { GameSnapshot, Position } from "../core/types";
+
+/** Both minimaps and the large travel chart fit the same explored cells, without stretching the grid. */
+export function chartFrame(snapshot: GameSnapshot, width: number, height: number, cursor = snapshot.player.position) {
+  // Fit the explored area, not the entire unknown floor. Keep some breathing room for the cursor.
+  let minX = cursor.x;
+  let maxX = cursor.x;
+  let minY = cursor.y;
+  let maxY = cursor.y;
+  snapshot.explored.forEach((row, y) => {
+    const first = row.indexOf("1");
+    if (first === -1) return;
+    minX = Math.min(minX, first);
+    maxX = Math.max(maxX, row.lastIndexOf("1"));
+    minY = Math.min(minY, y);
+    maxY = Math.max(maxY, y);
+  });
+  const fit = Math.min(width / Math.max(18, maxX - minX + 3), height / Math.max(12, maxY - minY + 3));
+  const cell = fit >= 1 ? Math.floor(fit) : fit;
+  const left = Math.floor((width - (minX + maxX + 1) * cell) / 2);
+  const top = Math.floor((height - (minY + maxY + 1) * cell) / 2);
+  return { cell, left, top };
+}
+
+export function chartPoint(snapshot: GameSnapshot, canvas: HTMLCanvasElement, clientX: number, clientY: number, cursor: Position): Position | undefined {
+  const rect = canvas.getBoundingClientRect();
+  if (!rect.width || !rect.height) return undefined;
+  const { cell, left, top } = chartFrame(snapshot, canvas.width, canvas.height, cursor);
+  const x = Math.floor(((clientX - rect.left) / rect.width * canvas.width - left) / cell);
+  const y = Math.floor(((clientY - rect.top) / rect.height * canvas.height - top) / cell);
+  return x >= 0 && y >= 0 && x < snapshot.map.width && y < snapshot.map.height ? { x, y } : undefined;
+}
+
+export function drawChart(
+  canvas: HTMLCanvasElement,
+  snapshot: GameSnapshot,
+  goalTileId: string,
+  cursor?: Position,
+  path?: Position[],
+): void {
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+  const { map } = snapshot;
+  const { cell, left, top } = chartFrame(snapshot, canvas.width, canvas.height, cursor);
+  const walls = new Set(snapshot.tiles.filter((tile) => tile.blocks).map((tile) => tile.id));
+  const pixel = Math.max(1, Math.round(cell / 6));
+  const square = (x: number, y: number, color: string, padding = 0) => {
+    ctx.fillStyle = color;
+    ctx.fillRect(left + x * cell + padding, top + y * cell + padding, cell - 2 * padding, cell - 2 * padding);
+  };
+  ctx.fillStyle = "#091018";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  for (let y = 0; y < map.height; y++) {
+    for (let x = 0; x < map.width; x++) {
+      if (snapshot.explored[y][x] !== "1") continue;
+      const id = map.cells[y][x];
+      const visible = snapshot.visible[y][x] === "1";
+      const floor = visible ? "#a3b9ca" : "#4e687d";
+      const blocked = walls.has(id);
+      square(x, y, blocked ? (visible ? "#344764" : "#203144") : floor);
+      if (cursor && cell > 12 && !blocked) {
+        ctx.fillStyle = "#11273822";
+        ctx.fillRect(left + x * cell, top + y * cell, 1, cell);
+        ctx.fillRect(left + x * cell, top + y * cell, cell, 1);
+      }
+      if (id === goalTileId) {
+        square(x, y, "#48311a", -pixel);
+        square(x, y, "#ffcc68");
+      }
+    }
+  }
+  for (const entity of snapshot.entities) {
+    const { x, y } = entity.position;
+    if (entity.kind === "enemy" && snapshot.visible[y]?.[x] === "1") {
+      square(x, y, "#691a36", -pixel);
+      square(x, y, "#ff6774");
+    } else if (entity.kind === "item" && snapshot.explored[y]?.[x] === "1") {
+      square(x, y, "#105060");
+      square(x, y, "#58f3f2", cell >= 5 ? pixel : 0);
+    }
+  }
+  if (path?.length) {
+    ctx.beginPath();
+    for (const { x, y } of [snapshot.player.position, ...path]) {
+      ctx.lineTo(left + (x + 0.5) * cell, top + (y + 0.5) * cell);
+    }
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = "#3d3119";
+    ctx.lineWidth = pixel * 3;
+    ctx.stroke();
+    ctx.strokeStyle = "#ffdb80";
+    ctx.lineWidth = pixel * 1.8;
+    ctx.stroke();
+  }
+  const { x, y } = snapshot.player.position;
+  square(x, y, "#091425", -pixel);
+  square(x, y, "#fffcef");
+  if (cursor) {
+    const size = cell + 2 * pixel;
+    for (const [color, weight] of [["#121221", 3.5], [path ? "#ffdb80" : "#ff8176", 1.5]] as const) {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = weight * pixel;
+      ctx.strokeRect(left + cursor.x * cell - pixel, top + cursor.y * cell - pixel, size, size);
+    }
+  }
+}

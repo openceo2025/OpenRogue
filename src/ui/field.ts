@@ -1,0 +1,55 @@
+import { chebyshevDistance, clearStep, directionToward } from "../core/geometry";
+import { criticalDamage, strikeRange } from "../core/melee";
+import type { Direction, EntityInstance, GameSnapshot, Position } from "../core/types";
+
+export const ARROWS: Record<Direction, string> = {
+  north: "↑", northeast: "↗", east: "→", southeast: "↘",
+  south: "↓", southwest: "↙", west: "←", northwest: "↖",
+};
+
+export interface Contact {
+  enemy: EntityInstance;
+  distance: number;
+  direction: Direction;
+  reachable: boolean;
+  targeted: boolean;
+  outgoing: ReturnType<typeof strikeRange>;
+  incoming: ReturnType<typeof strikeRange>;
+  /** Worst case from this enemy alone, when already adjacent and every strike is critical. */
+  danger: boolean;
+}
+
+/** Never inspect an enemy outside current sight or use its hidden AI target. */
+export function contacts(snapshot: GameSnapshot): Contact[] {
+  const { player, combat } = snapshot;
+  const openTiles = new Set(snapshot.tiles.filter((tile) => !tile.blocks).map((tile) => tile.id));
+  const open = ({ x, y }: Position) =>
+    snapshot.visible[y]?.[x] === "1" && openTiles.has(snapshot.map.cells[y][x]);
+  const result: Contact[] = [];
+  for (const enemy of snapshot.entities) {
+    if (enemy.kind !== "enemy" || !enemy.stats || snapshot.visible[enemy.position.y]?.[enemy.position.x] !== "1") continue;
+    const direction = directionToward(player.position, enemy.position);
+    if (!direction) continue;
+    const distance = chebyshevDistance(player.position, enemy.position);
+    const reachable = enemy.blocks && distance === 1 && clearStep(player.position, enemy.position, open);
+    const incoming = strikeRange(enemy.stats.attack, combat.defense);
+    result.push({
+      enemy, distance, direction, reachable,
+      targeted: reachable && direction === player.facing,
+      outgoing: strikeRange(combat.attack, enemy.stats.defense),
+      incoming,
+      danger: reachable && criticalDamage(incoming.max) * (enemy.speed ?? 1) >= (player.stats?.hp ?? Infinity),
+    });
+  }
+  return result.sort((a, b) =>
+    Number(b.reachable) - Number(a.reachable) || a.distance - b.distance ||
+    a.enemy.position.y - b.enemy.position.y || a.enemy.position.x - b.enemy.position.x,
+  );
+}
+
+/** The attack always stays a separate command. Facing a different reachable enemy is a free Turn. */
+export function nextTarget(visible: Contact[]): Contact | undefined {
+  const nearby = visible.filter((entry) => entry.reachable);
+  if (nearby.length === 0 || (nearby.length === 1 && nearby[0].targeted)) return undefined;
+  return nearby[(nearby.findIndex((entry) => entry.targeted) + 1) % nearby.length];
+}

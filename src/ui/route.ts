@@ -1,0 +1,87 @@
+import { enemyInSight, interrupts } from "../core/autoMove";
+import { clearStep, DIRECTION_DELTAS, DIRECTIONS, positionsEqual } from "../core/geometry";
+import type { GameCommandResult } from "../core/gameProtocol";
+import type { GameSnapshot, Position } from "../core/types";
+
+/** Only information already shown on the map. A revealed item under the player is not a destination. */
+export function landmarks(snapshot: GameSnapshot, goalTileId: string): { stairs: Position[]; items: Position[] } {
+  const stairs: Position[] = [];
+  snapshot.explored.forEach((row, y) => {
+    for (let x = 0; x < row.length; x++) {
+      if (row[x] === "1" && snapshot.map.cells[y][x] === goalTileId) stairs.push({ x, y });
+    }
+  });
+  const items = snapshot.entities
+    .filter(({ kind, position }) =>
+      kind === "item" && snapshot.explored[position.y]?.[position.x] === "1" && !positionsEqual(position, snapshot.player.position),
+    )
+    .map((item) => item.position);
+  return { stairs, items };
+}
+
+export function cycle(points: Position[], cursor: Position): Position | undefined {
+  if (!points.length) return undefined;
+  return points[(points.findIndex((point) => positionsEqual(point, cursor)) + 1) % points.length];
+}
+
+/**
+ * Breadth-first, with the same step cost for diagonals. Unknown terrain (including both side cells
+ * of a diagonal) is closed. Don't route *through* stairs: automatic descent may be enabled.
+ * Never consult hidden monsters to choose or reject a path. The returned cells exclude the start.
+ */
+export function knownRoute(snapshot: GameSnapshot, goal: Position, goalTileId: string): Position[] | undefined {
+  const { map, explored, player } = snapshot;
+  const floors = new Set(snapshot.tiles.filter((tile) => !tile.blocks).map((tile) => tile.id));
+  const open = ({ x, y }: Position) => explored[y]?.[x] === "1" && floors.has(map.cells[y][x]);
+  if (!open(goal)) return undefined;
+  const index = ({ x, y }: Position) => y * map.width + x;
+  const point = (id: number) => ({ x: id % map.width, y: Math.floor(id / map.width) });
+  const source = index(player.position);
+  const target = index(goal);
+  const parent = new Int32Array(map.width * map.height).fill(-1);
+  const queue = [source];
+  parent[source] = source;
+  for (let i = 0; i < queue.length && parent[target] === -1; i++) {
+    const from = point(queue[i]);
+    for (const direction of DIRECTIONS) {
+      const delta = DIRECTION_DELTAS[direction];
+      const to = { x: from.x + delta.x, y: from.y + delta.y };
+      if (!clearStep(from, to, open)) continue;
+      const id = index(to);
+      if (parent[id] !== -1 || (id !== target && map.cells[to.y][to.x] === goalTileId)) continue;
+      parent[id] = queue[i];
+      queue.push(id);
+    }
+  }
+  if (parent[target] === -1) return undefined;
+  const path: Position[] = [];
+  for (let id = target; id !== source; id = parent[id]) path.push(point(id));
+  return path.reverse();
+}
+
+export function routeWarning(snapshot: GameSnapshot): string | undefined {
+  if (enemyInSight(snapshot)) return "敵が見えているため、自動移動はできません。";
+  if (snapshot.fullness?.value === 0) return "満腹度が0のため、自動移動を止めます。";
+  return undefined;
+}
+
+/** An itinerary is ephemeral. Every completed step is saved separately as an ordinary MovePlayer. */
+export function mayContinueRoute(before: GameSnapshot, result: GameCommandResult, expected: Position, goalTileId: string): boolean {
+  const after = result.snapshot;
+  if (!positionsEqual(after.player.position, expected) || interrupts(result) || after.onStairs || routeWarning(after)) return false;
+  // Rounding a corner on an otherwise known path can reveal a new room, exit, or item.
+  const discovered = (x: number, y: number) => after.visible[y]?.[x] === "1" && before.explored[y][x] !== "1";
+  if (after.entities.some(({ kind, position }) => kind === "item" && discovered(position.x, position.y))) return false;
+  const floors = new Set(after.tiles.filter((tile) => !tile.blocks).map((tile) => tile.id));
+  const newFloor = (x: number, y: number) => discovered(x, y) && floors.has(after.map.cells[y][x]);
+  for (let y = 0; y < after.map.height; y++) {
+    if (before.explored[y] === after.explored[y]) continue;
+    for (let x = 0; x < after.map.width; x++) {
+      if (!newFloor(x, y)) continue;
+      if (after.map.cells[y][x] === goalTileId) return false;
+      // A new 2×2 patch of open ground, not just a sliver of wall or a narrow passage.
+      if (newFloor(x + 1, y) && newFloor(x, y + 1) && newFloor(x + 1, y + 1)) return false;
+    }
+  }
+  return true;
+}

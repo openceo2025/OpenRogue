@@ -1,6 +1,7 @@
 import type { ContentCatalog } from "./content";
 import {
   chebyshevDistance,
+  clearStep,
   computeVisibility,
   DIRECTION_DELTAS,
   DIRECTIONS,
@@ -37,6 +38,7 @@ import {
   type PendingGameEvent,
   type SerializableGameState,
 } from "./gameProtocol";
+import { criticalDamage, strikeRange } from "./melee";
 import { itemDisplayName, TELEPORT_MIN_DISTANCE } from "./itemText";
 import { generateRoomsMap } from "./mapGenerator";
 import { createRandomState, deriveSeed, drawRandomInt } from "./seededRandom";
@@ -897,11 +899,10 @@ export class GameEngine {
 
   private strike(attacker: EntityInstance, defender: EntityInstance, events: GameEvent[]): void {
     if (!attacker.stats || !defender.stats) return;
-    const base = Math.max(1, this.attackPower(attacker) - this.defensePower(defender));
-    const spread = Math.floor(base / 4);
-    let damage = spread > 0 ? base - spread + this.randomInt(spread * 2 + 1, "damage", events) : base;
+    const { min, max } = strikeRange(this.attackPower(attacker), this.defensePower(defender));
+    let damage = min === max ? min : min + this.randomInt(max - min + 1, "damage", events);
     const critical = this.randomInt(100, "critical", events) < this.criticalChance(attacker);
-    if (critical) damage = Math.ceil(damage * 1.5);
+    if (critical) damage = criticalDamage(damage);
     this.dealDamage(attacker, defender, Math.max(1, damage), critical, attacker.name, events);
   }
 
@@ -1096,13 +1097,7 @@ export class GameEngine {
 
   /** Whether an entity can step between two cells; diagonal steps cannot cut past wall corners. */
   private canStep(from: Position, to: Position): boolean {
-    if (this.isBlockedTile(to)) return false;
-    const dx = to.x - from.x;
-    const dy = to.y - from.y;
-    if (dx !== 0 && dy !== 0) {
-      return !this.isBlockedTile({ x: from.x + dx, y: from.y }) && !this.isBlockedTile({ x: from.x, y: from.y + dy });
-    }
-    return true;
+    return clearStep(from, to, (cell) => !this.isBlockedTile(cell));
   }
 
   private canSee(from: Position, to: Position): boolean {

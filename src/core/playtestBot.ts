@@ -1,6 +1,6 @@
 import type { ContentCatalog } from "./content";
 import { GameEngine } from "./GameEngine";
-import { chebyshevDistance, DIRECTION_DELTAS, DIRECTIONS, directionToward, findFirstStep } from "./geometry";
+import { chebyshevDistance, clearStep, DIRECTION_DELTAS, DIRECTIONS, directionToward, findFirstStep } from "./geometry";
 import type { GameCommand } from "./gameProtocol";
 import type { EntityInstance, GameSnapshot, InventoryItem, Position } from "./types";
 
@@ -134,8 +134,7 @@ export class PlaytestBot {
       const tileId = snapshot.map.cells[position.y]?.[position.x];
       return !tileId || this.catalog.tiles.get(tileId)?.blocks !== false;
     };
-    const canStep = (from: Position, to: Position) =>
-      !blocked(to) && (from.x === to.x || from.y === to.y || (!blocked({ x: to.x, y: from.y }) && !blocked({ x: from.x, y: to.y })));
+    const canStep = (from: Position, to: Position) => clearStep(from, to, (cell) => !blocked(cell));
     // Only what stands next to the player blocks a path: farther enemies move, may be out of sight, and are fought on the way.
     const occupied = (position: Position) =>
       chebyshevDistance(position, player.position) === 1 &&
