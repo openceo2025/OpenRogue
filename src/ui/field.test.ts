@@ -62,4 +62,15 @@ describe("field contacts", () => {
     expect(hit.amount).toBeGreaterThanOrEqual(scale(target.outgoing.min));
     expect(hit.amount).toBeLessThanOrEqual(scale(target.outgoing.max));
   });
+
+  it("shows hit chances from the enemy row, and counts attacks as certain without it", () => {
+    const defaults = withChanges((book) => {
+      book.enemies.set(1, enemy({ maxHp: 12, accuracy: 85, evasion: 15 }));
+      book.grids.set(1, smallGrid({ placements: [["enemy", 1, 1, 2]] }));
+    });
+    const { catalog } = loadTestContent({ defaults });
+    const snapshot = new GameEngine(catalog, "scenario-001", { seed: 11 }).snapshot();
+    expect(contacts(snapshot, catalog.entities)).toMatchObject([{ outgoingChance: 85, incomingChance: 85 }]);
+    expect(contacts(snapshot)).toMatchObject([{ outgoingChance: 100, incomingChance: 100 }]);
+  });
 });

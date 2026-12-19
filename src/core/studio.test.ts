@@ -92,6 +92,18 @@ describe("the workbook-backed creator studio", () => {
     expect(saved.content.catalog.pack.art[borrowed.artKey]).toEqual(donor);
   });
 
+  it("keeps an enemy's hit chances when its row is edited or copied, and can change them", () => {
+    const base = startProject(sources);
+    const bat = [...base.content.catalog.entities.values()].find((e) => e.kind === "enemy" && e.accuracy !== undefined && e.evasion !== undefined)!;
+    const renamed = commitRecord(base, { kind: "enemy", number: numberOf(bat.id), cells: { ...entityCells(bat), name: "改名した敵" } });
+    expect(renamed.content.catalog.entities.get(bat.id)).toMatchObject({ name: "改名した敵", accuracy: bat.accuracy, evasion: bat.evasion });
+    const copy = clone(renamed, "enemy", numberOf(bat.id));
+    expect(copy.project.content.catalog.entities.get(copy.id)).toMatchObject({ accuracy: bat.accuracy, evasion: bat.evasion });
+    const sure = commitRecord(base, { kind: "enemy", number: numberOf(bat.id), cells: { ...entityCells(bat), accuracy: undefined, evasion: 30 } });
+    expect(sure.content.catalog.entities.get(bat.id)?.accuracy).toBeUndefined();
+    expect(sure.content.catalog.entities.get(bat.id)?.evasion).toBe(30);
+  });
+
   it("rejects invalid rows and references without changing a previously valid project", () => {
     const project = startProject(sources);
     const hero = project.content.catalog.entities.get("player-001")!;

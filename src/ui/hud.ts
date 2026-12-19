@@ -3,7 +3,7 @@ import type { EquipmentSlot, GameMessage, GameSnapshot, InventoryItem, Position 
 import { formatWorkbookIssue, type WorkbookReport } from "../core/workbook/resolve";
 import { positionsEqual } from "../core/geometry";
 import { drawChart } from "./chart";
-import { ARROWS, contacts, nextTarget } from "./field";
+import { ARROWS, contacts, nextTarget, type EnemyRows } from "./field";
 import { landmarks, knownRoute, routeWarning } from "./route";
 import { paintEntrance } from "./entrance";
 import type { ArtLibrary } from "./art";
@@ -65,6 +65,8 @@ export interface HudView {
 
 interface HudOptions {
   library: ArtLibrary;
+  /** Enemy rows for the hit chances in the battle panel. */
+  enemies: EnemyRows;
   trial: boolean;
 }
 
@@ -521,7 +523,7 @@ export class Hud {
   private fieldHtml(view: HudView): string {
     const { snapshot, turnMode, dashArmed } = view;
     const { player } = snapshot;
-    const visible = contacts(snapshot);
+    const visible = contacts(snapshot, this.options.enemies);
     const focus = visible.find((entry) => entry.targeted) ?? visible[0];
     const arrows = ARROWS[player.facing];
     const picture = focus?.enemy ?? player;
@@ -530,13 +532,15 @@ export class Hud {
     let note: string;
     let action = "";
     if (focus && focus.enemy.stats) {
-      const { enemy, outgoing, incoming, distance, direction, targeted, reachable } = focus;
+      const { enemy, outgoing, incoming, outgoingChance, incomingChance, distance, direction, targeted, reachable } = focus;
       const range = ({ min, max }: typeof outgoing) => min === max ? String(min) : `${min}〜${max}`;
+      const chance = (percent: number) => percent < 100 ? `（${percent}%）` : "";
       title = `${ARROWS[direction]} ${enemy.name}`;
       health = `HP ${focus.enemy.stats.hp}/${focus.enemy.stats.maxHp}`;
       const speed = (enemy.speed ?? 1) > 1 ? `${enemy.speed}回行動` : "";
       if (targeted) {
-        note = `目安　与${range(outgoing)}・被${range(incoming)}${speed ? ` ×${enemy.speed}` : ""}`;
+        // Kept short so "×2" still fits on a phone when both sides show a hit chance.
+        note = `与${range(outgoing)}${chance(outgoingChance)}・被${range(incoming)}${chance(incomingChance)}${speed ? ` ×${enemy.speed}` : ""}`;
       } else if (reachable) {
         note = "今は空振り。「向く」で照準";
       } else if (distance === 1) {
@@ -762,7 +766,7 @@ function helpHtml(): string {
       <li>攻撃は、向いている方向の1マスを攻撃します。何もなくても1ターン進みます。</li>
       <li>敵に攻撃されると、その敵の方を向きます。そのまま攻撃すれば反撃できます。</li>
       <li>近づいてくる敵には、空振りや待機で間合いを計り、先に攻撃しましょう。</li>
-      <li>戦況欄の「与」は与えるダメージ、「被」は受けるダメージの目安です。通常の一撃分で、会心は含みません。「×2」なら敵は2回行動します。射程内なら「攻撃」でその敵を狙えます。</li>
+      <li>戦況欄の「与」は与えるダメージ、「被」は受けるダメージの目安です。通常の一撃分で、会心は含みません。「（85%）」はその攻撃が当たる確率で、必ず当たるときは出ません。「×2」なら敵は2回行動します。射程内なら「攻撃」でその敵を狙えます。</li>
       <li>「向く」「切替」は隣接する敵に向き直るだけで、ターンを使いません。致死注意は隣の敵の一連の攻撃がすべて会心なら倒され得るときの警告です。</li>
       <li>「地図」で探索済みの行き先を選び、「移動する」で歩きます。歩数分のターンを使い、敵が見えた時や道具を拾った時などに止まります。途中で止めるにはタップかキーを押します。</li>
       <li>速さ2の敵は1ターンに2回行動します。走って逃げ切ることはできません。</li>

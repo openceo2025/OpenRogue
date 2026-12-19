@@ -150,7 +150,7 @@ export function entityCells(entity: EntityDefinition): CellUpdates {
     armor: entity.armorId ? numberOf(entity.armorId) : undefined,
   });
   if (entity.kind === "enemy") Object.assign(cells, {
-    ai: entity.ai, speed: entity.speed, exp: entity.exp,
+    ai: entity.ai, speed: entity.speed, accuracy: entity.accuracy, evasion: entity.evasion, exp: entity.exp,
     drop: drop ? numberOf(drop.itemId) : undefined, dropChance: drop?.chance,
   });
   if (item) Object.assign(cells, {

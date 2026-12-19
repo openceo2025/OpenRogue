@@ -125,7 +125,7 @@ class GameApp {
     this.suspends = new SuspendStore(trial ? null : undefined);
     this.records = new BestRecords(pack.entryScenarioId, trial ? null : undefined);
     const library = new ArtLibrary(pack);
-    this.hud = new Hud(root, { library, trial });
+    this.hud = new Hud(root, { library, enemies: content.catalog.entities, trial });
     // The game's title names the browser tab; the interface names the scenario being played.
     document.title = pack.title;
     this.scene = new RogueScene(pack, library, {

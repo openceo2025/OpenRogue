@@ -38,7 +38,7 @@ import {
   type PendingGameEvent,
   type SerializableGameState,
 } from "./gameProtocol";
-import { criticalDamage, strikeRange } from "./melee";
+import { criticalDamage, enemyHitChance, playerHitChance, strikeRange } from "./melee";
 import { itemDisplayName, TELEPORT_MIN_DISTANCE } from "./itemText";
 import { generateRoomsMap } from "./mapGenerator";
 import { createRandomState, deriveSeed, drawRandomInt } from "./seededRandom";
@@ -904,8 +904,8 @@ export class GameEngine {
    * the player attacks it. Both come from the enemy's row, and an empty cell means every attack hits.
    */
   private hitChance(attacker: EntityInstance, defender: EntityInstance): number {
-    if (attacker.kind === "enemy") return this.catalog.entities.get(attacker.definitionId)?.accuracy ?? 100;
-    if (defender.kind === "enemy") return 100 - (this.catalog.entities.get(defender.definitionId)?.evasion ?? 0);
+    if (attacker.kind === "enemy") return enemyHitChance(this.catalog.entities.get(attacker.definitionId));
+    if (defender.kind === "enemy") return playerHitChance(this.catalog.entities.get(defender.definitionId));
     return 100;
   }
 

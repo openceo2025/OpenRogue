@@ -68,9 +68,12 @@ export function recordForm(project: Project, kind: EntityKind, cells: CellUpdate
   if (kind === "enemy") return statGroup +
     group("行動と戦利品", select(cells, "ai", "行動パターン", ENEMY_AI.map((ai) => [ai, AI[ai]])) +
       select(cells, "speed", "1ターンの行動回数", [[1, "1回"], [2, "2回"]]) +
+      num(cells, "accuracy", "攻撃が当たる確率（%）", 1, 100, true) +
+      num(cells, "evasion", "攻撃をよける確率（%）", 0, 99, true) +
       num(cells, "exp", "倒したときの経験値", 0, 9999) +
       select(cells, "drop", "落とす道具", withCurrent(itemRefs(), "drop"), true) +
-      (cells.drop === undefined ? "" : num(cells, "dropChance", "落とす確率（%）", 1, 100)));
+      (cells.drop === undefined ? "" : num(cells, "dropChance", "落とす確率（%）", 1, 100)),
+      "当たる確率が空欄なら敵の攻撃は必ず当たり、よける確率が空欄ならこちらの攻撃は必ず当たります。");
   const category = (cells.category ?? "consumable") as ItemCategory;
   const details = category === "consumable"
     ? select(cells, "effect", "使ったときの効果", ITEM_EFFECTS.map((effect) => [effect, EFFECT[effect]])) +

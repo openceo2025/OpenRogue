@@ -1,5 +1,5 @@
 import { chebyshevDistance, clearStep, directionToward } from "../core/geometry";
-import { criticalDamage, strikeRange } from "../core/melee";
+import { criticalDamage, enemyHitChance, playerHitChance, strikeRange } from "../core/melee";
 import type { Direction, EntityInstance, GameSnapshot, Position } from "../core/types";
 
 export const ARROWS: Record<Direction, string> = {
@@ -15,12 +15,22 @@ export interface Contact {
   targeted: boolean;
   outgoing: ReturnType<typeof strikeRange>;
   incoming: ReturnType<typeof strikeRange>;
+  /** Percent chance that the player's attack lands on this enemy, from its `evasion`. */
+  outgoingChance: number;
+  /** Percent chance that this enemy's attack lands on the player, from its `accuracy`. */
+  incomingChance: number;
   /** Worst case from this enemy alone, when already adjacent and every strike is critical. */
   danger: boolean;
 }
 
-/** Never inspect an enemy outside current sight or use its hidden AI target. */
-export function contacts(snapshot: GameSnapshot): Contact[] {
+/** Enemy rows by definition id, for the hit chances the snapshot does not carry. */
+export type EnemyRows = ReadonlyMap<string, { accuracy?: number; evasion?: number }>;
+
+/**
+ * Never inspect an enemy outside current sight or use its hidden AI target. Pass the enemy rows wherever hit chances
+ * are shown; without them every attack counts as certain.
+ */
+export function contacts(snapshot: GameSnapshot, enemies: EnemyRows = new Map()): Contact[] {
   const { player, combat } = snapshot;
   const openTiles = new Set(snapshot.tiles.filter((tile) => !tile.blocks).map((tile) => tile.id));
   const open = ({ x, y }: Position) =>
@@ -33,11 +43,14 @@ export function contacts(snapshot: GameSnapshot): Contact[] {
     const distance = chebyshevDistance(player.position, enemy.position);
     const reachable = enemy.blocks && distance === 1 && clearStep(player.position, enemy.position, open);
     const incoming = strikeRange(enemy.stats.attack, combat.defense);
+    const row = enemies.get(enemy.definitionId);
     result.push({
       enemy, distance, direction, reachable,
       targeted: reachable && direction === player.facing,
       outgoing: strikeRange(combat.attack, enemy.stats.defense),
       incoming,
+      outgoingChance: playerHitChance(row),
+      incomingChance: enemyHitChance(row),
       danger: reachable && criticalDamage(incoming.max) * (enemy.speed ?? 1) >= (player.stats?.hp ?? Infinity),
     });
   }

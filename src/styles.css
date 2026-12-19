@@ -918,7 +918,16 @@ code {
   .field-icon { width: 34px; height: 34px; }
   .field-icon .sprite { --px: 30px !important; }
   .field-text strong { font-size: 13px; }
-  .field-text span { font-size: 12px; }
+  /* Two lines at most, so "×2" and hit chances are not cut off on a phone. */
+  .field-text span {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    white-space: normal;
+    font-size: 12px;
+    line-height: 1.35;
+  }
   #field button { height: 38px; padding: 0 8px; font-size: 12px; }
   #field kbd { display: none; }
   .in-range { padding: 2px 4px; font-size: 11px; }
