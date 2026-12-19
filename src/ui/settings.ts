@@ -9,6 +9,8 @@ export interface Settings {
   /** Ask before taking the stairs instead of going down as soon as the player steps on them. */
   confirmStairs: boolean;
   showMap: boolean;
+  /** Pixel lighting can be disabled to see workbook art exactly as authored. */
+  lighting: boolean;
   /** How long an arrow or WASD key waits for a second key that would make the step diagonal. */
   keyChordMs: number;
   /** Touching the map turns and steps the player on touch screens. */
@@ -24,6 +26,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   effectsVolume: 65,
   confirmStairs: true,
   showMap: true,
+  lighting: true,
   keyChordMs: 100,
   tapToMove: true,
   animationSpeed: "normal",
@@ -71,7 +74,7 @@ function normalizeSettings(stored: Record<string, unknown>): Settings {
     const value = stored[key];
     return typeof value === "number" && value >= 0 && value <= 100 ? Math.round(value) : DEFAULT_SETTINGS[key];
   };
-  const flag = (key: "confirmStairs" | "showMap" | "tapToMove") => {
+  const flag = (key: "confirmStairs" | "showMap" | "tapToMove" | "lighting") => {
     const value = stored[key];
     return typeof value === "boolean" ? value : DEFAULT_SETTINGS[key];
   };
@@ -82,6 +85,7 @@ function normalizeSettings(stored: Record<string, unknown>): Settings {
     effectsVolume: volume("effectsVolume"),
     confirmStairs: flag("confirmStairs"),
     showMap: flag("showMap"),
+    lighting: flag("lighting"),
     keyChordMs: chord ? chord.value : DEFAULT_SETTINGS.keyChordMs,
     tapToMove: flag("tapToMove"),
     animationSpeed: speed ? speed.value : DEFAULT_SETTINGS.animationSpeed,

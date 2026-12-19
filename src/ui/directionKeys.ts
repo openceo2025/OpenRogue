@@ -72,6 +72,8 @@ export class DirectionKeys {
   press(code: string): void {
     const key = KEYS[code];
     if (!key) return;
+    // A second tap on the same axis cannot make a diagonal. Keep both intentional taps.
+    if (this.pending?.[key.axis] !== undefined && this.held.size === 0) this.firePending();
     this.held.delete(code);
     this.held.set(code, ++this.presses);
     this.stopRepeat();

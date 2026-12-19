@@ -36,6 +36,17 @@ describe("DirectionKeys", () => {
     expect(steps).toEqual(["north"]);
   });
 
+  it("keeps two fast successive taps on the same axis distinct", () => {
+    const { keys, steps } = keysRecording();
+    for (const key of ["KeyS", "KeyS", "KeyW"]) {
+      keys.press(key);
+      keys.release(key);
+      vi.advanceTimersByTime(25);
+    }
+    vi.advanceTimersByTime(300);
+    expect(steps).toEqual(["south", "south", "north"]);
+  });
+
   it("steps diagonally when a second key arrives within the window, even after quick taps", () => {
     const { keys, steps } = keysRecording();
 

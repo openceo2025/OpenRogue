@@ -1,4 +1,4 @@
-import { chebyshevDistance, DIRECTION_DELTAS, DIRECTIONS } from "./geometry";
+import { chebyshevDistance, clearStep, DIRECTION_DELTAS, DIRECTIONS } from "./geometry";
 import type { GameCommandResult } from "./gameProtocol";
 import type { Direction, GameSnapshot, Position } from "./types";
 
@@ -114,9 +114,7 @@ class FloorView {
     return DIRECTIONS.flatMap((direction) => {
       const delta = DIRECTION_DELTAS[direction];
       const to = { x: from.x + delta.x, y: from.y + delta.y };
-      if (!this.isOpen(to)) return [];
-      if (delta.x !== 0 && delta.y !== 0 && (!this.isOpen({ x: to.x, y: from.y }) || !this.isOpen({ x: from.x, y: to.y }))) return [];
-      return [{ direction, to }];
+      return clearStep(from, to, (cell) => this.isOpen(cell)) ? [{ direction, to }] : [];
     });
   }
 

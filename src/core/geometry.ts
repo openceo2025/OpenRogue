@@ -35,6 +35,11 @@ export function isWithinRadius(from: Position, to: Position, radius: number): bo
   return dx * dx + dy * dy <= radius * radius + radius;
 }
 
+/** The walk and melee rule for adjacent cells. Neither can cut a diagonal through a wall corner. */
+export function clearStep(from: Position, to: Position, open: (point: Position) => boolean): boolean {
+  return open(to) && (from.x === to.x || from.y === to.y || (open({ x: to.x, y: from.y }) && open({ x: from.x, y: to.y })));
+}
+
 /** Cells on the straight line between two cells, excluding both ends. */
 export function lineBetween(from: Position, to: Position): Position[] {
   const points: Position[] = [];

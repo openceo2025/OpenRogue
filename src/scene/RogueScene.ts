@@ -1,4 +1,6 @@
 import Phaser from "phaser";
+import { contacts } from "../ui/field";
+import { LIGHT_CELL, paintLight } from "./light";
 import { DIRECTION_DELTAS } from "../core/geometry";
 import type {
   ActorMovedEvent,
@@ -59,6 +61,12 @@ export class RogueScene extends Phaser.Scene {
   private readonly artByTexture = new Map<string, PixelArt>();
   private timers: Phaser.Time.TimerEvent[] = [];
   private marker?: Phaser.GameObjects.Graphics;
+  private ground?: Phaser.GameObjects.Graphics;
+  private lightImage?: Phaser.GameObjects.Image;
+  private lightTexture?: Phaser.Textures.CanvasTexture;
+  private lighting = true;
+  private lightPosition = "";
+  private hasTarget = false;
   private readonly soundTimes = new Map<string, number>();
   private bgm?: Phaser.Sound.NoAudioSound | Phaser.Sound.HTML5AudioSound | Phaser.Sound.WebAudioSound;
   private musicLevel = 1;
@@ -84,7 +92,13 @@ export class RogueScene extends Phaser.Scene {
     for (const role of ["player", "enemy", "item", "tile"] as const) this.addArtTexture(`art:placeholder:${role}`, this.library.placeholder(role));
     this.cameras.main.setBackgroundColor("#06070b");
     this.applyPace();
-    this.marker = this.add.graphics().setDepth(11);
+    this.ground = this.add.graphics().setDepth(3);
+    this.marker = this.add.graphics().setDepth(14);
+    const light = this.textures.createCanvas("field-light", (VIEW_COLUMNS + 4) * LIGHT_CELL, (VIEW_ROWS + 4) * LIGHT_CELL);
+    if (light) {
+      this.lightTexture = light;
+      this.lightImage = this.add.image(0, 0, light).setOrigin(0).setScale(TILE / LIGHT_CELL).setDepth(2);
+    }
     this.decodeEmbeddedSounds();
     const notes: string[] = [];
     let queued = false;
@@ -175,6 +189,7 @@ export class RogueScene extends Phaser.Scene {
       }),
     );
     this.syncActors(snapshot);
+    this.lightPosition = "";
     this.updateFog(snapshot);
     const player = this.actors.get(snapshot.player.id);
     if (player) {
@@ -436,7 +451,30 @@ export class RogueScene extends Phaser.Scene {
     bar.setPosition(view.sprite.x, view.sprite.y);
   }
 
+  setLighting(enabled: boolean): void {
+    this.lighting = enabled;
+    this.lightImage?.setVisible(enabled);
+    if (enabled && this.snapshot) this.updateLighting(this.snapshot);
+  }
+
+  private updateLighting(snapshot: GameSnapshot): void {
+    const texture = this.lightTexture;
+    const image = this.lightImage;
+    if (!texture || !image || !this.lighting) return;
+    const { x, y } = snapshot.player.position;
+    const position = `${x},${y}`;
+    if (position === this.lightPosition) return;
+    const left = x - Math.floor(VIEW_COLUMNS / 2) - 2;
+    const top = y - Math.floor(VIEW_ROWS / 2) - 2;
+    paintLight(texture.getContext(), snapshot, left, top);
+    texture.refresh();
+    image.setPosition(left * TILE, top * TILE).setVisible(true);
+    this.lightPosition = position;
+  }
+
   private updateFog(snapshot: GameSnapshot): void {
+    this.updateLighting(snapshot);
+    this.hasTarget = contacts(snapshot).some((entry) => entry.targeted);
     this.tileImages.forEach((row, y) =>
       row.forEach((image, x) => {
         if (snapshot.visible[y][x] === "1") image.setVisible(true).clearTint();
@@ -448,25 +486,33 @@ export class RogueScene extends Phaser.Scene {
 
   private drawFacingMarker(): void {
     const marker = this.marker;
-    if (!marker) return;
+    const ground = this.ground;
+    if (!marker || !ground) return;
     marker.clear();
+    ground.clear();
     const snapshot = this.snapshot;
     const player = snapshot && this.actors.get(snapshot.player.id);
     if (!snapshot || !player || snapshot.status !== "playing") return;
+    for (const { entity, sprite } of this.actors.values()) {
+      if (!sprite.visible) continue;
+      const { x, y } = sprite;
+      const item = entity.kind === "item";
+      ground.fillStyle(0x02081b, 0.52 * sprite.alpha).fillEllipse(x, y + TILE * 0.36, TILE * (item ? 0.5 : 0.81), TILE * 0.23);
+      if (item && sprite.alpha === 1) {
+        ground.fillStyle(0x6be7ed, 0.85).fillRect(x - 5, y + TILE * 0.39, 10, 2);
+      }
+    }
     const delta = DIRECTION_DELTAS[snapshot.player.facing];
     const { x, y } = player.sprite;
-    const target = { x: snapshot.player.position.x + delta.x, y: snapshot.player.position.y + delta.y };
-    const enemy = snapshot.entities.some(
-      (entity) => entity.kind === "enemy" && entity.position.x === target.x && entity.position.y === target.y,
-    );
-    const pulse = 0.55 + Math.sin(this.time.now / 180) * 0.25;
+    const enemy = this.hasTarget;
+    const pulse = 0.88 + Math.sin(this.time.now / 180) * 0.12;
     const angle = Math.atan2(delta.y, delta.x);
-    const tipX = x + Math.cos(angle) * TILE * 0.5;
-    const tipY = y + Math.sin(angle) * TILE * 0.5;
+    const tipX = x + Math.cos(angle) * TILE * 0.56;
+    const tipY = y + Math.sin(angle) * TILE * 0.56;
     const baseX = x + Math.cos(angle) * TILE * 0.34;
     const baseY = y + Math.sin(angle) * TILE * 0.34;
     const side = TILE * 0.11;
-    marker.fillStyle(enemy ? 0xff5f5f : 0xffcd75, 0.9);
+    marker.fillStyle(enemy ? 0xff7b70 : 0xffdc86, 1);
     marker.fillTriangle(
       tipX,
       tipY,
@@ -479,7 +525,8 @@ export class RogueScene extends Phaser.Scene {
     const cy = y + delta.y * TILE;
     const half = TILE / 2 - 3;
     const arm = TILE * 0.18;
-    marker.lineStyle(3, enemy ? 0xff5f5f : 0xffffff, enemy ? pulse : 0.28);
+    ground.fillStyle(enemy ? 0xff6055 : 0xffc06b, enemy ? 0.19 : 0.055).fillRect(cx - half, cy - half, half * 2, half * 2);
+    marker.lineStyle(enemy ? 4 : 2.5, enemy ? 0xff8268 : 0xffedc3, enemy ? pulse : 0.67);
     for (const [sx, sy] of [
       [-1, -1],
       [1, -1],
