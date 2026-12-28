@@ -3,7 +3,7 @@ import { GameEngine } from "../core/GameEngine";
 import { directionToward } from "../core/geometry";
 import { loadTestContent, smallGrid, withChanges, type Row } from "../core/fixtures/testWorkbooks";
 import { chartFrame, chartPoint } from "./chart";
-import { cycle, knownRoute, landmarks, mayContinueRoute, routeWarning, tapRoute } from "./route";
+import { cycle, knownRoute, landmarks, mayContinueRoute, remainingRoute, routeWarning, tapRoute } from "./route";
 
 const STAIRS = "tile-003";
 const exit = { x: 3, y: 3 };
@@ -154,6 +154,45 @@ describe("tapping toward unreachable points", () => {
     expect(tapRoute(snapshot, exit, STAIRS)).toEqual(knownRoute(snapshot, exit, STAIRS));
     expect(tapRoute(snapshot, { x: 0, y: 1 }, STAIRS)).toEqual([]);
     expect(tapRoute(snapshot, { x: -2, y: 2 }, STAIRS)).toEqual([{ x: 1, y: 2 }]);
+  });
+
+  it("keeps a tapped cell across a dark gap and follows a newly revealed connection", () => {
+    const engine = game();
+    const before = engine.snapshot();
+    before.explored[1] = before.explored[2] = before.explored[3] = "01010";
+    const goal = { x: 3, y: 2 };
+    const path = tapRoute(before, goal, STAIRS);
+    expect(path).toEqual([{ x: 1, y: 2 }]);
+    const first = engine.movePlayer("south");
+    expect(remainingRoute(before, first, path, STAIRS, goal)).toEqual([{ x: 2, y: 2 }, goal]);
+    // A chart trip ends at its original point. A tap never extends after an interruption.
+    expect(remainingRoute(before, first, path, STAIRS)).toEqual([]);
+    first.events.push({ type: "InventoryFull", id: 101, actorId: before.player.id, itemId: "floor" });
+    expect(remainingRoute(before, first, path, STAIRS, goal)).toEqual([]);
+  });
+
+  it("can take a newly revealed shortcut while approaching a known destination", () => {
+    const engine = game();
+    const before = engine.snapshot();
+    before.explored[2] = "01011";
+    const path = tapRoute(before, exit, STAIRS);
+    expect(path).toHaveLength(4);
+    const first = engine.movePlayer(directionToward(origin, path[0])!);
+    const shorter = remainingRoute(before, first, path, STAIRS, exit);
+    expect(shorter).toHaveLength(2);
+    expect(shorter.at(-1)).toEqual(exit);
+  });
+
+  it("approaches newly revealed stairs without converting a blind tap into a descent", () => {
+    const engine = game();
+    const before = engine.snapshot();
+    before.explored[2] = before.explored[3] = "00000";
+    const path = tapRoute(before, exit, STAIRS);
+    const step = engine.movePlayer("east");
+    const next = remainingRoute(before, step, path, STAIRS, exit);
+    expect(next).not.toContainEqual(exit);
+    expect(next).not.toHaveLength(0);
+    expect(tapRoute(step.snapshot, exit, STAIRS).at(-1)).toEqual(exit);
   });
 
   it("does not inspect what is behind a dark strip, including isolated explored islands", () => {

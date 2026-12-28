@@ -1,5 +1,5 @@
 import { enemyInSight, interrupts } from "../core/autoMove";
-import { clearStep, DIRECTION_DELTAS, DIRECTIONS, positionsEqual } from "../core/geometry";
+import { chebyshevDistance, clearStep, DIRECTION_DELTAS, DIRECTIONS, positionsEqual } from "../core/geometry";
 import type { GameCommandResult } from "../core/gameProtocol";
 import type { GameSnapshot, Position } from "../core/types";
 
@@ -40,11 +40,30 @@ export function tapRoute(snapshot: GameSnapshot, goal: Position, goalTileId: str
   return explore(snapshot, goal, goalTileId, true) ?? [];
 }
 
-function explore(snapshot: GameSnapshot, goal: Position, goalTileId: string, closest: boolean): Position[] | undefined {
+/** Keep a tap anchored to its original map cell as the camera moves. A newly visible
+ * passage can connect a previously isolated target. Never open a route through fog,
+ * and never extend an approach onto stairs that weren't on the original path. */
+export function remainingRoute(
+  before: GameSnapshot, result: GameCommandResult, path: readonly Position[], goalTileId: string, tap?: Position,
+): Position[] {
+  if (!path.length || !mayContinueRoute(before, result, path[0], goalTileId, !!tap)) return [];
+  const { snapshot: after } = result;
+  const remaining = path.slice(1);
+  if (!tap || !after.explored.some((row, y) => row !== before.explored[y])) return remaining;
+  const exact = positionsEqual(path[path.length - 1], tap);
+  if (exact && remaining.length <= chebyshevDistance(after.player.position, tap)) return remaining;
+  const updated = explore(after, tap, goalTileId, true, exact);
+  if (!updated || (exact && updated.length >= remaining.length)) return remaining;
+  return updated;
+}
+
+function explore(
+  snapshot: GameSnapshot, goal: Position, goalTileId: string, closest: boolean, allowStairs = true,
+): Position[] | undefined {
   const { map, explored, player } = snapshot;
   const floors = new Set(snapshot.tiles.filter((tile) => !tile.blocks).map((tile) => tile.id));
   const open = ({ x, y }: Position) => explored[y]?.[x] === "1" && floors.has(map.cells[y][x]);
-  const exact = open(goal);
+  const exact = open(goal) && (allowStairs || map.cells[goal.y][goal.x] !== goalTileId);
   if (!exact && !closest) return undefined;
   const index = ({ x, y }: Position) => y * map.width + x;
   const point = (id: number) => ({ x: id % map.width, y: Math.floor(id / map.width) });

@@ -4,7 +4,7 @@ import { GameEngine } from "./core/GameEngine";
 import { DIRECTION_DELTAS, directionToward, positionsEqual } from "./core/geometry";
 import { chartPoint } from "./ui/chart";
 import { contacts, nextTarget } from "./ui/field";
-import { cycle, knownRoute, landmarks, mayContinueRoute, routeWarning, tapRoute } from "./ui/route";
+import { cycle, knownRoute, landmarks, remainingRoute, routeWarning, tapRoute } from "./ui/route";
 import { dashDirection, enemyInSight, interrupts, keepResting, restRefusal } from "./core/autoMove";
 import { encodeCommand } from "./core/commandCode";
 import { ENGINE_VERSION, type GameCommand, type GameCommandResult } from "./core/gameProtocol";
@@ -703,35 +703,38 @@ class GameApp {
     this.turnMode = false;
     this.directionKeys.reset();
     this.scene.setPace(this.pace() * DASH_PACE);
-    this.routeStep(path, 0);
+    this.routeStep(path);
   }
 
-  private routeStep(path: Position[], index: number, direct = false): void {
+  private routeStep(path: Position[], tap?: Position): void {
     const before = this.snapshot;
     if (!before || this.phase !== "playing" || this.modal || routeWarning(before)) {
       this.stopAuto();
       return;
     }
-    const direction = directionToward(before.player.position, path[index]);
+    const direction = directionToward(before.player.position, path[0]);
     if (!direction) {
       this.stopAuto();
       return;
     }
-    this.scene.guide(path.slice(index));
-    this.auto = {
-      kind: "route",
-      timer: window.setTimeout(() => this.routeStep(path, index + 1, direct), DASH_STEP_MS / this.pace()),
-    };
+    this.scene.guide(path);
+    const route = { kind: "route" as const, timer: 0 };
+    this.auto = route;
     const result = this.play({ type: "MovePlayer", direction });
-    if (!result || index + 1 >= path.length) {
-      this.stopAuto();
-    } else if (!mayContinueRoute(before, result, path[index], this.goalTileId(), direct)) {
-      this.stopAuto();
-      // Pickups, combat and hunger already have their own log and sound.
-      if (!interrupts(result)) {
-        this.hud.toast(enemyInSight(result.snapshot) ? "敵を発見。ここで止まります。" : "新しい発見。ここで止まります。");
-        this.scene.playSound("se.message");
-      }
+    if (!result || this.auto !== route) {
+      if (this.auto === route) this.stopAuto();
+      return;
+    }
+    const next = remainingRoute(before, result, path, this.goalTileId(), tap);
+    if (next.length) {
+      route.timer = window.setTimeout(() => this.routeStep(next, tap), DASH_STEP_MS / this.pace());
+      return;
+    }
+    this.stopAuto();
+    // Pickups, combat and hunger already have their own log and sound.
+    if (path.length > 1 && !interrupts(result)) {
+      this.hud.toast(enemyInSight(result.snapshot) ? "敵を発見。ここで止まります。" : "新しい発見。ここで止まります。");
+      this.scene.playSound("se.message");
     }
   }
 
@@ -1225,7 +1228,7 @@ class GameApp {
     }
     this.directionKeys.reset();
     this.scene.setPace(this.pace() * DASH_PACE);
-    this.routeStep(path, 0, true);
+    this.routeStep(path, goal);
   }
 
   private startAim(source: ItemSource): boolean {
