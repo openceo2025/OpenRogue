@@ -67,6 +67,7 @@ export interface HudView {
   settings: Settings;
   /** The run is saved as it is played, so leaving it for the title screen keeps it. */
   saved?: RunSummary;
+  savePaused: boolean;
 }
 
 interface HudOptions {
@@ -380,12 +381,24 @@ export class Hud {
     this.toastTimer = window.setTimeout(() => toast.classList.remove("show"), 2200);
   }
 
+  private saveIndicator(view: HudView): string {
+    if (view.savePaused) return '<span class="save-state off">保存待ち</span>';
+    if (view.snapshot.status !== "playing") {
+      return `<span class="save-state">${view.snapshot.status === "won" ? "脱出成功" : "冒険終了"}</span>`;
+    }
+    const label = this.options.trial ? "試遊中" : view.saved
+      ? this.compact.matches ? "✓ 自動保存" : "✓ オートセーブ済み"
+      : "保存なし";
+    const hint = view.saved ? "保存と中断のメニュー" : "メニュー";
+    return `<button type="button" data-action="menu" class="save-state${view.saved ? "" : " off"}"
+      aria-label="${label}・${hint}" title="${hint}">${label}</button>`;
+  }
+
   private statusBarHtml(view: HudView): string {
     const { snapshot } = view;
     const stats = snapshot.player.stats ?? { hp: 0, maxHp: 1, attack: 0, defense: 0 };
     const hp = percent(stats.hp, stats.maxHp);
     const xp = percent(snapshot.progress.exp, snapshot.progress.expToNext);
-    const saved = this.options.trial ? "試遊中" : view.saved ? "✓ 自動保存" : "保存なし";
     return `
       <div class="status-content">
         <div class="stats-overview">
@@ -399,8 +412,7 @@ export class Hud {
           <div class="gauge hp ${hpClass(hp)}"><span style="width:${hp}%"></span><b>HP ${stats.hp} / ${stats.maxHp}</b></div>
           <div class="gauge xp thin"><span style="width:${xp}%"></span></div>
         </div>
-        <div class="save-line"><button type="button" data-action="menu" class="save-state${view.saved ? "" : " off"}"
-          aria-label="${saved}・保存と中断のメニュー" title="行動ごとにオートセーブ">${saved}</button>
+        <div class="save-line">${this.saveIndicator(view)}
           ${playerStatus(snapshot) || `<span>${snapshot.turn}ターン</span>`}</div>
       </div>
       <div class="status-tools">
@@ -455,7 +467,7 @@ export class Hud {
         <div class="bag-grid compact">${this.bagSlotsHtml(snapshot, 24, false)}</div>
       </section>
       <section class="panel log">
-        <h2>ログ <button type="button" class="save-state" data-action="menu" title="保存と中断のメニュー">${this.options.trial ? "試遊中" : view.saved ? "✓ オートセーブ済み" : "保存なし"}</button></h2>
+        <h2>ログ ${this.saveIndicator(view)}</h2>
         <ol>${[...snapshot.messages].reverse().map(messageItem).join("")}</ol>
       </section>
       <section class="panel keys">

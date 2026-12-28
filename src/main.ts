@@ -132,7 +132,6 @@ class GameApp {
     this.records = new BestRecords(pack.entryScenarioId, trial ? null : undefined);
     const library = new ArtLibrary(pack);
     this.hud = new Hud(root, { library, enemies: content.catalog.entities, trial });
-    // The game's title names the browser tab; the interface names the scenario being played.
     document.title = pack.title;
     this.scene = new RogueScene(pack, library, {
       ready: () => this.onSceneReady(),
@@ -141,6 +140,8 @@ class GameApp {
   }
 
   start(): void {
+    const progress = document.getElementById("boot-step");
+    if (progress) progress.textContent = "絵と音を準備しています…";
     this.hud.mount();
     this.hud.setWorkbook(this.content.report, []);
     // The phone layout reserves exactly the view's shape for the play area.
@@ -232,6 +233,7 @@ class GameApp {
     if (this.listeners.signal.aborted) return;
     this.resize();
     this.newRun("trial" in this.mode);
+    document.getElementById("boot-screen")?.remove();
   }
 
   private resize(): void {
@@ -298,6 +300,13 @@ class GameApp {
   private show(engine: GameEngine): void {
     this.engine = engine;
     this.snapshot = engine.snapshot();
+    // Some workbooks include the default scenario after the title. Reflect the active
+    // scenario there so a phone's tab switcher doesn't mislabel a different adventure.
+    const { pack, scenarios } = this.content.catalog;
+    const suffix = "：" + scenarios.get(pack.entryScenarioId)?.name;
+    document.title = pack.title.endsWith(suffix)
+      ? pack.title.slice(0, -suffix.length) + "：" + this.snapshot.scenarioName
+      : pack.title;
     this.hud.setGoalTile(this.content.catalog.scenarios.get(this.scenarioId)?.goalTileId ?? "");
     this.scene.showFloor(this.snapshot);
     this.resize();
@@ -737,6 +746,7 @@ class GameApp {
       restingFrom: this.auto?.kind === "rest" ? this.auto.fromHp : undefined,
       settings: this.settings,
       saved: this.saving?.summary,
+      savePaused: this.phase === "blocked",
       aim: this.aim,
       ammo: quickShot(this.snapshot, this.preferredAmmo)?.item,
     });
@@ -1498,6 +1508,7 @@ function logWorkbookReport(report: WorkbookReport): void {
 }
 
 function renderStartupError(error: unknown): void {
+  document.getElementById("boot-screen")?.remove();
   const app = document.querySelector("#app");
   if (!app) return;
   const panel = document.createElement("main");
@@ -1505,10 +1516,17 @@ function renderStartupError(error: unknown): void {
   const heading = document.createElement("h1");
   heading.textContent = "ゲームデータを読み込めませんでした";
   const help = document.createElement("p");
-  help.textContent = "下の問題を直してワークブックを保存してください。開発サーバーが自動で再読み込みします。";
+  help.textContent = import.meta.env.DEV
+    ? "下の問題を直してワークブックを保存してください。開発サーバーが自動で再読み込みします。"
+    : "通信状況を確認して、もう一度お試しください。再読み込みで中断データは上書きされません。";
+  const retry = document.createElement("button");
+  retry.type = "button";
+  retry.className = "primary-button";
+  retry.textContent = "再読み込み";
+  retry.addEventListener("click", () => location.reload());
   const details = document.createElement("pre");
   details.textContent = error instanceof Error ? error.message : String(error);
-  panel.append(heading, help, details);
+  panel.append(heading, help, retry, details);
   app.replaceChildren(panel);
 }
 

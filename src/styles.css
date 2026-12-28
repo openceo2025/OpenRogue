@@ -1712,7 +1712,40 @@ table.controls td {
   filter: brightness(1.3);
 }
 
+#boot-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 14px;
+  background: radial-gradient(ellipse at 50% 44%, #182e40 0%, #091424 45%, #060b14 100%);
+  color: #d8e3ec;
+  font-size: 14px;
+}
+#boot-screen .eyebrow {
+  font: bold 17px/1.5 Georgia, serif;
+  letter-spacing: .22em;
+}
+#boot-screen a {
+  position: absolute;
+  bottom: max(28px, env(safe-area-inset-bottom));
+  padding: 12px;
+  color: #adbecc;
+  font-size: 13px;
+  animation: offer-retry 10s step-end backwards;
+}
+@keyframes offer-retry {
+  from { visibility: hidden; }
+  to { visibility: visible; }
+}
 .startup-error {
+  position: fixed;
+  inset: 0;
+  height: fit-content;
+  max-height: 95dvh;
+  overflow: auto;
   grid-column: 1 / -1;
   width: min(920px, 100%);
   margin: auto;
@@ -1726,6 +1759,8 @@ table.controls td {
   margin-top: 10px;
   color: #ffdcd7;
 }
+.startup-error h1 { font-size: clamp(18px, 4vw, 26px); }
+.startup-error .primary-button { margin-top: 15px; }
 
 .startup-error pre {
   overflow: auto;
@@ -2240,6 +2275,19 @@ button.save-state:hover, button.save-state:focus-visible { text-decoration: unde
 }
 #actions .pad-menu { grid-area: shoot; font-size: clamp(11px, calc(var(--pad-size) * .24), 14px); color: #c7d6e7; }
 #actions .attack:disabled { opacity: .45; }
+
+#overlay.result { align-items: safe center; }
+.result .title-actions { margin-top: 16px; }
+@media (pointer: coarse), (max-width: 480px), (max-height: 480px) {
+  .result kbd { display: none; }
+  .result .overlay-card .primary-button { min-width: 150px; }
+  .result .title-actions { gap: 10px; }
+}
+@media (max-height: 480px) and (orientation: landscape) {
+  .result .result-stats { grid-template-columns: repeat(4, 1fr); margin-top: 12px; }
+  .result .overlay-card h1 { font-size: 30px; margin: 3px auto; }
+  .result .best { margin-top: 8px; }
+}
 #actions .shoot small { display: inline-block; vertical-align: bottom; max-width: 72%; overflow: hidden; text-overflow: ellipsis; }
 
 .panel-close {
