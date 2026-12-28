@@ -1,9 +1,11 @@
 export type EntityKind = "player" | "enemy" | "item";
 export type Direction = "north" | "south" | "west" | "east" | "northwest" | "northeast" | "southwest" | "southeast";
 export type EnemyAi = "chaser" | "wander" | "guard";
-export type ItemCategory = "consumable" | "weapon" | "armor";
+export type ItemCategory = "consumable" | "herb" | "scroll" | "food" | "ammo" | "weapon" | "armor";
 export type EquipmentSlot = "weapon" | "armor";
+export type StatusType = "sleep" | "confuse" | "slow" | "haste" | "paralyze";
 export type ItemEffectType =
+  | StatusType
   | "heal"
   | "attackUp"
   | "defenseUp"
@@ -53,8 +55,10 @@ export interface ItemProperties {
   description?: string;
   /** Consumables: what using the item does. */
   effect?: ItemEffect;
-  /** Weapons: attack added while equipped. */
+  /** Weapons: attack bonus. Ammunition: damage on a hit. */
   attack?: number;
+  /** Ammunition per pickup or remaining in the stack. */
+  count?: number;
   /** Weapons: extra chance of a critical hit, in percent. */
   critical?: number;
   /** Armor: defense added while equipped. */
@@ -122,6 +126,8 @@ export interface EntityInstance {
   blocks: boolean;
   /** Enemies: where they last saw the player. */
   target?: Position;
+  /** Inclusive last affected turn; omitted when no effects remain. */
+  statuses?: Partial<Record<StatusType, number>>;
 }
 
 export interface TileDefinition {
@@ -160,6 +166,11 @@ export interface RoomsMapDefinition {
   rooms: number;
   floorTileId: string;
   wallTileId: string;
+}
+
+export interface MapRoom extends Position {
+  width: number;
+  height: number;
 }
 
 export type MapDefinition = FixedMapDefinition | RoomsMapDefinition;
@@ -221,6 +232,8 @@ export interface ContentPack {
 
 /** The laid-out map of the floor the player is on. */
 export interface FloorMap {
+  /** The actual rooms carved by the generator. Fixed maps leave this empty. */
+  rooms: MapRoom[];
   mapId: string;
   name: string;
   width: number;
@@ -281,6 +294,8 @@ export interface GameSnapshot {
   entities: EntityInstance[];
   player: EntityInstance;
   inventory: InventoryItem[];
+  /** Physical slots by inventory index, only after manual arrangement. */
+  bagSlots?: number[];
   /** How many items the bag holds. */
   bagSize: number;
   /** The player's fullness and its most, when the player record has fullness. */
@@ -293,5 +308,6 @@ export interface GameSnapshot {
   messages: GameMessage[];
   latestMessage: GameMessage;
   turn: number;
+  actionsLeft: number;
   status: "playing" | "won" | "lost";
 }

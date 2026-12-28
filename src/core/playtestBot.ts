@@ -1,5 +1,9 @@
+import { incapacitated, isStatus } from "./status";
+import { EFFECT_RULES } from "./itemRules";
 import type { ContentCatalog } from "./content";
 import { GameEngine } from "./GameEngine";
+import { carriedItem, slotOfIndex, stackIndex } from "./inventory";
+import { visibleFlight } from "./throwing";
 import { chebyshevDistance, clearStep, DIRECTION_DELTAS, DIRECTIONS, directionToward, findFirstStep } from "./geometry";
 import type { GameCommand } from "./gameProtocol";
 import type { EntityInstance, GameSnapshot, InventoryItem, Position } from "./types";
@@ -141,7 +145,7 @@ export class PlaytestBot {
       snapshot.entities.some(
         (entity) => entity.blocks && entity.kind !== "player" && entity.position.x === position.x && entity.position.y === position.y,
       );
-    const slotOf = (test: (item: InventoryItem) => boolean): number => snapshot.inventory.findIndex(test);
+    const slotOf = (test: (item: InventoryItem) => boolean): number => slotOfIndex(snapshot, snapshot.inventory.findIndex(test));
     const use = (types: string[]): GameCommand | undefined => {
       const slot = slotOf((item) => item.effect !== undefined && types.includes(item.effect.type));
       return slot === -1 ? undefined : { type: "UseItem", slot };
@@ -194,14 +198,38 @@ export class PlaytestBot {
       const blast = use(["blast"]);
       if (blast) return blast;
     }
+    if (visibleEnemies.length >= 2) {
+      const scroll = slotOf(item => item.category === "scroll" && !!item.effect && isStatus(item.effect.type)
+        && !!EFFECT_RULES[item.effect.type].harmful);
+      if (scroll !== -1) return { type: "UseItem", slot: scroll };
+    }
+    if (health < 0.5 && visibleEnemies.length) {
+      if (adjacent.length && !player.statuses?.haste) {
+        const haste = use(["haste"]);
+        if (haste) return haste;
+      }
+      const herb = slotOf(item => item.category === "herb" && !!item.effect && !!EFFECT_RULES[item.effect.type].harmful);
+      if (herb !== -1) {
+        const direction = [player.facing, ...DIRECTIONS].find(dir => {
+          const target = visibleFlight(snapshot, dir).target;
+          return target && !incapacitated(target, snapshot.turn);
+        });
+        if (direction) return direction === player.facing ? { type: "Throw", slot: herb } : { type: "Turn", direction };
+      }
+    }
     if (adjacent.length > 0) {
       const target = adjacent.reduce((weakest, enemy) => ((enemy.stats?.hp ?? 0) < (weakest.stats?.hp ?? 0) ? enemy : weakest));
       return faceAndAttack(player, target);
     }
+    const ammo = slotOf((item) => item.category === "ammo");
+    if (ammo !== -1 && visibleEnemies.length) {
+      const direction = [player.facing, ...DIRECTIONS].find((dir) => visibleFlight(snapshot, dir).target);
+      if (direction) return direction === player.facing ? { type: "Throw", slot: ammo } : { type: "Turn", direction };
+    }
     // An enemy that cannot see the player, such as one behind a corner, never steps in, so stop waiting for it.
     const approaching = visibleEnemies.find(
       (enemy) =>
-        enemy.ai !== "wander" && chebyshevDistance(enemy.position, player.position) === 2 && !this.holdsStill(snapshot.floor, enemy),
+        enemy.ai !== "wander" && !incapacitated(enemy, snapshot.turn) && chebyshevDistance(enemy.position, player.position) === 2 && !this.holdsStill(snapshot.floor, enemy),
     );
     if (approaching && health >= 0.5) {
       const command = faceAndAttack(player, approaching);
@@ -215,8 +243,10 @@ export class PlaytestBot {
     // Pick up what is in sight: better gear, food, and other items while fewer than MAX_COPIES of them are carried.
     // When the bag is full, make room by dropping worse gear or an extra copy, which the bot then leaves alone.
     const copies = (definitionId: string) => snapshot.inventory.filter((item) => item.definitionId === definitionId).length;
+    const fitsStack = (entity: EntityInstance) => entity.item?.category === "ammo" && stackIndex(snapshot, carriedItem(entity)) >= 0;
     const wanted = (entity: EntityInstance) => {
       const item = entity.item;
+      if (fitsStack(entity)) return true;
       if (item?.category === "weapon") return (item.attack ?? 0) + (entity.plus ?? 0) > bonus(snapshot.equipment.weapon, "attack");
       if (item?.category === "armor") return (item.defense ?? 0) + (entity.plus ?? 0) > bonus(snapshot.equipment.armor, "defense");
       return item?.effect?.type === "food" || copies(entity.definitionId) < MAX_COPIES;
@@ -227,7 +257,8 @@ export class PlaytestBot {
     const somethingUnderfoot = snapshot.entities.some(
       (entity) => entity.kind === "item" && entity.position.x === player.position.x && entity.position.y === player.position.y,
     );
-    if (items.length > 0 && snapshot.inventory.length >= snapshot.bagSize && visibleEnemies.length === 0 && !somethingUnderfoot) {
+    const canStack = items.some(fitsStack);
+    if (items.length > 0 && !canStack && snapshot.inventory.length >= snapshot.bagSize && visibleEnemies.length === 0 && !somethingUnderfoot) {
       const spare = slotOf(
         (item) =>
           (item.category === "weapon" && bonus(item, "attack") <= bonus(snapshot.equipment.weapon, "attack")) ||
@@ -236,10 +267,11 @@ export class PlaytestBot {
       );
       if (spare !== -1) return { type: "DropItem", slot: spare };
     }
-    if (snapshot.inventory.length < snapshot.bagSize) {
+    if (snapshot.inventory.length < snapshot.bagSize || canStack) {
       // Keep going for the item chosen before, even out of sight, so two items in turn do not pull the bot back and forth.
       const chosen = snapshot.entities.find((entity) => entity.id === this.itemTarget && entity.kind === "item" && wanted(entity));
       for (const item of chosen ? [chosen, ...items] : items) {
+        if (snapshot.inventory.length >= snapshot.bagSize && !fitsStack(item)) continue;
         const step = findFirstStep(player.position, item.position, canStep, (position) => !occupied(position), 2000);
         if (step) {
           this.itemTarget = item.id;

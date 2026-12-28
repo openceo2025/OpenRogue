@@ -13,7 +13,7 @@ export interface Settings {
   lighting: boolean;
   /** How long an arrow or WASD key waits for a second key that would make the step diagonal. */
   keyChordMs: number;
-  /** Touching the map turns and steps the player on touch screens. */
+  /** Tap a destination or drag from a floating origin to walk. */
   tapToMove: boolean;
   /** How fast moves, attacks, dashes, and rests play out. */
   animationSpeed: AnimationSpeed;

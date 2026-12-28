@@ -457,7 +457,29 @@ describe("default and override workbooks", () => {
     });
 
     expect(catalog.entities.get("item-002")?.item).toEqual({ category: "weapon", attack: 3, critical: 10, description: "A trusty blade." });
-    expect(report.fallbacks[0].issues.map((issue) => issue.message)).toEqual(['"effect" is only used by consumable items.']);
+    expect(report.fallbacks[0].issues.map((issue) => issue.message)).toEqual(['"effect" is only used by consumable, herb, scroll, or food items.']);
+  });
+
+  it("reads optional arrow stacks and new effect categories, with cell-level fallback", () => {
+    const defaults = withChanges((book) => {
+      book.items.set(1, { name: "Arrow", category: "ammo", attack: 4 });
+      book.items.set(2, herb({ category: "herb" }));
+      book.items.set(3, herb({ category: "scroll" }));
+      book.items.set(4, herb({ category: "food" }));
+    });
+    const { catalog, report } = loadTestContent({ defaults, override: override(book => {
+      book.items.set(1, { name: "Bolt", category: "ammo", attack: 99, count: 99 });
+      book.items.set(2, herb({ category: "herb", count: 1 }));
+    }) });
+    expect(catalog.entities.get("item-001")?.item).toEqual({ category: "ammo", attack: 99, count: 99 });
+    expect(catalog.entities.get("item-002")?.item?.category).toBe("herb");
+    expect(report.fallbacks[0].issues[0]).toMatchObject({ cell: "G3", sheet: "items", message: '"count" is only used by ammo items.' });
+    for (const fields of [{ attack: 0 }, { count: 100 }, { count: 0 }, { effect: "heal" }, { defense: 3 }]) {
+      const rejected = loadTestContent({ defaults, override: override(book =>
+        book.items.set(1, { name: "Bolt", category: "ammo", attack: 1, ...fields })) });
+      expect(rejected.catalog.entities.get("item-001")?.item).toEqual({ category: "ammo", attack: 4, count: 1 });
+      expect(rejected.report.fallbacks).toHaveLength(1);
+    }
   });
 
   it("reads the bag size from the player row and rejects sizes the game cannot hold", () => {

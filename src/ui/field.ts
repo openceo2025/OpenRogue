@@ -1,5 +1,7 @@
+import { actionCount } from "../core/status";
 import { chebyshevDistance, clearStep, directionToward } from "../core/geometry";
 import { criticalDamage, enemyHitChance, playerHitChance, strikeRange } from "../core/melee";
+import { visibleFlight } from "../core/throwing";
 import type { Direction, EntityInstance, GameSnapshot, Position } from "../core/types";
 
 export const ARROWS: Record<Direction, string> = {
@@ -13,6 +15,8 @@ export interface Contact {
   direction: Direction;
   reachable: boolean;
   targeted: boolean;
+  /** The first enemy in the current throw direction, if the line is visible. */
+  inLine: boolean;
   outgoing: ReturnType<typeof strikeRange>;
   incoming: ReturnType<typeof strikeRange>;
   /** Percent chance that the player's attack lands on this enemy, from its `evasion`. */
@@ -21,6 +25,7 @@ export interface Contact {
   incomingChance: number;
   /** Worst case from this enemy alone, when already adjacent and every strike is critical. */
   danger: boolean;
+  actions: number;
 }
 
 /** Enemy rows by definition id, for the hit chances the snapshot does not carry. */
@@ -36,6 +41,7 @@ export function contacts(snapshot: GameSnapshot, enemies: EnemyRows = new Map())
   const open = ({ x, y }: Position) =>
     snapshot.visible[y]?.[x] === "1" && openTiles.has(snapshot.map.cells[y][x]);
   const result: Contact[] = [];
+  const inLine = visibleFlight(snapshot, player.facing).target?.id;
   for (const enemy of snapshot.entities) {
     if (enemy.kind !== "enemy" || !enemy.stats || snapshot.visible[enemy.position.y]?.[enemy.position.x] !== "1") continue;
     const direction = directionToward(player.position, enemy.position);
@@ -44,14 +50,17 @@ export function contacts(snapshot: GameSnapshot, enemies: EnemyRows = new Map())
     const reachable = enemy.blocks && distance === 1 && clearStep(player.position, enemy.position, open);
     const incoming = strikeRange(enemy.stats.attack, combat.defense);
     const row = enemies.get(enemy.definitionId);
+    const actions = actionCount(enemy, snapshot.turn);
     result.push({
       enemy, distance, direction, reachable,
       targeted: reachable && direction === player.facing,
+      inLine: enemy.id === inLine,
       outgoing: strikeRange(combat.attack, enemy.stats.defense),
       incoming,
       outgoingChance: playerHitChance(row),
       incomingChance: enemyHitChance(row),
-      danger: reachable && criticalDamage(incoming.max) * (enemy.speed ?? 1) >= (player.stats?.hp ?? Infinity),
+      actions,
+      danger: reachable && criticalDamage(incoming.max) * actions >= (player.stats?.hp ?? Infinity),
     });
   }
   return result.sort((a, b) =>

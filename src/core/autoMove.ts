@@ -16,7 +16,8 @@ export function restRefusal(snapshot: GameSnapshot): string | undefined {
   if (snapshot.status !== "playing") return "冒険は終わっています。";
   if (enemyInSight(snapshot)) return "敵が見えているので、足踏みできない。";
   if (snapshot.fullness?.value === 0) return "おなかがぺこぺこで、休んでも回復しない。";
-  if (snapshot.player.stats && snapshot.player.stats.hp >= snapshot.player.stats.maxHp) return "HPは満タンだ。";
+  if (!snapshot.player.statuses?.confuse && !snapshot.player.statuses?.slow &&
+      snapshot.player.stats && snapshot.player.stats.hp >= snapshot.player.stats.maxHp) return "HPは満タンだ。";
   return undefined;
 }
 
@@ -39,7 +40,7 @@ export function dashDirection(
   stepsTaken: number,
 ): Direction | undefined {
   const after = result.snapshot;
-  if (stepsTaken >= MAX_DASH_STEPS || interrupts(result) || enemyInSight(after)) return undefined;
+  if (after.player.statuses?.confuse || stepsTaken >= MAX_DASH_STEPS || interrupts(result) || enemyInSight(after)) return undefined;
   const from = before.player.position;
   const here = after.player.position;
   if (from.x === here.x && from.y === here.y) return undefined;
@@ -63,14 +64,17 @@ export function dashDirection(
 }
 
 /** Events after which a dash or rest stops: anything the player should see before acting again. */
-export function interrupts(result: GameCommandResult): boolean {
+export function interrupts(result: GameCommandResult, keepMovingAfterPickup = false): boolean {
   if (result.snapshot.status !== "playing") return true;
   const playerId = result.snapshot.player.id;
+  const collecting = keepMovingAfterPickup && result.events.some(event => event.type === "ItemPickedUp");
   return result.events.some((event) => {
     switch (event.type) {
-      case "CommandIgnored":
-      case "MessageAdded":
       case "ItemPickedUp":
+        return !keepMovingAfterPickup;
+      case "MessageAdded":
+        return !(collecting && event.message.tone === "loot");
+      case "CommandIgnored":
       case "InventoryFull":
       case "StairsReached":
       case "FloorChanged":

@@ -73,6 +73,21 @@ describe("known routes", () => {
     expect(routeWarning({ ...before, fullness: { value: 0, max: 100 } })).toContain("満腹度");
   });
 
+  it("runs to a tapped floor past a successful pickup, but stops at a full bag or damage", () => {
+    const engine = game([["item", 1, 2, 1]]);
+    const before = engine.snapshot();
+    const picked = engine.movePlayer("east");
+    expect(mayContinueRoute(before, picked, east, STAIRS, true)).toBe(true);
+    expect(mayContinueRoute(before, picked, east, STAIRS)).toBe(false);
+    picked.events.push({ type: "InventoryFull", id: 100, actorId: before.player.id, itemId: "next" });
+    expect(mayContinueRoute(before, picked, east, STAIRS, true)).toBe(false);
+    const fight = game([["item", 1, 2, 1], ["enemy", 1, 3, 1]]);
+    const hit = fight.movePlayer("east");
+    expect(hit.events.some(e => e.type === "DamageDealt")).toBe(true);
+    hit.snapshot.visible = hit.snapshot.visible.map(row => row.replaceAll("1", "0"));
+    expect(mayContinueRoute(before, hit, east, STAIRS, true)).toBe(false);
+  });
+
   it("stops on gaining sight of an enemy, taking damage, or leaving the planned route", () => {
     const engine = game();
     const before = engine.snapshot();

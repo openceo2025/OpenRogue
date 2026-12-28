@@ -15,6 +15,15 @@ describe("command code", () => {
       ...Array.from({ length: MAX_BAG_SIZE }, (_, slot): GameCommand => ({ type: "DropItem", slot })),
       { type: "Unequip", slot: "weapon" },
       { type: "Unequip", slot: "armor" },
+      { type: "DropEquipment", slot: "armor" },
+      { type: "SortBag" },
+      { type: "PickUp" },
+      { type: "UseFloor" },
+      { type: "ThrowFloor" },
+      ...Array.from({ length: MAX_BAG_SIZE }, (_, slot): GameCommand[] => [
+        { type: "Throw", slot }, { type: "PickUp", to: slot }, { type: "ExchangeFloor", slot },
+        { type: "MoveItem", from: slot, to: MAX_BAG_SIZE - 1 - slot }, { type: "Unequip", slot: "weapon", to: slot },
+      ]).flat(),
     ];
 
     const text = encodeCommands(commands);
@@ -35,5 +44,8 @@ describe("command code", () => {
     expect(() => decodeCommands("1:5")).toThrow(/character 1/);
     expect(() => decodeCommands("1:6t")).toThrow(/character 2/);
     expect(() => decodeCommands("1:uZ")).toThrow(CommandCodeError);
+    for (const broken of ["m0", "P", "f", "Xw", "mZ0", "D2", "eZ"]) {
+      expect(() => decodeTokens(broken)).toThrow(CommandCodeError);
+    }
   });
 });

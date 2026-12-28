@@ -1,4 +1,7 @@
+import { isStatus, STATUS } from "./status";
 import type { ItemCategory, ItemProperties } from "./types";
+import { EFFECT_RULES, ITEM_KINDS } from "./itemRules";
+import { THROW_DAMAGE, THROW_RANGE } from "./gameProtocol";
 
 /** Minimum steps a teleport moves the player; the engine and item descriptions share it. */
 export const TELEPORT_MIN_DISTANCE = 8;
@@ -6,22 +9,44 @@ export const TELEPORT_MIN_DISTANCE = 8;
 type DescribedItem = ItemProperties & { name: string; plus?: number };
 
 /** The name shown for an item, with its upgrade level: "青銅の剣+2". */
-export function itemDisplayName(item: { name: string; plus?: number }): string {
+export function itemDisplayName(item: { name: string; plus?: number; count?: number; item?: ItemProperties }): string {
+  const count = item.count ?? item.item?.count;
+  if (count !== undefined) return `${item.name}×${count}`;
   return item.plus ? `${item.name}+${item.plus}` : item.name;
 }
 
 export function itemCategoryLabel(category: ItemCategory): string {
-  return category === "weapon" ? "武器" : category === "armor" ? "防具" : "道具";
+  return ITEM_KINDS[category].label;
+}
+
+/** Describe the consequence before the player commits a throw, especially for healing herbs. */
+export function throwSummary(item: ItemProperties): string {
+  if (item.category === "ammo") return `1本で${item.attack}ダメージ`;
+  if (item.category === "herb" && item.effect && EFFECT_RULES[item.effect.type].thrown === "effect") {
+    const { type, amount } = item.effect;
+    if (isStatus(type)) return `敵に${EFFECT_RULES[type].label}・${amount}ターン`;
+    if (type === "blast") return `${amount}ダメージ`;
+    if (type === "heal") return `敵のHPを${amount}回復`;
+    if (type === "teleport") return "敵をワープさせる";
+    return "敵を強くする";
+  }
+  return `${THROW_DAMAGE}ダメージ`;
 }
 
 /** A few words for a bag slot, such as "HP+12" or "攻撃+3". */
 export function itemSummary(item: DescribedItem): string {
   const plus = item.plus ?? 0;
+  if (item.category === "ammo") return throwSummary(item);
   if (item.category === "weapon") {
     return `攻撃+${(item.attack ?? 0) + plus}${item.critical ? ` · 会心+${item.critical}%` : ""}`;
   }
   if (item.category === "armor") return `防御+${(item.defense ?? 0) + plus}`;
   const amount = item.effect?.amount ?? 0;
+  if (item.effect && isStatus(item.effect.type)) {
+    const rule = EFFECT_RULES[item.effect.type];
+    const who = rule.harmful && item.category === "scroll" ? "視界の敵" : "自分";
+    return `${who}に${rule.label}・${amount}ターン`;
+  }
   switch (item.effect?.type) {
     case "heal":
       return `HP+${amount}`;
@@ -51,6 +76,7 @@ export function itemSummary(item: DescribedItem): string {
 /** Plain sentences explaining exactly what an item does. */
 export function describeItem(item: DescribedItem): string[] {
   const plus = item.plus ?? 0;
+  if (item.category === "ammo") return [`直線上の最初の敵に、防御力を無視して${item.attack}ダメージ。射程は${THROW_RANGE}マス。`, "外れた矢は床に落ち、拾い直せる。"];
   if (item.category === "weapon") {
     const lines = [`装備すると攻撃力が${(item.attack ?? 0) + plus}上がる。`];
     if (item.critical) lines.push(`会心の一撃が${item.critical}%出やすくなる。`);
@@ -61,6 +87,11 @@ export function describeItem(item: DescribedItem): string[] {
     return [`装備すると防御力が${(item.defense ?? 0) + plus}上がる。`, "装備中に鉄のかけらなどを使うと、さらに強くなる。"];
   }
   const amount = item.effect?.amount ?? 0;
+  if (item.effect && isStatus(item.effect.type)) {
+    const rule = EFFECT_RULES[item.effect.type];
+    const who = rule.harmful && item.category === "scroll" ? "見えている敵全員" : "自分";
+    return [`${who}に${amount}ターン、${rule.label}の効果。${STATUS[item.effect.type].rule}`];
+  }
   switch (item.effect?.type) {
     case "heal":
       return [`HPを最大${amount}回復する。最大HPを超えては回復しない。`];

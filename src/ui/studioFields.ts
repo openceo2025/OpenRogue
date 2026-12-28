@@ -1,3 +1,5 @@
+import { isStatus } from "../core/status";
+import { EFFECT_RULES, ITEM_KINDS } from "../core/itemRules";
 import type { Project } from "../core/studio";
 import { effectAmount, numberOf } from "../core/studio";
 import type { EntityKind, ItemCategory, ItemEffectType } from "../core/types";
@@ -8,13 +10,6 @@ import { escapeHtml as h } from "./hud";
 export const KINDS: Record<EntityKind, string> = { player: "主人公", enemy: "敵", item: "道具" };
 
 const AI = { chaser: "追跡する", wander: "うろつく", guard: "その場を守る" };
-const ITEM: Record<ItemCategory, string> = { consumable: "消耗品", weapon: "武器", armor: "防具" };
-const EFFECT: Record<ItemEffectType, string> = {
-  heal: "HPを回復", attackUp: "攻撃力を上げる", defenseUp: "防御力を上げる",
-  maxHpUp: "最大HPを上げる", weaponUp: "武器を強化", armorUp: "防具を強化",
-  teleport: "ワープ", blast: "見えている敵にダメージ", reveal: "階の地図を表示", food: "満腹度を回復",
-};
-
 type Option = readonly [string | number, string];
 
 export function optionList(choices: readonly Option[], selected?: string | number | boolean): string {
@@ -75,13 +70,15 @@ export function recordForm(project: Project, kind: EntityKind, cells: CellUpdate
       (cells.drop === undefined ? "" : num(cells, "dropChance", "落とす確率（%）", 1, 100)),
       "当たる確率が空欄なら敵の攻撃は必ず当たり、よける確率が空欄ならこちらの攻撃は必ず当たります。");
   const category = (cells.category ?? "consumable") as ItemCategory;
-  const details = category === "consumable"
-    ? select(cells, "effect", "使ったときの効果", ITEM_EFFECTS.map((effect) => [effect, EFFECT[effect]])) +
-      (!effectAmount(String(cells.effect ?? "heal")) ? "" : num(cells, "amount", "効果の強さ", 1, 999))
+  const details = ITEM_KINDS[category].effect
+    ? select(cells, "effect", "使ったときの効果", ITEM_EFFECTS.map((effect) => [effect, EFFECT_RULES[effect].label])) +
+      (!effectAmount(String(cells.effect ?? "heal")) ? "" : num(cells, "amount", isStatus(String(cells.effect)) ? "続くターン数" : "効果の強さ", 1, EFFECT_RULES[cells.effect as ItemEffectType]?.maxAmount || 999))
+    : category === "ammo"
+      ? num(cells, "attack", "命中時のダメージ", 1, 99) + num(cells, "count", "ひと束の本数", 1, 99)
     : category === "weapon"
       ? num(cells, "attack", "装備中の攻撃力 +", 0, 99) + num(cells, "critical", "会心率 +（%）", 0, 50, true)
       : num(cells, "defense", "装備中の防御力 +", 0, 99);
-  return group("道具の設定", name + select(cells, "category", "分類", ITEM_CATEGORIES.map((c) => [c, ITEM[c]])) + details +
+  return group("道具の設定", name + select(cells, "category", "分類", ITEM_CATEGORIES.map((c) => [c, ITEM_KINDS[c].label])) + details +
     field("description", "調べたときの説明（任意）",
       `<textarea id="${idFor("description")}" name="description" maxlength="200" rows="2">${fill(cells, "description")}</textarea>`, true));
 }
@@ -95,10 +92,14 @@ export function fieldValue(control: HTMLInputElement | HTMLSelectElement | HTMLT
 
 /** The same columns the workbook applies per category; a category switch can't leave unrelated values. */
 export function updateField(cells: CellUpdates, field: string, value: ReturnType<typeof fieldValue>): boolean {
+  const previous = cells.category ?? "consumable";
   cells[field] = value;
   if (field === "category") {
-    for (const key of ["effect", "amount", "attack", "critical", "defense"]) delete cells[key];
-    if (value === "consumable") Object.assign(cells, { effect: "heal", amount: 8 });
+    const acceptsEffect = ITEM_KINDS[value as ItemCategory]?.effect;
+    if (acceptsEffect && ITEM_KINDS[previous as ItemCategory]?.effect) return true;
+    for (const key of ["effect", "amount", "attack", "critical", "defense", "count"]) delete cells[key];
+    if (acceptsEffect) Object.assign(cells, { effect: "heal", amount: 8 });
+    else if (value === "ammo") Object.assign(cells, { attack: 6, count: 5 });
     else if (value === "weapon") Object.assign(cells, { attack: 2, critical: 0 });
     else Object.assign(cells, { defense: 2 });
   } else if (field === "effect") {

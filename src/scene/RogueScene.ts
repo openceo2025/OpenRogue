@@ -1,4 +1,6 @@
 import Phaser from "phaser";
+import { STATUS, STATUS_TYPES, isStatus } from "../core/status";
+import { splitPassedTurns } from "./passedTurns";
 import { contacts } from "../ui/field";
 import { LIGHT_CELL, paintLight } from "./light";
 import { DIRECTION_DELTAS } from "../core/geometry";
@@ -8,6 +10,7 @@ import type {
   DamageDealtEvent,
   GameEvent,
   ItemUpgradedEvent,
+  ItemThrownEvent,
   StatChangedEvent,
   TeleportedEvent,
 } from "../core/gameProtocol";
@@ -38,6 +41,7 @@ interface ActorView {
   sprite: Phaser.GameObjects.Sprite;
   scale: number;
   hpBar?: Phaser.GameObjects.Graphics;
+  statusMark?: Phaser.GameObjects.Text;
 }
 
 export interface SceneHooks {
@@ -60,6 +64,8 @@ export class RogueScene extends Phaser.Scene {
   private readonly actorTweens = new Set<Phaser.Tweens.Tween>();
   private readonly artByTexture = new Map<string, PixelArt>();
   private timers: Phaser.Time.TimerEvent[] = [];
+  private projectile?: Phaser.GameObjects.Image;
+  private pathGuide?: Phaser.GameObjects.Graphics;
   private marker?: Phaser.GameObjects.Graphics;
   private ground?: Phaser.GameObjects.Graphics;
   private lightImage?: Phaser.GameObjects.Image;
@@ -94,6 +100,7 @@ export class RogueScene extends Phaser.Scene {
     this.applyPace();
     this.ground = this.add.graphics().setDepth(3);
     this.marker = this.add.graphics().setDepth(14);
+    this.pathGuide = this.add.graphics().setDepth(15);
     const light = this.textures.createCanvas("field-light", (VIEW_COLUMNS + 4) * LIGHT_CELL, (VIEW_ROWS + 4) * LIGHT_CELL);
     if (light) {
       this.lightTexture = light;
@@ -145,7 +152,11 @@ export class RogueScene extends Phaser.Scene {
     for (const tile of this.animatedTiles) {
       if (tile.image.visible) tile.image.setFrame(Math.floor((time / 1000) * tile.frameRate) % tile.frames);
     }
-    for (const view of [...this.actors.values(), ...this.leaving]) view.hpBar?.setPosition(view.sprite.x, view.sprite.y);
+    for (const view of [...this.actors.values(), ...this.leaving]) {
+      const { x, y, visible } = view.sprite;
+      view.hpBar?.setPosition(x, y);
+      view.statusMark?.setPosition(x, y - TILE * 0.7).setVisible(visible);
+    }
     this.drawFacingMarker();
   }
 
@@ -157,6 +168,30 @@ export class RogueScene extends Phaser.Scene {
     this.cameras.main.setZoom(canvasPixelsPerTile / TILE);
     const player = this.snapshot && this.actors.get(this.snapshot.player.id);
     if (player) this.cameras.main.centerOn(player.sprite.x, player.sprite.y);
+  }
+
+  /** Undo the camera zoom and scroll, including while a previous step is still animating. */
+  cellAt(canvasX: number, canvasY: number): Position {
+    const point = this.cameras.main.getWorldPoint(canvasX, canvasY);
+    return { x: Math.floor(point.x / TILE), y: Math.floor(point.y / TILE) };
+  }
+
+  /** Callers supply only explored route cells or the visible part of a throw. */
+  guide(path: readonly Position[], aiming = false, target = false): void {
+    const line = this.pathGuide;
+    if (!line) return;
+    line.clear();
+    const color = aiming ? target ? 0xff785e : 0xffda80 : 0x68ebd2;
+    for (const [index, cell] of path.entries()) {
+      const { x, y } = center(cell);
+      if (index === path.length - 1) {
+        line.lineStyle(3, color, 1).strokeRoundedRect(x - 20, y - 20, 40, 40, 6);
+        line.fillStyle(color, 0.15).fillRoundedRect(x - 20, y - 20, 40, 40, 6);
+      } else {
+        line.fillStyle(0x041016, 0.7).fillCircle(x, y, 6);
+        line.fillStyle(color, 1).fillCircle(x, y, 4);
+      }
+    }
   }
 
   /** The direction from the player toward a canvas pixel, or undefined when the pixel is on the player's own tile. */
@@ -173,9 +208,14 @@ export class RogueScene extends Phaser.Scene {
   }
 
   showFloor(snapshot: GameSnapshot): void {
+    this.guide([]);
     this.settle();
     this.snapshot = snapshot;
-    for (const row of this.tileImages) for (const image of row) image.destroy();
+    const previous = this.tileImages;
+    for (const [y, row] of previous.entries()) {
+      const kept = y < snapshot.map.height ? snapshot.map.width : 0;
+      for (let x = kept; x < row.length; x++) row[x].destroy();
+    }
     for (const view of [...this.actors.values(), ...this.leaving]) this.destroyView(view);
     this.actors.clear();
     this.leaving.clear();
@@ -185,10 +225,9 @@ export class RogueScene extends Phaser.Scene {
       row.map((tileId, x) => {
         const key = this.textureKey(tiles.get(tileId)?.artKey, "tile");
         const art = this.artByTexture.get(key) as PixelArt;
-        const image = this.add
-          .image(x * TILE + TILE / 2, y * TILE + TILE / 2, key, 0)
-          .setScale(TILE / art.size)
-          .setDepth(0);
+        // Images remain at the same cell across floors. Reset their frame, scale and fog below.
+        const image = previous[y]?.[x] ?? this.add.image(x * TILE + TILE / 2, y * TILE + TILE / 2, key, 0).setDepth(0);
+        image.setTexture(key, 0).setScale(TILE / art.size);
         if (art.frames.length > 1) this.animatedTiles.push({ image, frames: art.frames.length, frameRate: art.frameRate });
         return image;
       }),
@@ -204,35 +243,47 @@ export class RogueScene extends Phaser.Scene {
   }
 
   /** Animates the events of one command, then leaves every sprite where the snapshot says it is. */
-  present(events: GameEvent[], snapshot: GameSnapshot): void {
-    this.settle();
-    this.snapshot = snapshot;
+  present(events: GameEvent[], snapshot: GameSnapshot, waiting = false): void {
     this.startBgm();
     if (events.some((event) => event.type === "FloorChanged")) {
+      // Switch geometry immediately. Input during a fade must see the new floor, and an old fade
+      // completion callback must never rewind the sprites after another command or a restart.
       this.playEventSounds(events);
-      const camera = this.cameras.main;
-      camera.fadeOut(220, 0, 0, 0);
-      camera.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => {
-        this.showFloor(snapshot);
-        camera.fadeIn(380, 0, 0, 0);
-      });
+      this.showFloor(snapshot);
+      this.cameras.main.fadeIn(280, 0, 0, 0);
       return;
     }
+    this.settle();
+    this.snapshot = snapshot;
 
     const playerId = snapshot.player.id;
+    // A quiet in-place step gives immediate feedback even when no enemy is moving.
+    // Keep the sprite centered so the following camera never sways during a held rest.
+    const walker = waiting && this.actors.get(playerId);
+    if (walker && snapshot.status === "playing") {
+      const step = this.tweens.add({
+        targets: walker.sprite, angle: snapshot.turn % 2 ? 4 : -4, scaleY: walker.scale * 0.91,
+        duration: 53, yoyo: true, ease: "Sine.easeInOut",
+        onComplete: () => this.actorTweens.delete(step),
+      });
+      this.actorTweens.add(step);
+    }
     const at = (delay: number, action: () => void) => {
       if (delay <= 0) action();
       else this.timers.push(this.time.delayedCall(delay, action));
     };
     const moved = new Set<string>();
     let anchor = 0;
-    let enemyAttackAt = ENEMY_PHASE_MS;
+    let enemyPhase = ENEMY_PHASE_MS;
+    let enemyAttackAt = enemyPhase;
+    let thrown = false;
     let blastIndex = 0;
     let source: "attack" | "item" = "attack";
     let end = MOVE_MS;
     this.updateFog(snapshot);
 
-    for (const event of events) {
+    const { opening, beats } = splitPassedTurns(events);
+    for (const event of opening) {
       switch (event.type) {
         case "ActorTurned": {
           // A turn caused by an enemy's attack shows when that attack lands.
@@ -245,7 +296,7 @@ export class RogueScene extends Phaser.Scene {
           break;
         case "ActorMoved": {
           const isPlayer = event.actorId === playerId;
-          const delay = isPlayer ? 0 : ENEMY_PHASE_MS;
+          const delay = isPlayer ? 0 : enemyPhase;
           moved.add(event.actorId);
           at(delay, () => this.moveActor(event, snapshot));
           anchor = delay;
@@ -256,7 +307,7 @@ export class RogueScene extends Phaser.Scene {
           const isPlayer = event.attackerId === playerId;
           let delay = 0;
           if (!isPlayer) {
-            delay = Math.max(enemyAttackAt, moved.has(event.attackerId) ? ENEMY_PHASE_MS + MOVE_MS : 0);
+            delay = Math.max(enemyAttackAt, moved.has(event.attackerId) ? enemyPhase + MOVE_MS : 0);
             enemyAttackAt = delay + ENEMY_ATTACK_GAP_MS;
           }
           source = "attack";
@@ -265,11 +316,31 @@ export class RogueScene extends Phaser.Scene {
           end = Math.max(end, anchor + 260);
           break;
         }
+        case "ItemThrown":
+          thrown = true;
+          anchor = this.flyItem(event, snapshot);
+          enemyAttackAt = enemyPhase = anchor + 130;
+          end = Math.max(end, enemyPhase);
+          break;
         case "ItemUsed":
           source = "item";
           at(0, () => this.itemUseEffect(event.effect));
           anchor = 180;
           end = Math.max(end, 500);
+          break;
+        case "StatusApplied":
+          at(anchor, () => {
+            const view = this.actors.get(event.actorId);
+            if (!view?.sprite.visible) return;
+            this.showMark(view, STATUS[event.status].mark);
+            this.ring(view.sprite.x, view.sprite.y, event.status === "haste" ? 0xffda80 : 0xa3d7ff);
+          });
+          break;
+        case "StatusEnded":
+          at(anchor, () => {
+            const view = this.actors.get(event.actorId);
+            if (view) this.showMark(view, "");
+          });
           break;
         case "DamageDealt": {
           const delay = source === "item" ? 180 + blastIndex++ * 110 : anchor;
@@ -294,6 +365,12 @@ export class RogueScene extends Phaser.Scene {
           break;
         }
         case "EntityRemoved": {
+          if (event.reason === "used" || event.reason === "thrown") {
+            const item = this.actors.get(event.entityId);
+            if (item) this.destroyView(item);
+            this.actors.delete(event.entityId);
+            break;
+          }
           const view = event.reason === "picked-up" ? this.actors.get(event.entityId) : undefined;
           if (!view) break;
           this.actors.delete(event.entityId);
@@ -307,14 +384,14 @@ export class RogueScene extends Phaser.Scene {
           const view = this.createView(entity);
           view.sprite.setVisible(false);
           this.actors.set(entity.id, view);
-          const delay = event.droppedById === playerId ? 60 : anchor + 260;
+          const delay = event.droppedById === playerId ? anchor + 60 : anchor + 260;
           at(delay, () => this.popAnimation(view, snapshot));
           end = Math.max(end, delay + 420);
           break;
         }
         case "Teleported":
-          at(0, () => this.teleportAnimation(event));
-          end = Math.max(end, 520);
+          at(thrown ? anchor : 0, () => this.teleportAnimation(event));
+          end = Math.max(end, anchor + 520);
           break;
         case "LevelGained":
           at(anchor + 260, () => this.levelUpEffect(event.level));
@@ -343,19 +420,74 @@ export class RogueScene extends Phaser.Scene {
           break;
         case "MessageAdded": {
           const soundKey = event.message.soundKey;
-          if (soundKey) at(anchor, () => this.playSound(soundKey));
+          if (soundKey && !(thrown && soundKey === "se.swing")) at(anchor, () => this.playSound(soundKey));
           break;
         }
         default:
           break;
       }
     }
+    if (beats.length) {
+      for (const beat of beats) at(beat.delay, () => this.passedTurn(beat.events, snapshot));
+      // An exceptionally long sleep is shown as seven beats. Retire any opening animation too.
+      at(beats[beats.length - 1].delay + 170, () => {
+        if (this.snapshot === snapshot) this.settle();
+      });
+      return;
+    }
     at(end + 60, () => {
       if (this.snapshot === snapshot) this.syncActors(snapshot);
     });
   }
 
+  /** No further player input during a forced pass. Draw only observable moves and combine rapid hits. */
+  private passedTurn(events: GameEvent[], snapshot: GameSnapshot): void {
+    const moves = new Map<string, ActorMovedEvent>();
+    let damage = 0;
+    let lost = false;
+    for (const event of events) {
+      if (event.type === "ActorMoved") moves.set(event.actorId, event);
+      if (event.type === "DamageDealt" && event.defenderId === snapshot.player.id) damage += event.amount;
+      if (event.type === "StatusEnded") {
+        const view = this.actors.get(event.actorId);
+        if (view) this.showMark(view, "");
+      }
+      if (event.type === "ActorDefeated") {
+        moves.delete(event.actorId);
+        const view = this.actors.get(event.actorId);
+        if (event.actorId === snapshot.player.id) lost = true;
+        else if (view) {
+          view.sprite.setVisible(false);
+          view.hpBar?.clear();
+        }
+      }
+    }
+    for (const move of moves.values()) {
+      const view = this.actors.get(move.actorId);
+      if (!view) continue;
+      const { x, y } = move.to;
+      if (snapshot.visible[y]?.[x] !== "1") {
+        view.sprite.setVisible(false);
+        view.hpBar?.clear();
+      } else this.moveActor(move, snapshot, true);
+    }
+    if (damage) {
+      this.floatAtPlayer(`−${damage}`, "#ff7b72", 17);
+      this.playSound("se.hit");
+      this.cameras.main.shake(75, 0.003);
+    }
+    if (lost) {
+      this.playSound("se.gameover");
+      this.playerDefeated();
+    }
+  }
+
   private settle(): void {
+    if (this.projectile) {
+      this.tweens.killTweensOf(this.projectile);
+      this.projectile.destroy();
+      this.projectile = undefined;
+    }
     for (const timer of this.timers) timer.remove(false);
     this.timers = [];
     for (const tween of this.actorTweens) tween.stop();
@@ -404,6 +536,7 @@ export class RogueScene extends Phaser.Scene {
     this.tweens.killTweensOf(view.sprite);
     view.sprite.destroy();
     view.hpBar?.destroy();
+    view.statusMark?.destroy();
   }
 
   private syncActors(snapshot: GameSnapshot): void {
@@ -426,7 +559,22 @@ export class RogueScene extends Phaser.Scene {
       this.applyFacing(view, entity.facing);
       this.applyVisibility(view, snapshot);
       this.drawHpBar(view, snapshot);
+      const marks = entity.statuses ? STATUS_TYPES.filter(key => entity.statuses?.[key]).map(key => STATUS[key].mark).join("") : "";
+      this.showMark(view, marks);
     }
+  }
+
+  private showMark(view: ActorView, text: string): void {
+    if (!text) {
+      view.statusMark?.destroy();
+      view.statusMark = undefined;
+      return;
+    }
+    view.statusMark ??= this.add.text(0, 0, "", {
+      fontFamily: FONT, fontSize: "22px", fontStyle: "bold", color: "#ffe8a8",
+      stroke: "#101526", strokeThickness: 5,
+    }).setDepth(16).setOrigin(0.5);
+    view.statusMark.setText(text).setPosition(view.sprite.x, view.sprite.y - TILE * 0.7).setVisible(view.sprite.visible);
   }
 
   private applyFacing(view: ActorView, facing: Direction): void {
@@ -548,12 +696,16 @@ export class RogueScene extends Phaser.Scene {
     }
   }
 
-  private moveActor(event: ActorMovedEvent, snapshot: GameSnapshot): void {
+  private moveActor(event: ActorMovedEvent, snapshot: GameSnapshot, passing = false): void {
     const view = this.actors.get(event.actorId);
     if (!view) return;
     this.applyFacing(view, event.facing);
-    const entity = snapshot.entities.find((candidate) => candidate.id === event.actorId);
+    const entity = passing ? { ...view.entity, position: event.to } : snapshot.entities.find((candidate) => candidate.id === event.actorId);
     const visibleAfter = entity ? snapshot.visible[entity.position.y]?.[entity.position.x] === "1" : false;
+    if (passing && !view.sprite.visible) {
+      const start = center(event.to);
+      view.sprite.setPosition(start.x, start.y);
+    }
     if (visibleAfter) view.sprite.setVisible(true);
     const from = { x: view.sprite.x, y: view.sprite.y };
     const to = center(event.to);
@@ -562,7 +714,7 @@ export class RogueScene extends Phaser.Scene {
     const tween = this.tweens.add({
       targets: state,
       t: 1,
-      duration: MOVE_MS,
+      duration: passing ? 110 : MOVE_MS,
       ease: "Sine.easeInOut",
       onUpdate: () => {
         view.sprite.setPosition(from.x + (to.x - from.x) * state.t, from.y + (to.y - from.y) * state.t - Math.sin(state.t * Math.PI) * TILE * 0.12);
@@ -579,6 +731,35 @@ export class RogueScene extends Phaser.Scene {
       },
     });
     this.actorTweens.add(tween);
+  }
+
+  private flyItem(event: ItemThrownEvent, snapshot: GameSnapshot): number {
+    const definition = this.pack.entities.find(item => item.id === event.definitionId);
+    const key = this.textureKey(definition?.artKey, "item");
+    const start = center(snapshot.player.position);
+    const visible: Position[] = [];
+    for (const point of event.path) {
+      if (snapshot.visible[point.y]?.[point.x] !== "1") break;
+      visible.push(point);
+    }
+    const end = center(visible.at(-1) ?? snapshot.player.position);
+    const duration = 95 + 32 * visible.length;
+    const arrow = definition?.item?.category === "ammo";
+    const rotation = arrow ? Math.atan2(end.y - start.y, end.x - start.x) + Math.PI / 4 : 0;
+    const sprite = this.add.image(start.x, start.y, key, 0).setDepth(28).setDisplaySize(35, 35).setRotation(rotation);
+    this.projectile = sprite;
+    this.playSound("se.swing");
+    this.tweens.add({
+      targets: sprite, duration, x: end.x, y: end.y, rotation: arrow ? rotation : Math.PI * 2,
+      onComplete: () => {
+        if (this.projectile === sprite) this.projectile = undefined;
+        sprite.destroy();
+        if (visible.length !== event.path.length) return;
+        if (event.outcome === "evaded") this.floatText(end.x, end.y, "ミス", "#b6d6e3", 15);
+        else if (event.outcome === "hit") this.ring(end.x, end.y, 0xffd987);
+      },
+    });
+    return duration;
   }
 
   private attackAnimation(event: AttackMadeEvent, isPlayer: boolean, snapshot: GameSnapshot): void {
@@ -655,7 +836,7 @@ export class RogueScene extends Phaser.Scene {
 
   private hitEffect(event: DamageDealtEvent, playerHit: boolean, fromItem: boolean): void {
     const view = this.actors.get(event.defenderId) ?? [...this.leaving].find((candidate) => candidate.entity.id === event.defenderId);
-    if (!view) return;
+    if (!view || !view.sprite.visible) return;
     if (fromItem) this.lightning(view.sprite.x, view.sprite.y);
     view.sprite.setTintFill(playerHit ? 0xff5050 : 0xffffff);
     this.time.delayedCall(90, () => {
@@ -688,6 +869,7 @@ export class RogueScene extends Phaser.Scene {
   }
 
   private deathAnimation(view: ActorView): void {
+    this.showMark(view, "");
     view.hpBar?.clear();
     view.sprite.setTintFill(0xffffff);
     this.burst(view.sprite.x, view.sprite.y, 0xffffff, 14, 34);
@@ -757,7 +939,12 @@ export class RogueScene extends Phaser.Scene {
       ease: "Quad.easeIn",
       onComplete: () => {
         view.sprite.setPosition(to.x, to.y);
-        this.cameras.main.centerOn(to.x, to.y);
+        if (event.actorId === this.snapshot?.player.id) this.cameras.main.centerOn(to.x, to.y);
+        if (this.snapshot?.visible[event.to.y]?.[event.to.x] !== "1") {
+          view.sprite.setVisible(false).setScale(view.scale).setAlpha(1);
+          this.actorTweens.delete(tween);
+          return;
+        }
         this.ring(to.x, to.y, 0x9b59d0);
         this.tweens.add({
           targets: view.sprite,
@@ -777,6 +964,10 @@ export class RogueScene extends Phaser.Scene {
     const player = this.playerView();
     if (!player) return;
     const { x, y } = player.sprite;
+    if (isStatus(effect)) {
+      this.rise(x, y, effect === "haste" ? 0xffcd75 : 0x9aafff, 8);
+      return;
+    }
     switch (effect) {
       case "heal":
         this.rise(x, y, 0x38b764, 12);

@@ -11,9 +11,10 @@ import type {
   Position,
   Progress,
   Stats,
+  StatusType,
 } from "./types";
 
-export const ENGINE_VERSION = "0.12.0";
+export const ENGINE_VERSION = "0.15.0";
 export const GAME_SAVE_VERSION = 3;
 export const GAME_REPLAY_VERSION = 3;
 export const DEFAULT_GAME_SEED = 0x6d2b79f5;
@@ -23,6 +24,9 @@ export const MAX_SESSION_MESSAGES = 200;
 /** Bag slots when the player record leaves `bagSize` empty, and the most a player record may set. */
 export const DEFAULT_BAG_SIZE = 20;
 export const MAX_BAG_SIZE = 40;
+export const MAX_STACK = 99;
+export const THROW_RANGE = 10;
+export const THROW_DAMAGE = 2;
 /** Turns per point of fullness lost when the player record leaves `hungerTurns` empty. */
 export const DEFAULT_HUNGER_TURNS = 10;
 export const SIGHT_RADIUS = 8;
@@ -44,7 +48,15 @@ export type GameCommand =
   | { type: "Descend" }
   | { type: "UseItem"; slot: number }
   | { type: "DropItem"; slot: number }
-  | { type: "Unequip"; slot: EquipmentSlot };
+  | { type: "Unequip"; slot: EquipmentSlot; to?: number }
+  | { type: "DropEquipment"; slot: EquipmentSlot }
+  | { type: "MoveItem"; from: number; to: number }
+  | { type: "SortBag" }
+  | { type: "PickUp"; to?: number }
+  | { type: "UseFloor" }
+  | { type: "ExchangeFloor"; slot: number }
+  | { type: "Throw"; slot: number }
+  | { type: "ThrowFloor" };
 
 interface DomainEventBase {
   id: number;
@@ -85,6 +97,7 @@ export interface AttackMadeEvent extends DomainEventBase {
 
 export interface DamageDealtEvent extends DomainEventBase {
   type: "DamageDealt";
+  source?: "throw";
   attackerId: string;
   defenderId: string;
   amount: number;
@@ -114,6 +127,23 @@ export interface ItemPickedUpEvent extends DomainEventBase {
   itemId: string;
   definitionId: string;
   slot: number;
+}
+
+export interface ItemThrownEvent extends DomainEventBase {
+  type: "ItemThrown";
+  actorId: string;
+  itemId: string;
+  definitionId: string;
+  direction: Direction;
+  path: Position[];
+  end: Position;
+  outcome: "hit" | "evaded" | "wall" | "range";
+  targetId?: string;
+}
+
+export interface BagArrangedEvent extends DomainEventBase {
+  type: "BagArranged";
+  operation: "move" | "sort";
 }
 
 export interface InventoryFullEvent extends DomainEventBase {
@@ -183,7 +213,7 @@ export interface EntitySpawnedEvent extends DomainEventBase {
 export interface EntityRemovedEvent extends DomainEventBase {
   type: "EntityRemoved";
   entityId: string;
-  reason: "defeated" | "picked-up";
+  reason: "defeated" | "picked-up" | "used" | "thrown";
 }
 
 export interface ExperienceGainedEvent extends DomainEventBase {
@@ -253,7 +283,7 @@ export interface ScenarioCompletedEvent extends DomainEventBase {
 export interface CommandIgnoredEvent extends DomainEventBase {
   type: "CommandIgnored";
   command: GameCommand;
-  reason: "scenario-ended" | "no-item" | "bag-full" | "cannot-drop" | "nothing-equipped" | "not-on-stairs";
+  reason: "scenario-ended" | "no-item" | "bag-full" | "cannot-drop" | "cannot-use" | "occupied" | "nothing-equipped" | "not-on-stairs";
 }
 
 export type GameEvent =
@@ -265,6 +295,8 @@ export type GameEvent =
   | ActorDefeatedEvent
   | FullnessChangedEvent
   | ItemPickedUpEvent
+  | ItemThrownEvent
+  | BagArrangedEvent
   | InventoryFullEvent
   | ItemUsedEvent
   | ItemEquippedEvent
@@ -283,6 +315,9 @@ export type GameEvent =
   | RandomDrawnEvent
   | MessageAddedEvent
   | TurnAdvancedEvent
+  | (DomainEventBase & { type: "StatusApplied"; actorId: string; status: StatusType; until: number; reason: string })
+  | (DomainEventBase & { type: "StatusEnded"; actorId: string; status: StatusType; reason: "damage" | "expired" })
+  | (DomainEventBase & { type: "TurnPassed"; actorId: string; turn: number; reason: "sleep" | "paralyze" | "slow" })
   | ScenarioCompletedEvent
   | CommandIgnoredEvent;
 
@@ -301,6 +336,7 @@ export interface SerializableGameState {
   explored: string[];
   entities: EntityInstance[];
   inventory: InventoryItem[];
+  bagSlots?: number[];
   equipment: Equipment;
   progress: Progress;
   messages: GameMessage[];
@@ -308,6 +344,7 @@ export interface SerializableGameState {
   nextEventId: number;
   nextEntitySerial: number;
   turn: number;
+  actionsLeft: number;
   /** The player's fullness, when the player record has fullness. */
   fullness?: number;
   /** The first turn the player spent on the current floor; natural spawns count from it. */

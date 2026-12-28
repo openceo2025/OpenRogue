@@ -1,4 +1,5 @@
-import { MAX_BAG_SIZE } from "../gameProtocol";
+import { EFFECT_RULES, ITEM_KINDS } from "../itemRules";
+import { MAX_BAG_SIZE, MAX_STACK } from "../gameProtocol";
 import type { CellValue, Sheet, Workbook } from "./fods";
 import type {
   EnemyAi,
@@ -84,7 +85,7 @@ export const LIST_COLUMNS: Record<ListKind, readonly string[]> = {
     "art",
     "colors",
   ],
-  item: ["no", "name", "category", "effect", "amount", "attack", "critical", "defense", "description", "art", "colors"],
+  item: ["no", "name", "category", "effect", "amount", "attack", "critical", "defense", "count", "description", "art", "colors"],
   tile: ["no", "name", "blocks", "art", "colors"],
 };
 
@@ -107,21 +108,9 @@ export const GAME_SHEET = "game";
 export const INFO_SHEET = "workbook";
 
 export const ENEMY_AI: readonly EnemyAi[] = ["chaser", "wander", "guard"];
-export const ITEM_CATEGORIES: readonly ItemCategory[] = ["consumable", "weapon", "armor"];
-export const ITEM_EFFECTS: readonly ItemEffectType[] = [
-  "heal",
-  "attackUp",
-  "defenseUp",
-  "maxHpUp",
-  "weaponUp",
-  "armorUp",
-  "teleport",
-  "blast",
-  "reveal",
-  "food",
-];
+export const ITEM_CATEGORIES: readonly ItemCategory[] = Object.keys(ITEM_KINDS) as ItemCategory[];
+export const ITEM_EFFECTS: readonly ItemEffectType[] = Object.keys(EFFECT_RULES) as ItemEffectType[];
 export const MAP_GENERATORS = ["fixed", "rooms"] as const;
-const EFFECTS_WITHOUT_AMOUNT: readonly ItemEffectType[] = ["teleport", "reveal"];
 const PLACEABLE_KINDS = ["enemy", "item"] as const;
 export const SOUND_FIELDS = [
   ["seMessage", "se.message"],
@@ -737,30 +726,33 @@ function readItemRow(reader: FieldReader, id: string): EntityDefinition | undefi
   const onlyFor = (field: string, owner: string) =>
     reader.unused(field, `is only used by ${owner} items`, `Clear the cell, or set category to ${owner}.`);
   let item: ItemProperties | undefined;
-  if (category === "consumable") {
-    const effect = reader.choice("effect", ITEM_EFFECTS);
-    const needsAmount = effect !== undefined && !EFFECTS_WITHOUT_AMOUNT.includes(effect);
-    const amount = reader.integer("amount", needsAmount ? 1 : 0, 999, needsAmount);
-    onlyFor("attack", "weapon");
-    onlyFor("critical", "weapon");
-    onlyFor("defense", "armor");
-    if (effect !== undefined && (!needsAmount || amount !== undefined)) {
-      item = { category, effect: { type: effect, amount: needsAmount ? (amount ?? 0) : 0 } };
-    }
-  } else if (category === "weapon") {
+  if (category !== "ammo") onlyFor("count", "ammo");
+  if (!ITEM_KINDS[category].effect) {
+    onlyFor("effect", "consumable, herb, scroll, or food");
+    onlyFor("amount", "consumable, herb, scroll, or food");
+  }
+  if (category !== "weapon") onlyFor("critical", "weapon");
+  if (category !== "armor") onlyFor("defense", "armor");
+  if (category === "weapon") {
     const attack = reader.integer("attack", 0, 99);
     const critical = reader.integer("critical", 0, 50, false);
-    onlyFor("effect", "consumable");
-    onlyFor("amount", "consumable");
-    onlyFor("defense", "armor");
     if (attack !== undefined) item = { category, attack, critical: critical ?? 0 };
-  } else {
+  } else if (category === "ammo") {
+    const attack = reader.integer("attack", 1, 99);
+    const count = reader.integer("count", 1, MAX_STACK, false) ?? 1;
+    if (attack !== undefined) item = { category, attack, count };
+  } else if (category === "armor") {
+    onlyFor("attack", "weapon or ammo");
     const defense = reader.integer("defense", 0, 99);
-    onlyFor("effect", "consumable");
-    onlyFor("amount", "consumable");
-    onlyFor("attack", "weapon");
-    onlyFor("critical", "weapon");
     if (defense !== undefined) item = { category, defense };
+  } else {
+    onlyFor("attack", "weapon or ammo");
+    const effect = reader.choice("effect", ITEM_EFFECTS);
+    const maxAmount = effect && EFFECT_RULES[effect].maxAmount;
+    const amount = reader.integer("amount", maxAmount ? 1 : 0, maxAmount || 999, !!maxAmount);
+    if (effect !== undefined && (!maxAmount || amount !== undefined)) {
+      item = { category, effect: { type: effect, amount: maxAmount ? (amount ?? 0) : 0 } };
+    }
   }
   if (name === undefined || !item) return undefined;
   return { id, kind: "item", name, artKey: id, item: description !== undefined ? { ...item, description } : item, blocks: false };

@@ -60,15 +60,18 @@ export function knownRoute(snapshot: GameSnapshot, goal: Position, goalTileId: s
 }
 
 export function routeWarning(snapshot: GameSnapshot): string | undefined {
+  if (snapshot.player.statuses?.confuse) return "混乱していて、まっすぐ歩けません。";
   if (enemyInSight(snapshot)) return "敵が見えているため、自動移動はできません。";
   if (snapshot.fullness?.value === 0) return "満腹度が0のため、自動移動を止めます。";
   return undefined;
 }
 
 /** An itinerary is ephemeral. Every completed step is saved separately as an ordinary MovePlayer. */
-export function mayContinueRoute(before: GameSnapshot, result: GameCommandResult, expected: Position, goalTileId: string): boolean {
+export function mayContinueRoute(before: GameSnapshot, result: GameCommandResult, expected: Position, goalTileId: string, direct = false): boolean {
   const after = result.snapshot;
-  if (!positionsEqual(after.player.position, expected) || interrupts(result) || after.onStairs || routeWarning(after)) return false;
+  if (!positionsEqual(after.player.position, expected) || interrupts(result, direct) || after.onStairs || routeWarning(after)) return false;
+  // A direct tap already specified a destination on the play surface. Keep moving past scenery and successful pickups.
+  if (direct) return true;
   // Rounding a corner on an otherwise known path can reveal a new room, exit, or item.
   const discovered = (x: number, y: number) => after.visible[y]?.[x] === "1" && before.explored[y][x] !== "1";
   if (after.entities.some(({ kind, position }) => kind === "item" && discovered(position.x, position.y))) return false;

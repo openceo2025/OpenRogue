@@ -7,7 +7,8 @@ import type { Direction, EquipmentSlot } from "./types";
  * The text starts with the version of the form ("1:"), then one token per command:
  * a numeric-keypad digit moves (8 north, 3 southeast, ...), "t" and a digit turns, "a" attacks, "w" waits,
  * ">" takes the stairs, "u" and "d" with a slot character use or drop a bag item, and "x" with "w" or "a"
- * takes off the weapon or the armor.
+ * takes off the weapon or the armor. New markers always have a fixed length. In particular
+ * picking a destination uses a separate marker so old histories remain unambiguous.
  */
 
 export const COMMAND_CODE_VERSION = 1;
@@ -51,8 +52,24 @@ export function encodeCommand(command: GameCommand): string {
       return `u${slotCharacter(command.slot)}`;
     case "DropItem":
       return `d${slotCharacter(command.slot)}`;
+    case "Throw":
+      return `f${slotCharacter(command.slot)}`;
+    case "ThrowFloor":
+      return "F";
+    case "UseFloor":
+      return "U";
+    case "PickUp":
+      return command.to === undefined ? "p" : `P${slotCharacter(command.to)}`;
+    case "ExchangeFloor":
+      return `e${slotCharacter(command.slot)}`;
+    case "MoveItem":
+      return `m${slotCharacter(command.from)}${slotCharacter(command.to)}`;
+    case "SortBag":
+      return "s";
+    case "DropEquipment":
+      return `D${EQUIPMENT[command.slot]}`;
     case "Unequip":
-      return `x${EQUIPMENT[command.slot]}`;
+      return command.to === undefined ? `x${EQUIPMENT[command.slot]}` : `X${EQUIPMENT[command.slot]}${slotCharacter(command.to)}`;
   }
 }
 
@@ -85,12 +102,23 @@ export function decodeTokens(tokens: string): GameCommand[] {
     } else if (marker === "t" && next !== undefined && next in DIRECTIONS) {
       commands.push({ type: "Turn", direction: DIRECTIONS[next] });
       index += 2;
-    } else if ((marker === "u" || marker === "d") && next !== undefined && slotNumber(next) !== undefined) {
-      commands.push({ type: marker === "u" ? "UseItem" : "DropItem", slot: slotNumber(next) as number });
+    } else if (marker === "p" || marker === "s" || marker === "F" || marker === "U") {
+      commands.push({ type: ({ p: "PickUp", s: "SortBag", F: "ThrowFloor", U: "UseFloor" } as const)[marker] });
+      index++;
+    } else if (marker === "u" || marker === "d" || marker === "e" || marker === "f") {
+      commands.push({ type: ({ u: "UseItem", d: "DropItem", e: "ExchangeFloor", f: "Throw" } as const)[marker], slot: readSlot(tokens, index + 1) });
       index += 2;
-    } else if (marker === "x" && (next === "w" || next === "a")) {
-      commands.push({ type: "Unequip", slot: next === "w" ? "weapon" : "armor" });
+    } else if (marker === "P") {
+      commands.push({ type: "PickUp", to: readSlot(tokens, index + 1) });
       index += 2;
+    } else if (marker === "m") {
+      commands.push({ type: "MoveItem", from: readSlot(tokens, index + 1), to: readSlot(tokens, index + 2) });
+      index += 3;
+    } else if ((marker === "x" || marker === "X" || marker === "D") && (next === "w" || next === "a")) {
+      const slot = next === "w" ? "weapon" : "armor";
+      if (marker === "D") commands.push({ type: "DropEquipment", slot });
+      else commands.push({ type: "Unequip", slot, ...(marker === "X" && { to: readSlot(tokens, index + 2) }) });
+      index += marker === "X" ? 3 : 2;
     } else {
       throw new CommandCodeError(`The command history cannot be read at character ${index + 1} ("${tokens.slice(index, index + 2)}").`);
     }
@@ -104,7 +132,8 @@ function slotCharacter(slot: number): string {
   return character;
 }
 
-function slotNumber(character: string): number | undefined {
-  const slot = SLOTS.indexOf(character);
-  return slot >= 0 && slot < MAX_BAG_SIZE ? slot : undefined;
+function readSlot(tokens: string, index: number): number {
+  const slot = index < tokens.length ? SLOTS.indexOf(tokens[index]) : -1;
+  if (slot < 0 || slot >= MAX_BAG_SIZE) throw new CommandCodeError(`Invalid bag slot at character ${index + 1}.`);
+  return slot;
 }

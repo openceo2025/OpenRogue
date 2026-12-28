@@ -1,13 +1,6 @@
 import { decodeTokens } from "../core/commandCode";
-import type { GameCommand, SerializableGameState } from "../core/gameProtocol";
-
-/**
- * Suspend saves kept in this browser, one per scenario, so a long run can be continued after the tab closes.
- *
- * Each run is four keys: what it is (seed, versions, and the commands before the current floor), the state it
- * had when it entered the current floor, the commands given on this floor, and a summary for the title screen.
- * After every command only the last two are written, and they stay small.
- */
+import { MAX_SESSION_COMMANDS, type GameCommand } from "../core/gameProtocol";
+import type { GameSnapshot } from "../core/types";
 
 export interface RunSummary {
   floor: number;
@@ -26,108 +19,135 @@ export interface RunIdentity {
 }
 
 export interface StoredRun extends RunIdentity {
-  /** Command tokens (see commandCode.ts) before the current floor, and on it. */
-  before: string;
-  tail: string;
-  checkpoint?: { commandCount: number; state: SerializableGameState };
+  tokens: string;
   summary?: RunSummary;
+  /** Compare against the exact previous read before replacing a save, including on resume. */
+  raw: string;
+  revision: number;
+  legacyTail?: string;
+  damaged?: boolean;
 }
 
+export type SaveResult = { status: "saved"; run: StoredRun } | { status: "failed" | "conflict" };
 const FORMAT = "open-rogue-suspend";
-const VERSION = 1;
+const VERSION = 2;
 
+function key(scenarioId: string, part = "meta"): string {
+  return `open-rogue.run.${scenarioId}.${part}`;
+}
+
+function validSummary(s: RunSummary | undefined): s is RunSummary {
+  return !!s && [s.floor, s.floorCount, s.level, s.turn].every(n => Number.isSafeInteger(n) && n > 0)
+    && s.floor <= s.floorCount && s.floorCount <= 99 && Number.isFinite(s.savedAt);
+}
+
+export function matchesSummary(snapshot: GameSnapshot, summary: RunSummary): boolean {
+  return snapshot.status === "playing" && snapshot.floor === summary.floor && snapshot.floorCount === summary.floorCount
+    && snapshot.turn === summary.turn && snapshot.progress.level === summary.level;
+}
+
+/** Detect truncated or casually edited histories. This isn't authentication: the player owns the device. */
+function checksum(payload: string): string {
+  let value = 0x811c9dc5;
+  for (let i = 0; i < payload.length; i++) value = Math.imul(value ^ payload.charCodeAt(i), 0x01000193);
+  return (value >>> 0).toString(16);
+}
+
+/**
+ * One synchronous replacement per action, including stairs and free actions. There is no
+ * selectable save point. Only the seed, inputs and display summary are kept: the game rebuilds
+ * state with the real rules. Version 1's four keys are retired after a successful conversion.
+ */
 export class SuspendStore {
-  readonly available: boolean;
+  constructor(private readonly storage: Storage | undefined | null = browserStorage()) {}
 
-  constructor(private readonly storage: Storage | undefined | null = browserStorage()) {
-    this.available = storage != null;
-  }
+  get available(): boolean { return this.storage != null; }
 
-  /** The saved run of a scenario, or undefined when there is none or it cannot be read. */
   load(scenarioId: string): StoredRun | undefined {
+    let raw: string | null | undefined;
     try {
-      const meta = this.read(scenarioId, "meta") as (RunIdentity & { format: string; version: number; before: string }) | undefined;
-      if (!meta || meta.format !== FORMAT || meta.version !== VERSION || meta.scenarioId !== scenarioId) return undefined;
-      const checkpoint = this.read(scenarioId, "state") as StoredRun["checkpoint"];
-      return {
-        scenarioId,
-        seed: meta.seed,
-        engineVersion: meta.engineVersion,
-        contentHash: meta.contentHash,
-        before: meta.before,
-        tail: this.storage?.getItem(key(scenarioId, "tail")) ?? "",
-        ...(checkpoint ? { checkpoint } : {}),
-        ...(this.read(scenarioId, "summary") ? { summary: this.read(scenarioId, "summary") as RunSummary } : {}),
-      };
+      raw = this.storage?.getItem(key(scenarioId));
+      if (raw == null) return undefined;
+      if (raw.length > MAX_SESSION_COMMANDS * 3 + 8192) throw new Error("Oversized save.");
+      const meta = JSON.parse(raw);
+      const { format, version, seed, engineVersion, contentHash } = meta;
+      if (format !== FORMAT || meta.scenarioId !== scenarioId || !Number.isInteger(seed) || seed < 0 || seed > 0xffffffff
+        || typeof engineVersion !== "string" || typeof contentHash !== "string") throw new Error("Invalid save.");
+      const identity = { scenarioId, seed, engineVersion, contentHash };
+      if (version === 1 && typeof meta.before === "string") {
+        const legacyTail = this.storage?.getItem(key(scenarioId, "tail"));
+        if (legacyTail == null) throw new Error("Missing current floor.");
+        const summary = JSON.parse(this.storage?.getItem(key(scenarioId, "summary")) ?? "null");
+        if (!validSummary(summary)) throw new Error("Invalid old summary.");
+        return { ...identity, tokens: meta.before + legacyTail, summary, raw, revision: 0, legacyTail };
+      }
+      const { check, ...payload } = meta;
+      const { tokens, summary, revision } = payload;
+      if (version !== VERSION || typeof tokens !== "string" || !Number.isSafeInteger(revision) || revision < 1
+        || !validSummary(summary) || checksum(JSON.stringify(payload)) !== check) throw new Error("Save mismatch.");
+      return { ...identity, tokens, summary, raw, revision };
     } catch {
+      // Keep the bytes for explicit replacement. Never silently start over on a bad save.
+      if (raw != null) return { scenarioId, raw, damaged: true, seed: 0, tokens: "", engineVersion: "", contentHash: "", revision: 0 };
       return undefined;
     }
   }
 
-  /** Every command of a saved run, before and on the current floor. */
   static commands(run: StoredRun): GameCommand[] {
-    return decodeTokens(run.before + run.tail);
+    if (run.damaged || run.tokens.length > MAX_SESSION_COMMANDS * 3) throw new Error("Invalid command history.");
+    const commands = decodeTokens(run.tokens);
+    if (commands.length > MAX_SESSION_COMMANDS) throw new Error("Too many commands.");
+    return commands;
   }
 
-  /** Starts saving a new run, replacing whatever the scenario had saved. */
-  begin(identity: RunIdentity, state: SerializableGameState, summary: RunSummary): void {
-    this.clear(identity.scenarioId);
-    this.write(identity.scenarioId, "meta", JSON.stringify({ format: FORMAT, version: VERSION, ...identity, before: "" }));
-    this.write(identity.scenarioId, "state", JSON.stringify({ commandCount: 0, state }));
-    this.write(identity.scenarioId, "tail", "");
-    this.write(identity.scenarioId, "summary", JSON.stringify(summary));
-  }
-
-  /** Saves the state a run has on entering a floor, with every command given before it. */
-  checkpoint(identity: RunIdentity, before: string, commandCount: number, state: SerializableGameState, summary: RunSummary): void {
-    this.write(identity.scenarioId, "meta", JSON.stringify({ format: FORMAT, version: VERSION, ...identity, before }));
-    this.write(identity.scenarioId, "state", JSON.stringify({ commandCount, state }));
-    this.write(identity.scenarioId, "tail", "");
-    this.write(identity.scenarioId, "summary", JSON.stringify(summary));
-  }
-
-  /** Saves the commands given on the current floor. */
-  record(scenarioId: string, tail: string, summary: RunSummary): void {
-    this.write(scenarioId, "tail", tail);
-    this.write(scenarioId, "summary", JSON.stringify(summary));
-  }
-
-  clear(scenarioId: string): void {
-    for (const part of ["meta", "state", "tail", "summary"]) {
-      try {
-        this.storage?.removeItem(key(scenarioId, part));
-      } catch {
-        // Nothing to clean up when storage is unavailable.
-      }
-    }
-  }
-
-  private read(scenarioId: string, part: string): unknown {
-    const text = this.storage?.getItem(key(scenarioId, part));
-    return text ? (JSON.parse(text) as unknown) : undefined;
-  }
-
-  private write(scenarioId: string, part: string, value: string): void {
+  /** A stale tab (including a back/forward cache entry) must not resurrect a finished or replaced run. */
+  check(scenarioId: string, expected?: StoredRun): "current" | "failed" | "conflict" {
     try {
-      this.storage?.setItem(key(scenarioId, part), value);
+      if (!this.storage) return "failed";
+      if (this.storage.getItem(key(scenarioId)) !== (expected?.raw ?? null)) return "conflict";
+      if (expected?.legacyTail !== undefined && this.storage.getItem(key(scenarioId, "tail")) !== expected.legacyTail) return "conflict";
+      return "current";
+    } catch { return "failed"; }
+  }
+
+  save(identity: RunIdentity, tokens: string, summary: RunSummary, expected?: StoredRun): SaveResult {
+    const { scenarioId, seed, contentHash, engineVersion } = identity;
+    const previous = this.check(scenarioId, expected);
+    if (previous !== "current") return { status: previous };
+    const revision = (expected?.revision ?? 0) + 1;
+    const payload = { format: FORMAT, version: VERSION, scenarioId, seed, contentHash, engineVersion, tokens, summary, revision };
+    const raw = JSON.stringify({ ...payload, check: checksum(JSON.stringify(payload)) });
+    try {
+      this.storage!.setItem(key(scenarioId), raw);
+      if (this.storage!.getItem(key(scenarioId)) !== raw) return { status: "conflict" };
     } catch {
-      // A full or blocked storage loses the suspend save; the run itself goes on.
+      return { status: "failed" };
+    }
+    if (expected?.legacyTail !== undefined || expected?.damaged) this.retireLegacy(scenarioId);
+    return { status: "saved", run: { scenarioId, seed, contentHash, engineVersion, tokens, summary, revision, raw } };
+  }
+
+  /** Called synchronously before any victory or defeat animation. */
+  finish(expected: StoredRun): "cleared" | "failed" | "conflict" {
+    const previous = this.check(expected.scenarioId, expected);
+    if (previous !== "current") return previous;
+    try {
+      this.storage!.removeItem(key(expected.scenarioId));
+      return this.storage!.getItem(key(expected.scenarioId)) === null ? "cleared" : "conflict";
+    } catch { return "failed"; }
+  }
+
+  private retireLegacy(scenarioId: string): void {
+    for (const part of ["tail", "summary", "state"]) {
+      try { this.storage?.removeItem(key(scenarioId, part)); } catch { /* Inert once meta is version 2. */ }
     }
   }
 }
 
-function key(scenarioId: string, part: string): string {
-  return `open-rogue.run.${scenarioId}.${part}`;
-}
-
-/** The browser's local storage, or undefined when it cannot be written, such as in some private windows. */
 export function browserStorage(): Storage | undefined {
   try {
-    const storage = window.localStorage;
-    const probe = "open-rogue.probe";
-    storage.setItem(probe, "1");
-    storage.removeItem(probe);
-    return storage;
+    // Reading an existing save must work even if there is no space for a new key.
+    return window.localStorage;
   } catch {
     return undefined;
   }

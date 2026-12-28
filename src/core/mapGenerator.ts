@@ -1,13 +1,6 @@
 import { positionsEqual } from "./geometry";
 import { createRandomState, drawRandomInt } from "./seededRandom";
-import type { FloorMap, Position, RoomsMapDefinition } from "./types";
-
-interface Room {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
+import type { FloorMap, MapRoom as Room, Position, RoomsMapDefinition } from "./types";
 
 /**
  * Builds a rooms-and-corridors floor from a seed. Every room is connected, the player starts in a
@@ -99,7 +92,7 @@ export function generateRoomsMap(definition: RoomsMapDefinition, goalTileId: str
     }
   }
   cells[goal.y][goal.x] = goalTileId;
-  return { mapId: definition.id, name: definition.name, width, height, cells, playerStart };
+  return { mapId: definition.id, name: definition.name, width, height, cells, rooms, playerStart };
 }
 
 function roomsTouch(a: Room, b: Room): boolean {

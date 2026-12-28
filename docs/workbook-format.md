@@ -223,17 +223,27 @@ Every enemy attacks the player when it is next to them and not cut off by a wall
 | --- | --- | --- |
 | `no` | yes | Item number |
 | `name` | yes | Text, up to 60 characters |
-| `category` | no | `consumable` (when empty), `weapon`, or `armor` |
-| `effect` | consumable | One of the effects below |
-| `amount` | depends | 1–999; required by every effect except `teleport` and `reveal` |
-| `attack` | weapon | Attack bonus while equipped, 0–99 |
+| `category` | no | `consumable` (when empty), `herb`, `scroll`, `food`, `ammo`, `weapon`, or `armor` |
+| `effect` | consumable, herb, scroll, food | One of the effects below |
+| `amount` | depends | 1–99 turns for a status effect, 1–999 for other numeric effects. Leave empty for `teleport` and `reveal`. |
+| `attack` | weapon or ammo | Weapon bonus while equipped (0–99) or damage per projectile (1–99) |
 | `critical` | no | Weapons only: extra chance of a critical hit, 0–50 percent |
 | `defense` | armor | Defense bonus while equipped, 0–99 |
+| `count` | no | Ammo only. 1–99 per bundle, default 1. Older sheets can omit the column. |
 | `description` | no | Flavor text shown when the item is inspected, up to 200 characters |
 | `art` | no | Number of another item whose drawing this item uses (see [Borrowed Drawings](#borrowed-drawings)) |
 | `colors` | with `art` | Palette key swaps for the borrowed drawing, such as `b>r c>o` |
 
 A cell that belongs to another category, such as `effect` on a weapon, is a mistake.
+
+Throwing costs one action. A projectile travels in one of eight directions, up to 10 cells, stopping
+at walls, blocked corners or the first enemy. The enemy's `evasion` applies. A hit consumes the object.
+An evaded or blocked shot lands at the closest reachable free spot (excluding stairs) if one exists.
+An `ammo` shot consumes one unit, deals its `attack` in damage and ignores defense.
+Bundles of the same record combine on pickup only when the total fits in 99 units.
+A thrown `herb` applies `heal`, `attackUp`, `defenseUp`, `maxHpUp`, `teleport`, `blast` or one of the
+five status effects below to the single enemy hit. Other thrown items deal 2 damage, including
+ordinary `consumable` records and unread scrolls. Unequip worn gear before throwing it.
 
 | Effect | What using the item does |
 | --- | --- |
@@ -247,6 +257,21 @@ A cell that belongs to another category, such as `effect` on a weapon, is a mist
 | `blast` | Deals `amount` damage to every enemy the player can see, ignoring defense |
 | `reveal` | Marks the whole floor as explored |
 | `food` | Restores `amount` fullness, up to the player's `fullness`. A player without fullness just eats it. |
+| `sleep` | No actions, even when hit |
+| `paralyze` | No actions until hit for damage or the effect expires. Hunger and misses do not break it. |
+| `confuse` | Movement, attacks and throws use a direction chosen by the seeded random stream. A blocked move still costs an action. |
+| `slow` | Reduces speed by one step. A normal actor acts only on even-numbered turns. |
+| `haste` | Increases speed by one step, up to two actions per turn. |
+
+For the five statuses, `amount` counts affected turns. Using an item affects the player, except
+that reading a `scroll` with `sleep`, `paralyze`, `confuse` or `slow` affects all visible enemies.
+For example, `category=herb`, `effect=sleep`, `amount=5` puts the drinker to sleep for the next
+five turns. Throw the same herb at an enemy to make it miss five turns including its current one.
+
+Status effects carry across floors. Applying a status again can extend its duration. An actor
+already asleep or paralyzed cannot receive either of those two effects until it can act again.
+Slow and haste cancel each other before speed is limited. A confused enemy may attack another
+enemy. The defeated enemy can drop loot, but the player receives no experience for that kill.
 
 Upgrades from `weaponUp` and `armorUp` stay with the item, which shows them after its name, such as `青銅の剣+2`.
 
@@ -324,16 +349,17 @@ The default workbook must have this sheet. In the override workbook it is option
 
 These rules are fixed in the engine and apply to every workbook:
 
-- **Turns:** moving, attacking, waiting, using, equipping, unequipping, and dropping an item each take one turn. Enemies act after the player, then enemies may appear (see `spawnTurns`), then the player gets hungrier, then HP regenerates.
+- **Turns** — Moving, attacking, waiting, using, equipping, unequipping, throwing and dropping an item each cost one action. After the player spends all available actions, enemies act, enemies may appear (see `spawnTurns`), the player gets hungrier, then HP regenerates. When the player cannot act, the same sequence runs automatically until the player can act or the run ends.
 - **Hunger:** a player with `fullness` loses 1 fullness on every turn whose number is a multiple of `hungerTurns`, and is warned at a fifth and a tenth of the most. At 0 the player starves: every turn takes 1 HP instead and HP does not regenerate, until food is eaten. Starving to 0 HP ends the run.
-- **Facing:** the player and enemies face the way they last moved, turned, or attacked. Walking into a wall or an enemy only turns the player to face it and takes no turn, and turning in place takes no turn either.
-- **Attacking:** the attack command swings at the tile the player faces. A swing takes a turn even when it hits nothing, so the player can let an approaching enemy step in and strike first. A diagonal swing past a wall corner hits the wall.
+- **Facing** — Walking into a wall or an enemy normally just turns the player. Confusion is the exception. Turning in place is always free. When an enemy attacks, the player turns toward it.
+- **Attacking** — The attack command swings at the tile the player faces. Even an empty swing costs one action, so the player can let an approaching enemy step in and strike first. A diagonal swing past a wall corner hits the wall.
 - **Movement:** the player and enemies move in eight directions. A diagonal step cannot cut past the corner of a blocking tile.
 - **Sight:** the player sees 8 tiles in every direction, and blocking tiles hide what is behind them. Seen tiles stay on the map.
 - **Combat:** a hit deals attack minus defense (at least 1), varied by up to a quarter either way. The player's attack and defense include the equipped weapon and armor. A hit is critical, for 1.5 times the damage, 8% of the time plus the weapon's `critical` bonus.
 - **Levels:** reaching the next level takes 8 experience, plus 7 more for each level after the first.
 - **Bag and equipment:** the player carries as many items as the player's `bagSize` (20 when empty) and has one weapon slot and one armor slot. Items are picked up by walking onto them. Equipping swaps the bag item with whatever was equipped.
-- **Stairs:** stepping onto the scenario's goal tile takes a turn like any step and stops there. Taking the stairs is a separate command that leads to the next floor, or clears the scenario on the last floor, and takes no further turn. The game asks the player first unless they turn that off in its settings.
+- **Floor and layout** — Using, exchanging or explicitly picking up an item at the player's feet costs one action, as does putting something down. Equipping from the ground leaves the old gear on that cell. Sorting and moving items between bag slots are free.
+- **Stairs** — Stepping onto the goal tile costs one action and stops there. The separate descent command advances to the next turn on the new floor without an intervening enemy phase. On the last floor it ends the adventure. The game asks first unless the player turns off confirmation.
 
 ## How the Override Workbook Is Applied
 

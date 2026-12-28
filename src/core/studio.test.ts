@@ -24,6 +24,13 @@ function clone(project: Project, kind: EntityKind, no: number, fields = {}) {
 }
 
 describe("the workbook-backed creator studio", () => {
+  it("keeps the attack and stack size when copying ammunition into an exported workshop", () => {
+    const base = startProject(sources);
+    const arrows = clone(base, "item", 26, { count: 9, attack: 7 });
+    const roundTrip = startProject(sources, exportProject(arrows.project));
+    expect(roundTrip.content.catalog.entities.get(arrows.id)?.item).toMatchObject({category: "ammo", count: 9, attack: 7});
+    expect(entityCells(roundTrip.content.catalog.entities.get(arrows.id)!)).toMatchObject({count: 9, attack: 7});
+  });
   it("exports a visually changed tile, spawns the chosen enemy in the changed floor range, and loads the composed BGM",()=>{
     const base=startProject(sources);
     const old=base.content.catalog.pack.art["tile-001"];

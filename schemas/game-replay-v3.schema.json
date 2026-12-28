@@ -58,7 +58,7 @@
           "additionalProperties": false,
           "required": ["type"],
           "properties": {
-            "type": { "enum": ["Attack", "Wait", "Descend"] }
+            "type": { "enum": ["Attack", "Wait", "Descend", "SortBag", "UseFloor", "ThrowFloor"] }
           }
         },
         {
@@ -66,7 +66,7 @@
           "additionalProperties": false,
           "required": ["type", "slot"],
           "properties": {
-            "type": { "enum": ["UseItem", "DropItem"] },
+            "type": { "enum": ["UseItem", "DropItem", "ExchangeFloor", "Throw"] },
             "slot": { "type": "integer", "minimum": 0, "maximum": 39 }
           }
         },
@@ -76,7 +76,36 @@
           "required": ["type", "slot"],
           "properties": {
             "type": { "const": "Unequip" },
+            "slot": { "enum": ["weapon", "armor"] },
+            "to": { "type": "integer", "minimum": 0, "maximum": 39 }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "slot"],
+          "properties": {
+            "type": { "const": "DropEquipment" },
             "slot": { "enum": ["weapon", "armor"] }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type"],
+          "properties": {
+            "type": { "const": "PickUp" },
+            "to": { "type": "integer", "minimum": 0, "maximum": 39 }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "from", "to"],
+          "properties": {
+            "type": { "const": "MoveItem" },
+            "from": { "type": "integer", "minimum": 0, "maximum": 39 },
+            "to": { "type": "integer", "minimum": 0, "maximum": 39 }
           }
         }
       ]

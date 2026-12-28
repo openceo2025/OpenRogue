@@ -1,3 +1,4 @@
+import { EFFECT_RULES } from "./itemRules";
 import { scoreURL, type Score } from "./score";
 import { ContentCatalog, loadGameContent, type LoadedGameContent } from "./content";
 import type { AssetSource, EntityDefinition, EntityKind, FixedMapDefinition, FloorDefinition, PixelArt, SpawnEntry } from "./types";
@@ -156,13 +157,13 @@ export function entityCells(entity: EntityDefinition): CellUpdates {
   if (item) Object.assign(cells, {
     description: item.description, category: item.category,
     effect: item.effect?.type, amount: item.effect && effectAmount(item.effect.type) ? item.effect.amount : undefined,
-    attack: item.attack, defense: item.defense, critical: item.critical,
+    attack: item.attack, defense: item.defense, critical: item.critical, count: item.count,
   });
   return cells;
 }
 
 export function effectAmount(effect: string | undefined): boolean {
-  return !!effect && effect !== "teleport" && effect !== "reveal";
+  return !!effect && Object.hasOwn(EFFECT_RULES, effect) && EFFECT_RULES[effect as keyof typeof EFFECT_RULES].maxAmount > 0;
 }
 
 /** Create an independent art copy from the resolved color and frame data, even for recolored borrower rows. */

@@ -69,7 +69,7 @@
       "additionalProperties": false,
       "required": ["type", "amount"],
       "properties": {
-        "type": { "enum": ["heal", "attackUp", "defenseUp", "maxHpUp", "weaponUp", "armorUp", "teleport", "blast", "reveal", "food"] },
+        "type": { "enum": ["heal", "attackUp", "defenseUp", "maxHpUp", "weaponUp", "armorUp", "teleport", "blast", "reveal", "food", "sleep", "confuse", "slow", "haste", "paralyze"] },
         "amount": { "type": "integer", "minimum": 0 }
       }
     },
@@ -78,10 +78,11 @@
       "additionalProperties": false,
       "required": ["category"],
       "properties": {
-        "category": { "enum": ["consumable", "weapon", "armor"] },
+        "category": { "enum": ["consumable", "herb", "scroll", "food", "ammo", "weapon", "armor"] },
         "description": { "type": "string", "maxLength": 200 },
         "effect": { "$ref": "#/$defs/effect" },
         "attack": { "type": "integer", "minimum": 0 },
+        "count": { "type": "integer", "minimum": 1, "maximum": 99 },
         "critical": { "type": "integer", "minimum": 0, "maximum": 100 },
         "defense": { "type": "integer", "minimum": 0 }
       }
@@ -105,7 +106,19 @@
         "item": { "$ref": "#/$defs/itemProperties" },
         "plus": { "type": "integer", "minimum": 0 },
         "blocks": { "type": "boolean" },
-        "target": { "$ref": "#/$defs/position" }
+        "target": { "$ref": "#/$defs/position" },
+        "statuses": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": false,
+          "properties": {
+            "sleep": { "type": "integer", "minimum": 1 },
+            "confuse": { "type": "integer", "minimum": 1 },
+            "slow": { "type": "integer", "minimum": 1 },
+            "haste": { "type": "integer", "minimum": 1 },
+            "paralyze": { "type": "integer", "minimum": 1 }
+          }
+        }
       }
     },
     "inventoryItem": {
@@ -118,10 +131,11 @@
         "name": { "type": "string", "minLength": 1, "maxLength": 120 },
         "artKey": { "$ref": "#/$defs/id" },
         "plus": { "type": "integer", "minimum": 0 },
-        "category": { "enum": ["consumable", "weapon", "armor"] },
+        "category": { "enum": ["consumable", "herb", "scroll", "food", "ammo", "weapon", "armor"] },
         "description": { "type": "string", "maxLength": 200 },
         "effect": { "$ref": "#/$defs/effect" },
         "attack": { "type": "integer", "minimum": 0 },
+        "count": { "type": "integer", "minimum": 1, "maximum": 99 },
         "critical": { "type": "integer", "minimum": 0, "maximum": 100 },
         "defense": { "type": "integer", "minimum": 0 }
       }
@@ -160,7 +174,7 @@
     "floorMap": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["mapId", "name", "width", "height", "cells", "playerStart"],
+      "required": ["mapId", "name", "width", "height", "cells", "rooms", "playerStart"],
       "properties": {
         "mapId": { "$ref": "#/$defs/id" },
         "name": { "type": "string", "minLength": 1, "maxLength": 120 },
@@ -170,6 +184,21 @@
           "type": "array",
           "maxItems": 200,
           "items": { "type": "array", "maxItems": 200, "items": { "$ref": "#/$defs/id" } }
+        },
+        "rooms": {
+          "type": "array",
+          "maxItems": 30,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["x", "y", "width", "height"],
+            "properties": {
+              "x": { "type": "integer", "minimum": 0 },
+              "y": { "type": "integer", "minimum": 0 },
+              "width": { "type": "integer", "minimum": 1 },
+              "height": { "type": "integer", "minimum": 1 }
+            }
+          }
         },
         "playerStart": { "$ref": "#/$defs/position" }
       }
@@ -201,6 +230,7 @@
         "nextEventId",
         "nextEntitySerial",
         "turn",
+        "actionsLeft",
         "floorStartTurn",
         "status",
         "random"
@@ -219,6 +249,10 @@
           "maxItems": 10001,
           "items": { "$ref": "#/$defs/entity" }
         },
+        "bagSlots": {
+          "type": "array", "maxItems": 40, "uniqueItems": true,
+          "items": { "type": "integer", "minimum": 0, "maximum": 39 }
+        },
         "inventory": {
           "type": "array",
           "maxItems": 40,
@@ -236,6 +270,7 @@
         "nextEventId": { "type": "integer", "minimum": 1 },
         "nextEntitySerial": { "type": "integer", "minimum": 2 },
         "turn": { "type": "integer", "minimum": 1 },
+        "actionsLeft": { "type": "integer", "minimum": 0, "maximum": 2 },
         "fullness": { "type": "integer", "minimum": 0, "maximum": 9999 },
         "floorStartTurn": { "type": "integer", "minimum": 1 },
         "status": { "enum": ["playing", "won", "lost"] },
@@ -258,7 +293,7 @@
           "additionalProperties": false,
           "required": ["type"],
           "properties": {
-            "type": { "enum": ["Attack", "Wait", "Descend"] }
+            "type": { "enum": ["Attack", "Wait", "Descend", "SortBag", "UseFloor", "ThrowFloor"] }
           }
         },
         {
@@ -266,7 +301,7 @@
           "additionalProperties": false,
           "required": ["type", "slot"],
           "properties": {
-            "type": { "enum": ["UseItem", "DropItem"] },
+            "type": { "enum": ["UseItem", "DropItem", "ExchangeFloor", "Throw"] },
             "slot": { "type": "integer", "minimum": 0, "maximum": 39 }
           }
         },
@@ -276,7 +311,36 @@
           "required": ["type", "slot"],
           "properties": {
             "type": { "const": "Unequip" },
+            "slot": { "enum": ["weapon", "armor"] },
+            "to": { "type": "integer", "minimum": 0, "maximum": 39 }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "slot"],
+          "properties": {
+            "type": { "const": "DropEquipment" },
             "slot": { "enum": ["weapon", "armor"] }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type"],
+          "properties": {
+            "type": { "const": "PickUp" },
+            "to": { "type": "integer", "minimum": 0, "maximum": 39 }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "from", "to"],
+          "properties": {
+            "type": { "const": "MoveItem" },
+            "from": { "type": "integer", "minimum": 0, "maximum": 39 },
+            "to": { "type": "integer", "minimum": 0, "maximum": 39 }
           }
         }
       ]

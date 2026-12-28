@@ -41,6 +41,10 @@ const validateReplayV1 = ajv.compile(gameReplayV1Schema);
 
 export function parseGameSave(input: string | unknown, source = "game save"): GameSave {
   const document = parseDocument(input, source);
+  if (typeof document === "object" && document !== null && "engineVersion" in document &&
+      typeof document.engineVersion === "string" && document.engineVersion !== ENGINE_VERSION) {
+    throw new SessionCompatibilityError(`Session requires engine ${document.engineVersion}, but this build is ${ENGINE_VERSION}.`);
+  }
   if (!validateSaveV1(document)) {
     throw new SessionValidationError(source, (validateSaveV1.errors ?? []).map(issueFromSchemaError));
   }

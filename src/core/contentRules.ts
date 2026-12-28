@@ -1,3 +1,4 @@
+import { ITEM_KINDS } from "./itemRules";
 import type {
   ContentPack,
   EntityDefinition,
@@ -199,7 +200,8 @@ export function findContentProblems(pack: ContentPack): string[] {
     if (entity.kind === "item") {
       const item = entity.item;
       if (!item) problems.push(`${entity.id} needs item properties.`);
-      else if (item.category === "consumable" && !item.effect) problems.push(`${entity.id} needs an effect.`);
+      else if (ITEM_KINDS[item.category].effect && !item.effect) problems.push(`${entity.id} needs an effect.`);
+      else if (item.category === "ammo" && (!item.attack || !item.count)) problems.push(`${entity.id} needs damage and an ammunition count.`);
       else if (item.category === "weapon" && item.attack === undefined) problems.push(`${entity.id} needs an attack bonus.`);
       else if (item.category === "armor" && item.defense === undefined) problems.push(`${entity.id} needs a defense bonus.`);
     }

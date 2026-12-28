@@ -1,4 +1,10 @@
-import { describeItem, itemCategoryLabel, itemDisplayName, itemSummary } from "../core/itemText";
+import { describeItem, itemCategoryLabel, itemDisplayName, itemSummary, throwSummary } from "../core/itemText";
+import { bagItem, stackIndex, underfoot } from "../core/inventory";
+import { STATUS_TYPES, actionCount, isStatus } from "../core/status";
+import { EFFECT_RULES, ITEM_KINDS } from "../core/itemRules";
+import { visibleFlight } from "../core/throwing";
+import { playerHitChance } from "../core/melee";
+import { sourceItem, type ItemSource, type ThrowAim } from "./bagActions";
 import type { EquipmentSlot, GameMessage, GameSnapshot, InventoryItem, Position } from "../core/types";
 import { formatWorkbookIssue, type WorkbookReport } from "../core/workbook/resolve";
 import { positionsEqual } from "../core/geometry";
@@ -11,11 +17,9 @@ import type { BestRecord } from "./bestRecords";
 import { ANIMATION_SPEED_CHOICES, KEY_CHORD_CHOICES, type Settings } from "./settings";
 import type { RunSummary } from "./suspend";
 
-export type ItemSource = { kind: "bag"; slot: number } | { kind: "equipment"; slot: EquipmentSlot };
-
 export type ModalState =
-  | { view: "item"; source: ItemSource; returnTo?: "bag" }
-  | { view: "bag" }
+  | { view: "item"; source: ItemSource; returnTo?: "bag"; page?: number }
+  | { view: "bag"; page?: number; exchange?: boolean }
   | { view: "menu" }
   | { view: "help" }
   | { view: "stairs" }
@@ -55,12 +59,14 @@ export interface HudView {
   seed: number;
   modal: ModalState | null;
   turnMode: boolean;
-  /** The next direction dashes instead of stepping. */
+  aim?: ThrowAim;
+  ammo?: InventoryItem;
   dashArmed: boolean;
   walking: boolean;
+  restingFrom?: number;
   settings: Settings;
   /** The run is saved as it is played, so leaving it for the title screen keeps it. */
-  suspendable: boolean;
+  saved?: RunSummary;
 }
 
 interface HudOptions {
@@ -87,8 +93,12 @@ const GEAR = "⚙&#xFE0E;";
 
 /** The HTML around the play area: status, equipment, bag, map, log, touch controls, dialogs, and title and result screens. */
 export class Hud {
+  /** Mirrors the two layouts that hide the desktop sidebar in styles.css. */
+  readonly compact = window.matchMedia("(max-width: 899px), (max-height: 540px) and (orientation: landscape)");
+  private lastPockets = "";
+  private lastStrip = "";
   private readonly elements = {} as Record<
-    "statusBar" | "stage" | "gameRoot" | "sidebar" | "strip" | "overlay" | "banner" | "toast" | "modal" | "turnButton" | "dashButton" | "stairsButton" | "field",
+    "statusBar" | "stage" | "gameRoot" | "sidebar" | "strip" | "overlay" | "banner" | "toast" | "modal" | "turnButton" | "dashButton" | "field" | "attackButton" | "bagButton" | "shootButton" | "padMenu" | "pockets" | "pocketDrop",
     HTMLElement
   > & { minimapPanel: HTMLCanvasElement };
   private workbookHtml = "";
@@ -117,6 +127,7 @@ export class Hud {
 
   mount(): void {
     this.root.innerHTML = `
+      <button id="map-button" type="button" data-action="route" aria-label="探索地図を拡大"><canvas id="minimap-panel" width="300" height="200"></canvas></button>
       <header id="status-bar"></header>
       <main id="stage">
         <div id="game-root"></div>
@@ -124,14 +135,15 @@ export class Hud {
         ${this.options.trial ? `<button type="button" id="studio-return" data-action="to-title">
           <span>試遊中</span> 工房へ戻る
         </button>` : ""}
-        <button id="stairs-button" type="button" data-action="descend" hidden></button>
         <div id="toast" role="status"></div>
       </main>
       <section id="field" aria-label="戦況"></section>
       <div id="overlay" hidden></div>
       <aside id="sidebar"></aside>
       <section id="info-panel">
-        <button id="map-button" type="button" data-action="route" aria-label="探索地図を拡大"><canvas id="minimap-panel" width="300" height="200"></canvas></button>
+        <div class="pockets"></div>
+        <div class="pocket-drop bag-band drop-band" data-pocket-drop aria-hidden="true"></div>
+        <div class="log-heading"><span>冒険ログ</span><button type="button" data-action="help">操作方法</button></div>
         <div id="message-strip" data-action="menu" aria-live="polite"></div>
       </section>
       <nav id="pad" aria-label="タッチ操作">
@@ -142,9 +154,11 @@ export class Hud {
         ).join("")}</div>
         <div id="actions">
           <button type="button" data-pad="attack" class="attack">攻撃</button>
-          <button type="button" data-pad="dash" class="dash" aria-pressed="false" aria-label="走る：押してから方向を選ぶ">走る</button>
+          <button type="button" data-pad="dash" class="dash" aria-pressed="false" aria-label="走るモードの切り替え">走る</button>
           <button type="button" data-pad="wait" class="wait" aria-label="待機：長押しで足踏み">待機</button>
           <button type="button" data-pad="bag" class="bag-button">バッグ</button>
+          <button type="button" data-pad="shoot" class="shoot" hidden>撃つ</button>
+          <button type="button" data-pad="menu" class="pad-menu">☰ メニュー</button>
         </div>
       </nav>
       <div id="modal" hidden></div>
@@ -163,7 +177,12 @@ export class Hud {
       modal: find("#modal"),
       turnButton: find('#pad [data-pad="turn"]'),
       dashButton: find('#pad [data-pad="dash"]'),
-      stairsButton: find("#stairs-button"),
+      attackButton: find('#pad [data-pad="attack"]'),
+      bagButton: find('#pad [data-pad="bag"]'),
+      shootButton: find('#pad [data-pad="shoot"]'),
+      padMenu: find('#pad [data-pad="menu"]'),
+      pockets: find('.pockets'),
+      pocketDrop: find('[data-pocket-drop]'),
       minimapPanel: find("#minimap-panel") as HTMLCanvasElement,
     });
   }
@@ -188,24 +207,40 @@ export class Hud {
   render(view: HudView): void {
     const { snapshot, settings } = view;
     this.elements.field.innerHTML = this.fieldHtml(view);
-    this.elements.statusBar.innerHTML = this.statusBarHtml(snapshot);
-    this.elements.sidebar.innerHTML = this.sidebarHtml(view);
-    this.elements.strip.innerHTML = `<ol>${snapshot.messages.slice(-6).map(messageItem).join("")}</ol>`;
+    // Avoid rebuilding a hidden 20-slot sidebar and a second minimap for every step on a phone.
+    if (this.compact.matches) {
+      this.elements.statusBar.innerHTML = this.statusBarHtml(view);
+      const strip = `<ol>${snapshot.messages.slice(-6).map(messageItem).join("")}</ol>`;
+      if (strip !== this.lastStrip) this.elements.strip.innerHTML = this.lastStrip = strip;
+      const pockets = this.pocketsHtml(snapshot);
+      if (pockets !== this.lastPockets) this.elements.pockets.innerHTML = this.lastPockets = pockets;
+      this.elements.pocketDrop.classList.toggle("occupied", !!underfoot(snapshot));
+    } else {
+      this.elements.sidebar.innerHTML = this.sidebarHtml(view);
+    }
     this.elements.turnButton.classList.toggle("active", view.turnMode);
     this.elements.turnButton.setAttribute("aria-pressed", String(view.turnMode));
     this.elements.dashButton.classList.toggle("active", view.dashArmed);
     this.elements.dashButton.setAttribute("aria-pressed", String(view.dashArmed));
+    const { aim, ammo } = view;
+    this.root.classList.toggle("aiming", !!aim);
+    this.elements.attackButton.textContent = aim ? (aim.item.category === "ammo" ? "撃つ" : "投げる") : "攻撃";
+    this.elements.bagButton.textContent = aim ? "やめる" : "バッグ";
+    this.elements.dashButton.innerHTML = `走る <small>${view.dashArmed ? "ON" : "OFF"}</small>`;
+    this.elements.shootButton.hidden = !ammo || !!aim;
+    this.elements.padMenu.hidden = !!ammo || !!aim;
+    this.elements.attackButton.toggleAttribute("disabled", !!aim && !aim.direction);
+    if (ammo) this.elements.shootButton.innerHTML = `撃つ <small>${escapeHtml(itemDisplayName(ammo))}</small>`;
+    for (const button of this.root.querySelectorAll<HTMLButtonElement>("#dpad [data-dir]")) {
+      button.classList.toggle("chosen", !!aim?.direction && button.dataset.dir === aim.direction);
+    }
     this.root.classList.toggle("map-open", settings.showMap);
     if (settings.showMap) {
-      const sideMap = this.elements.sidebar.querySelector<HTMLCanvasElement>("canvas.minimap");
-      if (sideMap) drawChart(sideMap, snapshot, this.goalTileId);
-      drawChart(this.elements.minimapPanel, snapshot, this.goalTileId);
+      const canvas = this.compact.matches ? this.elements.minimapPanel : this.elements.sidebar.querySelector<HTMLCanvasElement>("canvas.minimap");
+      if (canvas) drawChart(canvas, snapshot, this.goalTileId);
     }
-    const stairs = snapshot.onStairs && !view.modal;
-    this.elements.stairsButton.hidden = !stairs;
-    this.elements.stairsButton.textContent = snapshot.floor >= snapshot.floorCount ? "▼ ダンジョンを出る" : "▼ 階段を下りる";
-    this.elements.stage.classList.toggle("on-stairs", stairs);
     this.renderModal(view);
+    this.syncLayers();
   }
 
   setGoalTile(tileId: string): void {
@@ -231,21 +266,26 @@ export class Hud {
     const again = !overlay.hidden && overlay.className === "title";
     const pickerFocused = document.activeElement instanceof HTMLElement && document.activeElement.closest(".scenario-choice") !== null;
     overlay.hidden = false;
+    this.syncLayers();
     overlay.className = "title";
     overlay.innerHTML = `
       <canvas class="entrance" width="512" height="286" aria-hidden="true"></canvas>
       <div class="overlay-card${again ? " settled" : ""}">
-        <div class="title-hero">${this.options.library.spriteHtml(snapshot.player.artKey, "player", 72)}</div>
-        <p class="eyebrow">Open Rogue</p>
-        <h1>${escapeHtml(snapshot.scenarioName)}</h1>
-        <p class="objective">${escapeHtml(snapshot.objective)}</p>
-        ${scenarioPicker(view)}
-        ${titleActions(resume)}
-        <button type="button" class="studio-entry" data-action="studio">
-          <span aria-hidden="true">◇</span> エディット工房 <small>主人公・敵・道具</small>
-        </button>
-        <p class="first-move">敵の方を向き、<span class="keyboard-only"><kbd>F</kbd> か</span>「攻撃」で一撃。<br class="narrow-break">空振りも1ターン使います。</p>
-        ${best ? `<p class="best">これまでの最高：${best.deepestFloor}階 · レベル${best.highestLevel}${best.clears > 0 ? ` · 脱出${best.clears}回` : ""}</p>` : ""}
+        <div class="title-choice">
+          <div class="title-hero">${this.options.library.spriteHtml(snapshot.player.artKey, "player", 72)}</div>
+          <p class="eyebrow">Open Rogue</p>
+          <h1>${escapeHtml(snapshot.scenarioName)}</h1>
+          <p class="objective">${escapeHtml(snapshot.objective)}</p>
+          ${scenarioPicker(view)}
+        </div>
+        <div class="title-play">
+          ${titleActions(resume)}
+          <button type="button" class="studio-entry" data-action="studio">
+            <span aria-hidden="true">◇</span> エディット工房 <small>主人公・敵・道具</small>
+          </button>
+          <p class="first-move">行動ごとにオートセーブ · 同じブラウザで再開</p>
+          ${best ? `<p class="best">これまでの最高：${best.deepestFloor}階 · レベル${best.highestLevel}${best.clears > 0 ? ` · 脱出${best.clears}回` : ""}</p>` : ""}
+        </div>
       </div>`;
     this.repaintTitle();
     if (pickerFocused) overlay.querySelector<HTMLElement>(".scenario-choice.selected")?.focus();
@@ -256,10 +296,44 @@ export class Hud {
     if (entrance) paintEntrance(entrance);
   }
 
+  showTitleNotice(message: string): void {
+    const notice = document.createElement("p");
+    notice.className = "save-notice";
+    notice.setAttribute("role", "alert");
+    notice.textContent = message;
+    this.elements.overlay.querySelector(".title-actions")?.before(notice);
+  }
+
+  showRestoreProgress(percent: number): void {
+    const { overlay } = this.elements;
+    overlay.hidden = false;
+    this.syncLayers();
+    overlay.className = "restoring";
+    overlay.innerHTML = `<div class="overlay-card" role="status"><h2>冒険を復元中</h2>
+      <progress value="${percent}" max="100"></progress> ${percent}%</div>`;
+  }
+
+  showSaveError(starting: boolean, empty: boolean): void {
+    const { overlay } = this.elements;
+    overlay.hidden = false;
+    this.syncLayers();
+    overlay.className = "save-problem";
+    overlay.innerHTML = `<div class="overlay-card" role="alertdialog" aria-label="保存できません">
+        <h2>保存できません</h2>
+        <p class="objective">${starting ? "このブラウザに書き込めません。" : "直前の操作を保存できず、一時停止しています。この画面を閉じないでください。"}<br>
+        端末の空き容量とブラウザの保存設定を確認してください。</p>
+        <div class="title-actions">
+          <button class="primary-button" type="button" data-action="retry-save">もう一度保存</button>
+          ${starting ? '<button class="secondary-button" type="button" data-action="back-to-title">戻る</button>' : ""}
+          ${starting && empty ? '<button class="danger-button" type="button" data-action="unsaved">保存せずに遊ぶ</button>' : ""}
+        </div></div>`;
+  }
+
   showResult(snapshot: GameSnapshot, record: BestRecord): void {
     const { overlay } = this.elements;
     const won = snapshot.status === "won";
     overlay.hidden = false;
+    this.syncLayers();
     overlay.className = won ? "result won" : "result lost";
     overlay.innerHTML = `
       <div class="overlay-card">
@@ -283,6 +357,7 @@ export class Hud {
 
   hideOverlay(): void {
     this.elements.overlay.hidden = true;
+    this.syncLayers();
     this.elements.overlay.innerHTML = "";
   }
 
@@ -305,22 +380,33 @@ export class Hud {
     this.toastTimer = window.setTimeout(() => toast.classList.remove("show"), 2200);
   }
 
-  private statusBarHtml(snapshot: GameSnapshot): string {
+  private statusBarHtml(view: HudView): string {
+    const { snapshot } = view;
     const stats = snapshot.player.stats ?? { hp: 0, maxHp: 1, attack: 0, defense: 0 };
     const hp = percent(stats.hp, stats.maxHp);
     const xp = percent(snapshot.progress.exp, snapshot.progress.expToNext);
+    const saved = this.options.trial ? "試遊中" : view.saved ? "✓ 自動保存" : "保存なし";
     return `
-      <span class="chip" title="階層">${snapshot.floor}F<small>/${snapshot.floorCount}</small></span>
-      <span class="chip" title="レベル">Lv${snapshot.progress.level}</span>
-      <div class="sb-bars">
-        <div class="gauge hp ${hpClass(hp)}"><span style="width:${hp}%"></span><b>${stats.hp}/${stats.maxHp}</b></div>
-        <div class="gauge xp thin"><span style="width:${xp}%"></span></div>
+      <div class="status-content">
+        <div class="stats-overview">
+          <span class="chip" title="階層">${snapshot.floor}F<small>/${snapshot.floorCount}</small></span>
+          <span class="level">Lv${snapshot.progress.level}</span>
+          ${snapshot.fullness ? `<span class="sb-stat food ${fullnessClass(snapshot.fullness)}" title="満腹度">満腹<b>${snapshot.fullness.value}</b></span>` : ""}
+          <span class="sb-stat power">攻<b>${snapshot.combat.attack}</b></span>
+          <span class="sb-stat power">守<b>${snapshot.combat.defense}</b></span>
+        </div>
+        <div class="sb-bars">
+          <div class="gauge hp ${hpClass(hp)}"><span style="width:${hp}%"></span><b>HP ${stats.hp} / ${stats.maxHp}</b></div>
+          <div class="gauge xp thin"><span style="width:${xp}%"></span></div>
+        </div>
+        <div class="save-line"><button type="button" data-action="menu" class="save-state${view.saved ? "" : " off"}"
+          aria-label="${saved}・保存と中断のメニュー" title="行動ごとにオートセーブ">${saved}</button>
+          ${playerStatus(snapshot) || `<span>${snapshot.turn}ターン</span>`}</div>
       </div>
-      ${snapshot.fullness ? `<span class="sb-stat food ${fullnessClass(snapshot.fullness)}" title="満腹度">満腹<b>${snapshot.fullness.value}</b></span>` : ""}
-      <span class="sb-stat">攻撃<b>${snapshot.combat.attack}</b></span>
-      <span class="sb-stat">防御<b>${snapshot.combat.defense}</b></span>
-      <button type="button" class="icon-button" data-action="settings" aria-label="設定" title="設定">${GEAR}</button>
-      <button type="button" class="icon-button${this.workbookProblems > 0 ? " alert" : ""}" data-action="menu" aria-label="メニュー" title="メニュー">☰</button>`;
+      <div class="status-tools">
+        <button type="button" class="icon-button${this.workbookProblems > 0 ? " alert" : ""}" data-action="menu" aria-label="メニュー" title="メニュー">☰</button>
+        <button type="button" class="icon-button" data-action="settings" aria-label="設定" title="設定">${GEAR}</button>
+      </div>`;
   }
 
   private sidebarHtml(view: HudView): string {
@@ -342,7 +428,12 @@ export class Hud {
           <button type="button" class="icon-button${this.workbookProblems > 0 ? " alert" : ""}" data-action="menu" aria-label="メニュー" title="メニュー (Esc)">☰</button>
         </div>
       </header>
+      <section class="panel map">
+        <h2>探索地図 <small>押して行き先を選ぶ</small></h2>
+        <button class="map-open-button" type="button" data-action="route" aria-label="探索地図を拡大"><canvas class="minimap" width="300" height="190"></canvas></button>
+      </section>
       <section class="panel status">
+        ${playerStatus(snapshot)}
         <div class="bar-label"><span>HP</span><strong>${stats.hp} / ${stats.maxHp}</strong></div>
         <div class="gauge hp ${hpClass(hp)}"><span style="width:${hp}%"></span></div>
         <div class="bar-label"><span>レベル ${snapshot.progress.level}</span><strong>経験値 ${snapshot.progress.exp} / ${snapshot.progress.expToNext}</strong></div>
@@ -363,50 +454,117 @@ export class Hud {
         <h2><button class="bag-open" data-action="bag" type="button">バッグ <kbd>B</kbd></button><small>${snapshot.inventory.length} / ${snapshot.bagSize}</small></h2>
         <div class="bag-grid compact">${this.bagSlotsHtml(snapshot, 24, false)}</div>
       </section>
-      <section class="panel map">
-        <h2>探索地図 <small>押して行き先を選ぶ</small></h2>
-        <button class="map-open-button" type="button" data-action="route" aria-label="探索地図を拡大"><canvas class="minimap" width="300" height="190"></canvas></button>
-      </section>
       <section class="panel log">
-        <h2>ログ</h2>
+        <h2>ログ <button type="button" class="save-state" data-action="menu" title="保存と中断のメニュー">${this.options.trial ? "試遊中" : view.saved ? "✓ オートセーブ済み" : "保存なし"}</button></h2>
         <ol>${[...snapshot.messages].reverse().map(messageItem).join("")}</ol>
       </section>
       <section class="panel keys">
-        <p><kbd>WASD</kbd>/<kbd>↑↓←→</kbd> 移動 · 同時押しか<kbd>QEZC</kbd>で斜め · <kbd>Shift</kbd>+方向で向き · <kbd>F</kbd> 攻撃 · <kbd>Space</kbd> 待機 · <kbd>V</kbd>+方向 ダッシュ · <kbd>R</kbd> 足踏み · <kbd>1</kbd>〜<kbd>0</kbd> 道具 · <kbd>&gt;</kbd> 階段 · <kbd>O</kbd> 設定</p>
+        <p><kbd>WASD</kbd>/<kbd>↑↓←→</kbd> 移動 · 同時押しか<kbd>QEZC</kbd>で斜め · <kbd>Shift</kbd>+方向で向き · <kbd>F</kbd> 攻撃 · <kbd>Space</kbd> 待機 · <kbd>V</kbd> 走る切替 · <kbd>K</kbd> 矢 · <kbd>R</kbd> 足踏み · <kbd>1</kbd>〜<kbd>0</kbd> 道具 · <kbd>&gt;</kbd> 階段 · <kbd>O</kbd> 設定</p>
       </section>`;
   }
 
-  private gearSlotsHtml(snapshot: GameSnapshot): string {
-    return (["weapon", "armor"] as const)
-      .map((slot) => {
-        const item = snapshot.equipment[slot];
-        return `
-          <button type="button" class="gear-slot${item ? "" : " empty"}" data-action="inspect-equipment" data-slot="${slot}">
-            ${item ? this.options.library.spriteHtml(item.artKey, "item", 32) : `<span class="empty-icon" aria-hidden="true">${slot === "weapon" ? "⚔" : "⛨"}</span>`}
-            <span class="gear-text">
-              <small>${SLOT_LABELS[slot]}</small>
-              <strong>${item ? escapeHtml(itemDisplayName(item)) : "なし"}</strong>
-              <em>${item ? escapeHtml(itemSummary(item)) : slot === "weapon" ? "武器を見つけよう" : "防具を見つけよう"}</em>
-            </span>
-          </button>`;
-      })
-      .join("");
+  /** The four leftmost bag positions double as quick access when a tall phone has space. */
+  private pocketsHtml(snapshot: GameSnapshot): string {
+    const cell = (source: string, label: string, item: InventoryItem | undefined) => {
+      const name = item ? itemDisplayName(item) : "なし";
+      const count = item?.count ? `×${item.count}` : item?.plus ? `+${item.plus}` : "";
+      return `<button type="button" class="pocket${item ? "" : " empty"}" data-source="${source}"
+          ${item ? `data-drag="${escapeHtml(name)}"` : ""}
+          data-action="${item ? "inspect-slot" : "bag"}" aria-label="${label} ${escapeHtml(name)}${item ? "" : " バッグを開く"}">
+          ${item ? this.options.library.spriteHtml(item.artKey, "item", 32) : ""}
+          ${count ? `<span class="item-count">${count}</span>` : ""}
+          <small>${label}</small>
+        </button>`;
+    };
+    return [
+      cell("weapon", "武器", snapshot.equipment.weapon),
+      cell("armor", "防具", snapshot.equipment.armor),
+      ...[0, 1, 2, 3].map(slot => cell(String(slot), String(slot + 1), bagItem(snapshot, slot))),
+      cell("floor", "足元", underfoot(snapshot)),
+    ].join("");
   }
 
-  private bagSlotsHtml(snapshot: GameSnapshot, iconSize: number, withNames: boolean): string {
-    return Array.from({ length: withNames ? snapshot.bagSize : Math.min(10, snapshot.bagSize) }, (_, slot) => {
-      const item = snapshot.inventory[slot];
-      const key = slotKey(slot);
-      const keyHtml = key ? `<kbd>${key}</kbd>` : "";
-      if (!item) return `<div class="bag-slot empty">${keyHtml}</div>`;
-      const name = itemDisplayName(item);
-      return `
-        <button type="button" class="bag-slot ${item.category}" data-action="inspect-bag" data-slot="${slot}" title="${escapeHtml(`${name} · ${itemSummary(item)}`)}">
-          ${keyHtml}
-          ${this.options.library.spriteHtml(item.artKey, "item", iconSize)}
-          ${withNames ? `<span class="bag-name">${escapeHtml(name)}</span>` : ""}
+  private gearSlotsHtml(snapshot: GameSnapshot, floor = false): string {
+    const sources = floor ? ["weapon", "armor", "floor"] as const : ["weapon", "armor"] as const;
+    return sources.map(slot => {
+      const item = slot === "floor" ? underfoot(snapshot) : snapshot.equipment[slot];
+      const name = item ? itemDisplayName(item) : "なし";
+      const icon = slot === "weapon" ? "⚔" : slot === "armor" ? "⛨" : "◇";
+      const label = slot === "floor" ? "足元" : SLOT_LABELS[slot];
+      return `<button type="button" class="gear-slot ${slot}${item ? "" : " empty"}" data-source="${slot}"
+          data-action="inspect-slot" aria-label="${label} ${escapeHtml(name)}" ${item ? `data-drag="${escapeHtml(name)}"` : ""}>
+          ${item ? this.options.library.spriteHtml(item.artKey, "item", 32) : `<span class="empty-icon" aria-hidden="true">${icon}</span>`}
+          <span class="gear-text">
+            <small>${label}</small>
+            <strong>${escapeHtml(name)}</strong>
+            ${!floor && item ? `<em>${escapeHtml(itemSummary(item))}</em>` : ""}
+          </span>
         </button>`;
     }).join("");
+  }
+
+  private bagSlotsHtml(snapshot: GameSnapshot, iconSize: number, withNames: boolean, page = 0): string {
+    const start = page * 20;
+    const length = Math.min(withNames ? 20 : 10, snapshot.bagSize - start);
+    return Array.from({ length }, (_, offset) => {
+      const slot = start + offset;
+      const item = bagItem(snapshot, slot);
+      const key = slotKey(slot);
+      const keyHtml = key ? `<kbd>${key}</kbd>` : "";
+      if (!item) return `<div class="bag-slot empty" data-source="${slot}" aria-label="空き枠 ${slot + 1}">${keyHtml}</div>`;
+      const name = escapeHtml(itemDisplayName(item));
+      const amount = item.count ? `×${item.count}` : withNames && item.category === "weapon"
+        ? `攻${(item.attack ?? 0) + item.plus}` : withNames && item.category === "armor"
+        ? `守${(item.defense ?? 0) + item.plus}` : item.plus ? `+${item.plus}` : "";
+      return `<button type="button" class="bag-slot ${item.category}" data-action="inspect-slot" data-source="${slot}"
+          data-drag="${name}" aria-label="${slot + 1}番 ${name}" title="${name} · ${escapeHtml(itemSummary(item))}">
+          ${keyHtml}
+          ${this.options.library.spriteHtml(item.artKey, "item", iconSize)}
+          ${amount ? `<span class="item-count">${amount}</span>` : ""}
+          ${withNames ? `<span class="bag-name">${escapeHtml(item.name)}</span>` : ""}
+        </button>`;
+    }).join("");
+  }
+
+  private bagHtml(snapshot: GameSnapshot, page = 0, exchange = false): string {
+    const floor = underfoot(snapshot);
+    const pages = snapshot.bagSize > 20;
+    const capacity = `<small>${snapshot.inventory.length}/${snapshot.bagSize}</small>`;
+    return `
+      <header class="modal-head">
+        <h2>${exchange ? "交換" : "バッグ"} ${capacity}</h2>
+        ${exchange ? "" : '<button type="button" class="sort" data-action="sort" title="種類ごとに強い順に整理">⇅ ソート</button>'}
+        <button type="button" class="panel-close" data-action="close-modal">${exchange ? "戻る" : "閉じる"}</button>
+      </header>
+      <div class="bag-tools">
+        ${exchange ? '<div class="bag-band">足元と交換する道具を選ぶ</div>'
+          : '<div class="bag-band throw-band" data-throw-zone>↑ 上へドラッグで投げる</div>'}
+        ${pages ? `<button type="button" class="bag-band page-turn" data-action="bag-page" data-page="${1 - page}"
+          title="タップまたはドラッグ中にここで止めて切り替え">${page ? "‹ 1–20" : "21–" + snapshot.bagSize + " ›"}</button>` : ""}
+      </div>
+      <div class="gear-slots">${this.gearSlotsHtml(snapshot, true)}</div>
+      <div class="bag-grid large${snapshot.bagSize <= 6 ? " small-bag" : ""}">${this.bagSlotsHtml(snapshot, 36, true, page)}</div>
+      ${exchange ? "" : `<div class="bag-band drop-band${floor ? " occupied" : ""}" data-drop-zone>
+        ${floor ? "足元の枠へドラッグで交換" : "↓ 下で離して置く · 1回行動"}
+      </div>`}
+      <p class="bag-hint" role="status">${exchange ? "選んで交換すると1回行動します" : pages ? "ドラッグ中はページの番号で止めて切り替え" : "タップで詳細 · ドラッグで移動や装備"}</p>`;
+  }
+
+  bagHint(message: string): void {
+    const hint = this.elements.modal.querySelector(".bag-hint");
+    if (hint) hint.textContent = message;
+    else this.toast(message);
+  }
+
+  /** Keep focus, keyboard activation and screen readers inside the topmost interactive layer. */
+  private syncLayers(): void {
+    const { overlay, modal } = this.elements;
+    const active = !modal.hidden ? modal : !overlay.hidden ? overlay : undefined;
+    for (const layer of this.root.children) {
+      if (!(layer instanceof HTMLElement)) continue;
+      const inert = active !== undefined && layer !== active;
+      if (layer.inert !== inert) layer.inert = inert;
+    }
   }
 
   private renderModal(view: HudView): void {
@@ -418,6 +576,9 @@ export class Hud {
       return;
     }
     if (view.modal.view === "settings" && this.renderedModal === "settings") return;
+    const previous = modal.querySelector<HTMLElement>(":focus");
+    const focusedSource = previous?.dataset.source;
+    const focusedAction = previous?.dataset.action;
     modal.hidden = false;
     let body: string;
     let path: Position[] | undefined;
@@ -430,13 +591,7 @@ export class Hud {
         body = this.itemModalHtml(view.snapshot, view.modal.source, view.modal.returnTo === "bag");
         break;
       case "bag":
-        body = `
-          <header class="modal-head"><h2>バッグ</h2><button type="button" class="icon-button" data-action="close-modal" aria-label="閉じる">✕</button></header>
-          <h3>装備</h3>
-          <div class="gear-slots">${this.gearSlotsHtml(view.snapshot)}</div>
-          <h3>道具 <small>${view.snapshot.inventory.length} / ${view.snapshot.bagSize}</small></h3>
-          <div class="bag-grid large">${this.bagSlotsHtml(view.snapshot, 40, true)}</div>
-          <p class="hint">道具をタップすると、使う前に効果を確かめられます。<kbd>1</kbd>〜<kbd>9</kbd>と<kbd>0</kbd>キーで最初の10枠を開けます。</p>`;
+        body = this.bagHtml(view.snapshot, view.modal.page, view.modal.exchange);
         break;
       case "menu":
         body = this.menuHtml(view);
@@ -451,45 +606,64 @@ export class Hud {
         body = settingsHtml(view.settings);
         break;
     }
-    modal.innerHTML = `<div class="modal-backdrop" data-action="modal-backdrop"><div class="modal-card ${view.modal.view}-card" role="dialog" aria-modal="true">${body}</div></div>`;
+    const title = { bag: "バッグ", item: "道具の詳細", stairs: "階段", menu: "メニュー", help: "操作方法", settings: "設定", route: "探索地図" };
+    modal.innerHTML = `<div class="modal-backdrop" data-action="modal-backdrop"><div class="modal-card ${view.modal.view}-card" role="dialog" aria-label="${title[view.modal.view]}" aria-modal="true">${body}</div></div>`;
     if (view.modal.view === "route") {
       const canvas = modal.querySelector<HTMLCanvasElement>("#chart");
       if (canvas) drawChart(canvas, view.snapshot, this.goalTileId, view.modal.cursor, path);
+    }
+    if (view.modal.view === this.renderedModal && focusedAction) {
+      const same = [...modal.querySelectorAll<HTMLButtonElement>("button")].find(button =>
+        button.dataset.action === focusedAction && button.dataset.source === focusedSource);
+      same?.focus({ preventScroll: true });
     }
     this.renderedModal = view.modal.view;
   }
 
   private itemModalHtml(snapshot: GameSnapshot, source: ItemSource, fromBag: boolean): string {
     const close = `<button type="button" class="secondary-button" data-action="close-modal">${fromBag ? "戻る" : "閉じる"} <kbd>Esc</kbd></button>`;
-    if (source.kind === "equipment" && !snapshot.equipment[source.slot]) {
-      return `
-        <header class="modal-head"><h2>${SLOT_LABELS[source.slot]}を装備していません</h2></header>
-        <p class="flavor">${source.slot === "weapon" ? "武器は装備している間、攻撃力を上げます。" : "防具は装備している間、防御力を上げます。"}見つけたらバッグで調べて「装備する」を選びましょう。</p>
-        <div class="modal-actions">${close}</div>`;
+    const item = sourceItem(snapshot, source);
+    if (!item) {
+      return `<header class="modal-head"><h2>${source.kind === "equipment" ? SLOT_LABELS[source.slot] + "なし" : "空き枠"}</h2></header>
+        <p class="flavor">バッグの中で、ここに装備する道具をドラッグできます。</p><div class="modal-actions">${close}</div>`;
     }
-    const item = (source.kind === "bag" ? snapshot.inventory[source.slot] : snapshot.equipment[source.slot]) as InventoryItem;
     const equipped = source.kind === "equipment";
-    const primary = equipped ? "外す" : item.category === "consumable" ? "使う" : "装備する";
-    const lines = describeItem(item).map((line) => `<li>${escapeHtml(line)}</li>`).join("");
+    const ground = source.kind === "floor";
+    const floor = underfoot(snapshot);
+    const primary = equipped ? "外す" : ITEM_KINDS[item.category].action;
+    const lines = describeItem(item).map(line => `<li>${escapeHtml(line)}</li>`).join("");
     const comparison = equipped ? undefined : compareEquipment(item, snapshot);
     const warning = equipped ? undefined : useWarning(item, snapshot);
+    const shot = item.category === "ammo";
+    const exchange = ground ? snapshot.inventory.length > 0 : source.kind === "bag" && !!floor;
+    const canPick = snapshot.inventory.length < snapshot.bagSize || stackIndex(snapshot, item) >= 0;
+    const hint = equipped ? "装備を外すとバッグに戻ります。" : ground && comparison
+      ? "装備を入れ替えると、前の装備は足元に残ります。" : "使用・装備・置く・交換・投げるで1回行動します。";
     return `
-      <div class="item-head">
-        <div class="item-icon">${this.options.library.spriteHtml(item.artKey, "item", 64)}</div>
-        <div>
-          <h2>${escapeHtml(itemDisplayName(item))}</h2>
-          <p class="badges"><span class="badge ${item.category}">${itemCategoryLabel(item.category)}</span>${equipped ? `<span class="badge equipped">装備中</span>` : ""}</p>
-          <p class="summary">${escapeHtml(itemSummary(item))}</p>
+      <div class="item-description">
+        <div class="item-head">
+          <div class="item-icon">${this.options.library.spriteHtml(item.artKey, "item", 64)}</div>
+          <div>
+            <h2>${escapeHtml(itemDisplayName(item))}</h2>
+            <p class="badges"><span class="badge ${item.category}">${itemCategoryLabel(item.category)}</span>
+              ${equipped || ground ? `<span class="badge equipped">${ground ? "足元" : "装備中"}</span>` : ""}</p>
+            <p class="summary">${escapeHtml(itemSummary(item))}</p>
+          </div>
         </div>
+        ${item.description ? `<p class="flavor">${escapeHtml(item.description)}</p>` : ""}
+        <ul class="effects">${lines}</ul>
+        ${comparison ? `<p class="compare">${comparison}</p>` : ""}
+        ${warning ? `<p class="warning">${escapeHtml(warning)}</p>` : ""}
+        ${!equipped && !shot ? `<p class="throw-summary">投げると${escapeHtml(throwSummary(item))}</p>` : ""}
+        <p class="hint bag-hint" role="status">${hint}</p>
       </div>
-      ${item.description ? `<p class="flavor">${escapeHtml(item.description)}</p>` : ""}
-      <ul class="effects">${lines}</ul>
-      ${comparison ? `<p class="compare">${comparison}</p>` : ""}
-      ${warning ? `<p class="warning">${escapeHtml(warning)}</p>` : ""}
-      <p class="hint">${equipped ? "外すとバッグに戻り、1ターン進みます。" : primary === "使う" ? "使うと1ターン進みます。" : "装備すると1ターン進みます。装備していた物はバッグに戻ります。"}</p>
       <div class="modal-actions">
-        <button type="button" class="primary-button" data-action="use-item">${primary} <kbd>Enter</kbd></button>
-        ${equipped ? "" : `<button type="button" class="secondary-button" data-action="drop-item">置く <kbd>X</kbd></button>`}
+        <button type="button" class="primary-button" data-action="use-item">${primary}${!equipped && item.effect && isStatus(item.effect.type) && EFFECT_RULES[item.effect.type].harmful && item.category !== "scroll" ? "（自分）" : ""} <kbd>Enter</kbd></button>
+        ${!equipped && !shot ? '<button type="button" class="secondary-button" data-action="throw">投げる <kbd>F</kbd></button>' : ""}
+        ${!ground && shot ? '<button type="button" class="secondary-button" data-action="select-ammo">矢をセット</button>' : ""}
+        ${ground ? `<button type="button" class="secondary-button" data-action="pickup" ${canPick ? "" : "disabled"}>${canPick ? "拾う" : "満杯"}</button>` : ""}
+        ${exchange ? '<button type="button" class="secondary-button" data-action="exchange">交換</button>' : ""}
+        ${!ground && !floor ? '<button type="button" class="secondary-button" data-action="drop-item">置く <kbd>X</kbd></button>' : ""}
         ${close}
       </div>`;
   }
@@ -497,21 +671,25 @@ export class Hud {
   private menuHtml(view: HudView): string {
     const { snapshot, seed } = view;
     return `
-      <header class="modal-head"><h2>メニュー</h2><button type="button" class="icon-button" data-action="close-modal" aria-label="閉じる">✕</button></header>
+      <header class="modal-head"><h2>メニュー</h2><button type="button" class="panel-close" data-action="close-modal" aria-label="閉じる">閉じる</button></header>
       <dl class="run-info">
         <div><dt>階層</dt><dd>${snapshot.floor} / ${snapshot.floorCount}</dd></div>
         <div><dt>ターン</dt><dd>${snapshot.turn}</dd></div>
         <div><dt>倒した数</dt><dd>${snapshot.progress.kills}</dd></div>
         <div><dt>シード</dt><dd>${seed}</dd></div>
       </dl>
-      <p class="hint">${this.options.trial
-        ? "この試遊は保存されません。もう一度挑むと同じシードで始まります。"
-        : `URLに <code>?seed=${seed}</code> を付けて開くと、同じダンジョンをもう一度遊べます。`}</p>
+      ${this.options.trial ? '<p class="hint">試遊中は保存されません。</p>' : view.saved
+        ? `<section class="save-card">
+          <p><strong>✓ オートセーブ済み</strong> <time>${saveTime(view.saved)}</time></p>
+          <p>行動ごとに自動保存。同じ端末・ブラウザで続けられます。敗北・脱出で中断データは消えます。</p>
+          <button type="button" class="primary-button" data-action="to-title">保存して中断</button>
+        </section>`
+        : '<p class="save-notice">保存なしでプレイ中です。この画面を閉じると冒険が消えます。</p>'}
       <div class="menu-buttons">
         <button type="button" class="secondary-button" data-action="settings">${GEAR} 設定</button>
         <button type="button" class="secondary-button" data-action="help">操作方法</button>
-        ${this.options.trial || view.suspendable ? `<button type="button" class="secondary-button" data-action="to-title">${this.options.trial ? "工房へ戻る" : "タイトルへ"}</button>` : ""}
-        <button type="button" class="danger-button" data-action="restart">新しいダンジョン</button>
+        ${this.options.trial ? `<button type="button" class="secondary-button" data-action="to-title">工房へ戻る</button>
+        <button type="button" class="danger-button" data-action="restart">もう一度試す</button>` : ""}
       </div>
       <h3>ログ</h3>
       <ol class="log-list">${[...snapshot.messages].reverse().map(messageItem).join("")}</ol>
@@ -523,8 +701,24 @@ export class Hud {
   private fieldHtml(view: HudView): string {
     const { snapshot, turnMode, dashArmed } = view;
     const { player } = snapshot;
+    if (view.aim) {
+      const { item, direction } = view.aim;
+      const flight = direction && visibleFlight(snapshot, direction);
+      const target = flight?.target;
+      const chance = target && playerHitChance(this.options.enemies.get(target.definitionId));
+      const arrow = direction ? ARROWS[direction] + " " : "";
+      const verb = item.category === "ammo" ? "撃つ" : "投げる";
+      const info = player.statuses?.confuse ? "混乱中・方向はランダム" : target ? `${target.name} · 命中${chance}%`
+        : flight?.path.length === 0 ? "すぐ前に壁" : direction ? `この方向に${verb}` : "なぞるか方向をタップ";
+      return `<span class="field-icon">${this.options.library.spriteHtml(item.artKey, "item", 36)}</span>
+        <div class="field-text"><strong><b>${arrow}${escapeHtml(itemDisplayName(item))}</b></strong>
+        <span>${escapeHtml(info)} · ${escapeHtml(throwSummary(item))}</span></div>
+        <button data-action="confirm-aim" type="button" ${direction ? "" : "disabled"}>${verb}</button>
+        <button data-action="cancel-aim" type="button">やめる</button>`;
+    }
+    const foot = underfoot(snapshot);
     const visible = contacts(snapshot, this.options.enemies);
-    const focus = visible.find((entry) => entry.targeted) ?? visible[0];
+    const focus = visible.find(entry => entry.targeted) ?? (view.ammo && visible.find(entry => entry.inLine)) ?? visible[0];
     const arrows = ARROWS[player.facing];
     const picture = focus?.enemy ?? player;
     let title = `${snapshot.map.name} · ${snapshot.floor}階`;
@@ -537,10 +731,16 @@ export class Hud {
       const chance = (percent: number) => percent < 100 ? `（${percent}%）` : "";
       title = `${ARROWS[direction]} ${enemy.name}`;
       health = `HP ${focus.enemy.stats.hp}/${focus.enemy.stats.maxHp}`;
-      const speed = (enemy.speed ?? 1) > 1 ? `${enemy.speed}回行動` : "";
+      const { actions } = focus;
+      const status = statusText(enemy, snapshot.turn);
+      if (status) title += ` · ${status}`;
+      const speed = actions > 1 ? `${actions}回行動` : !actions ? "休み" : "";
       if (targeted) {
         // Kept short so "×2" still fits on a phone when both sides show a hit chance.
-        note = `与${range(outgoing)}${chance(outgoingChance)}・被${range(incoming)}${chance(incomingChance)}${speed ? ` ×${enemy.speed}` : ""}`;
+        const retaliation = !actions ? "休み" : `被${range(incoming)}${chance(incomingChance)}${actions > 1 ? ` ×${actions}` : ""}`;
+        note = `与${range(outgoing)}${chance(outgoingChance)}・${retaliation}`;
+      } else if (focus.inLine && view.ammo) {
+        note = `射線上 · ${view.ammo.attack}ダメージ · 命中${outgoingChance}%`;
       } else if (reachable) {
         note = "今は空振り。「向く」で照準";
       } else if (distance === 1) {
@@ -555,17 +755,25 @@ export class Hud {
       note = snapshot.floor === snapshot.floorCount ? "出口に到着" : "次の階へ進めます";
     } else if (snapshot.fullness && snapshot.fullness.value <= snapshot.fullness.max / 5) {
       note = "空腹です。バッグに食料は？";
+    } else if (snapshot.turn <= 5 && view.settings.tapToMove) {
+      note = "滑らせて歩く · タップで走る";
     } else if (snapshot.turn > 5) {
       note = `${arrows} 向き　${snapshot.turn}ターン・撃破 ${snapshot.progress.kills}`;
     } else {
       note = `${arrows} 向き　敵を向いて攻撃`;
     }
     if (turnMode) note = "向き固定中：移動せず方向だけ変更";
-    if (dashArmed) note = "走る方向を選ぶ";
+    if (dashArmed && !turnMode && !focus) note = "走る ON · 矢印でダッシュ";
+    if (!focus && foot) note = `足元に${itemDisplayName(foot)}`;
+    if (player.statuses?.confuse && !turnMode) note = "混乱中・移動と攻撃は方向がランダム";
     if (view.walking) {
       title = "経路を移動中";
       note = "画面に触れるかキーで停止";
       action = "";
+    }
+    if (view.restingFrom !== undefined && player.stats) {
+      title = dashArmed ? "高速で足踏み中" : "足踏み中";
+      note = `HP +${player.stats.hp - view.restingFrom}　離すと止まります`;
     }
     const lethal = visible.some((entry) => entry.danger);
     return `<span class="field-icon">${this.options.library.spriteHtml(picture.artKey, picture.kind, 40)}</span>
@@ -574,7 +782,9 @@ export class Hud {
         <span>${escapeHtml(note)}</span>
       </div>
       ${lethal || focus?.targeted ? `<span class="in-range${lethal ? " danger" : ""}">${lethal ? "致死注意" : "射程内"}${focus?.targeted ? " <kbd>F</kbd>" : ""}</span>` : ""}
-      ${action}<button data-action="route" type="button" aria-label="探索地図を開く">地図 <kbd>L</kbd></button>`;
+      ${action}${snapshot.onStairs && !view.modal ? `<button id="stairs-button" type="button" data-action="descend">${snapshot.floor >= snapshot.floorCount ? "出る" : "降りる"}</button>` :
+        foot ? '<button type="button" data-action="inspect-floor">足元</button>' :
+        '<button data-action="route" type="button" aria-label="探索地図を開く">地図 <kbd>L</kbd></button>'}`;
   }
 
   private routeHtml(snapshot: GameSnapshot, cursor: Position, path: Position[] | undefined): string {
@@ -592,7 +802,7 @@ export class Hud {
     const scale = Math.max(1, Math.floor(880 / Math.max(width, height)));
     return `
       <header class="modal-head"><h2>探索地図 <small>${snapshot.floor}階</small></h2>
-        <button type="button" class="icon-button" data-action="close-modal" aria-label="閉じる">✕</button></header>
+        <button type="button" class="panel-close" data-action="close-modal" aria-label="閉じる">閉じる</button></header>
       <div class="chart-wrap">
         <canvas id="chart" data-action="chart" width="${width * scale}" height="${height * scale}" aria-label="地図上で目的地を選ぶ"></canvas>
       </div>
@@ -639,16 +849,20 @@ function titleActions(resume: TitleResume | undefined): string {
     return `<div class="title-actions"><button type="button" class="primary-button" data-action="start">はじめる <kbd>Enter</kbd></button>${settings}</div>`;
   }
   const summary = resume.summary ? escapeHtml(runSummaryText(resume.summary)) : "";
-  if (!resume.playable) {
-    return `<div class="resume-card"><p>ゲームが更新されたため、中断した冒険${summary ? `（${summary}）` : ""}の続きは遊べません。</p></div>
-      <div class="title-actions"><button type="button" class="primary-button" data-action="start">はじめから <kbd>Enter</kbd></button>${settings}</div>`;
-  }
   if (resume.confirming) {
     return `<div class="resume-card warning-card"><p>中断した冒険${summary ? `（${summary}）` : ""}は消えます。新しく始めますか？</p></div>
       <div class="title-actions"><button type="button" class="danger-button" data-action="discard-run">消して始める</button><button type="button" class="secondary-button" data-action="keep-run">やめる <kbd>Esc</kbd></button></div>`;
   }
-  return `<div class="resume-card"><p class="resume-label">中断した冒険</p><p class="resume-summary">${summary}</p></div>
+  if (!resume.playable) {
+    return `<div class="resume-card"><p>中断した冒険${summary ? `（${summary}）` : ""}を確認できません。データは保持しています。</p></div>
+      <div class="title-actions"><button type="button" class="primary-button" data-action="new-run">はじめから <kbd>Enter</kbd></button>${settings}</div>`;
+  }
+  return `<div class="resume-card"><p class="resume-label">✓ オートセーブ済み</p><p class="resume-summary">${summary}</p></div>
     <div class="title-actions"><button type="button" class="primary-button" data-action="continue">つづきから <kbd>Enter</kbd></button><button type="button" class="secondary-button" data-action="new-run">はじめから</button>${settings}</div>`;
+}
+
+function saveTime(summary: RunSummary): string {
+  return new Date(summary.savedAt).toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 }
 
 function runSummaryText(summary: RunSummary): string {
@@ -678,8 +892,27 @@ function change(before: number, after: number, unit = ""): string {
   return `${before}${unit} → <b class="${tone}">${after}${unit}</b> <span class="${tone}">(${difference === 0 ? "変化なし" : `${sign}${unit}`})</span>`;
 }
 
+function statusText(actor: GameSnapshot["player"], turn: number): string {
+  return STATUS_TYPES.flatMap(key => {
+    const until = actor.statuses?.[key];
+    return until === undefined ? [] : [`${EFFECT_RULES[key].label} あと${until - turn + 1}`];
+  }).join("・");
+}
+
+function playerStatus(snapshot: GameSnapshot): string {
+  const text = statusText(snapshot.player, snapshot.turn);
+  if (!text) return "";
+  const again = snapshot.actionsLeft === 1 && actionCount(snapshot.player, snapshot.turn) === 2;
+  return `<b class="status-ailments">${again ? "もう1回動ける · " : ""}${text}</b>`;
+}
+
 function useWarning(item: InventoryItem, snapshot: GameSnapshot): string | undefined {
   const stats = snapshot.player.stats;
+  if (item.effect && isStatus(item.effect.type) && EFFECT_RULES[item.effect.type].harmful) {
+    if (item.category === "herb") return "飲むと自分にかかります。敵には投げて使います。";
+    if (item.category !== "scroll") return "使うと自分にかかります。";
+    if (!contacts(snapshot).length) return "見えている敵がいないので、今は効果がありません。";
+  }
   switch (item.effect?.type) {
     case "heal":
       return stats && stats.hp >= stats.maxHp ? "HPが満タンなので、今使っても効果がありません。" : undefined;
@@ -697,21 +930,10 @@ function useWarning(item: InventoryItem, snapshot: GameSnapshot): string | undef
 }
 
 function stairsHtml(snapshot: GameSnapshot): string {
-  const last = snapshot.floor >= snapshot.floorCount;
-  return `
-    <div class="stairs-head">
-      <span class="stairs-icon" aria-hidden="true">▼</span>
-      <div>
-        <p class="eyebrow">${snapshot.floor}階 / 全${snapshot.floorCount}階</p>
-        <h2>${last ? "ダンジョンを出ますか？" : `${snapshot.floor + 1}階へ下りますか？`}</h2>
-      </div>
-    </div>
-    <p class="flavor">${last ? "この階段は外へ続いています。出ると探索は脱出成功で終わります。" : "上の階には戻れません。この階に残した物は置いていくことになります。"}</p>
-    <div class="modal-actions">
-      <button type="button" class="primary-button" data-action="descend">${last ? "出る" : "下りる"} <kbd>Enter</kbd></button>
-      <button type="button" class="secondary-button" data-action="close-modal">とどまる <kbd>Esc</kbd></button>
-    </div>
-    <p class="hint">あとで下りるときは、階段の上で<kbd>&gt;</kbd>キーを押すか「階段を下りる」をタップします。この確認は設定でオフにできます。</p>`;
+  return `<div class="modal-actions">
+    <button type="button" class="primary-button" data-action="descend">${snapshot.floor >= snapshot.floorCount ? "出る" : "降りる"}</button>
+    <button type="button" class="secondary-button" data-action="close-modal">やめる</button>
+  </div>`;
 }
 
 function settingsHtml(settings: Settings): string {
@@ -732,14 +954,14 @@ function settingsHtml(settings: Settings): string {
     (choice) => `<option value="${choice.value}"${choice.value === settings.keyChordMs ? " selected" : ""}>${choice.label}</option>`,
   ).join("");
   return `
-    <header class="modal-head"><h2>設定</h2><button type="button" class="icon-button" data-action="close-modal" aria-label="閉じる">✕</button></header>
+    <header class="modal-head"><h2>設定</h2><button type="button" class="panel-close" data-action="close-modal" aria-label="閉じる">閉じる</button></header>
     <h3>サウンド</h3>
     ${slider("setting-music", "musicVolume", "音楽")}
     ${slider("setting-effects", "effectsVolume", "効果音")}
     <h3>プレイ</h3>
     ${toggle("setting-stairs", "confirmStairs", "階段で確認する", "オフにすると、階段に乗った時点で下ります。")}
     ${toggle("setting-lighting", "lighting", "迷宮の光と影", "オフにすると、地形を元のドット絵の色で表示します。")}
-    ${toggle("setting-map", "showMap", "地図を表示する", "探索したフロアを画面の横か下に表示します。<kbd>M</kbd>キーでも切り替えられます。")}
+    ${toggle("setting-map", "showMap", "地図を表示する", "スマホでは画面の上に、PCでは横に表示します。<kbd>M</kbd>キーでも切り替えられます。")}
     <div class="setting">
       <label class="setting-text" for="setting-speed"><b>演出の速さ</b><small>歩く、攻撃するなどの動きの速さです。ダッシュと足踏みも速くなります。</small></label>
       <select id="setting-speed" data-setting="animationSpeed">${speedOptions}</select>
@@ -749,7 +971,7 @@ function settingsHtml(settings: Settings): string {
       <label class="setting-text" for="setting-chord"><b>斜め入力の待ち時間</b><small>矢印キーやWASDを押したとき、2つ目のキーを待つ時間です。2つ同時に押すと斜めに進みます。</small></label>
       <select id="setting-chord" data-setting="keyChordMs">${chordOptions}</select>
     </div>
-    ${toggle("setting-tap", "tapToMove", "マップをタップして移動", "タッチ画面用：触れた方向を向き、離すと1歩進みます。")}
+    ${toggle("setting-tap", "tapToMove", "マップでの移動", "タップで最短経路を走り、指を滑らせると歩きます。オフでも下の矢印は使えます。")}
     <p class="hint">設定はこのブラウザに保存されます。ゲームのルールや難しさは変わりません。</p>
     <div class="modal-actions">
       <button type="button" class="secondary-button" data-action="reset-settings">初期設定に戻す</button>
@@ -759,19 +981,29 @@ function settingsHtml(settings: Settings): string {
 
 function helpHtml(): string {
   return `
-    <header class="modal-head"><h2>操作方法</h2><button type="button" class="icon-button" data-action="close-modal" aria-label="閉じる">✕</button></header>
-    <h3>遊び方</h3>
+    <header class="modal-head"><h2>操作方法</h2><button type="button" class="panel-close" data-action="close-modal" aria-label="閉じる">閉じる</button></header>
+    <h3>3つの移動</h3>
     <ul class="effects">
-      <li>敵や壁に向かって歩くと、そちらを向くだけでターンは進みません。</li>
-      <li>攻撃は、向いている方向の1マスを攻撃します。何もなくても1ターン進みます。</li>
-      <li>敵に攻撃されると、その敵の方を向きます。そのまま攻撃すれば反撃できます。</li>
-      <li>近づいてくる敵には、空振りや待機で間合いを計り、先に攻撃しましょう。</li>
-      <li>戦況欄の「与」は与えるダメージ、「被」は受けるダメージの目安です。通常の一撃分で、会心は含みません。「（85%）」はその攻撃が当たる確率で、必ず当たるときは出ません。「×2」なら敵は2回行動します。射程内なら「攻撃」でその敵を狙えます。</li>
-      <li>「向く」「切替」は隣接する敵に向き直るだけで、ターンを使いません。致死注意は隣の敵の一連の攻撃がすべて会心なら倒され得るときの警告です。</li>
-      <li>「地図」で探索済みの行き先を選び、「移動する」で歩きます。歩数分のターンを使い、敵が見えた時や道具を拾った時などに止まります。途中で止めるにはタップかキーを押します。</li>
-      <li>速さ2の敵は1ターンに2回行動します。走って逃げ切ることはできません。</li>
-      <li>階段に乗ると、下りるかどうかを聞かれます。上の階には戻れません。</li>
-      <li>どの画面でも、見える範囲は周りの17×11マスで同じです。スマホでもPCでも難しさは変わりません。</li>
+      <li><b>一歩ずつ</b>　下の矢印で8方向へ。斜めの角は回り込まず止まります。「向き」をオンにすると移動せず向きだけ変えられます。</li>
+      <li><b>歩く</b>　迷宮に触れて指を滑らせると、そこが十字キーに。斜めで壁に当たると壁沿いに歩き、指を離すと止まります。</li>
+      <li><b>走る</b>　探索した床をタップすると最短経路で移動。もう一度触れると停止。途中の道具は拾い、敵が見えたときやバッグに入りきらないときに止まります。戦闘中は一歩だけ進み、敵をタップするとそちらを向きます。</li>
+      <li>「走る」をオンにすると下の矢印でもダッシュ。切るまで続きます。画面上部の地図を開くと、離れた場所も選べます。</li>
+    </ul>
+    <h3>道具と装備</h3>
+    <ul class="effects">
+      <li>バッグで道具をタップして詳細を確認。冒険画面に並ぶ小さな枠でも道具を移せます。ドラッグで並べ替え、武器・防具の枠に運ぶと装備します。並べ替えとソートは行動を使いません。</li>
+      <li>下の帯で離すと置きます。「足元」の枠で使う・拾う・交換ができます。装備や置く操作も1回の行動です。</li>
+      <li>上の帯に運ぶと投げる準備。続けて指を動かし、方向を決めて離すか、いったん離してマップか矢印で方向を選びます。「やめる」で取り消せます。</li>
+      <li>冒険画面の小さな枠からは、迷宮へ直接ドラッグして投げられます。主人公から見た方向に飛びます。迷宮の外に戻して離すと取り消しです。</li>
+      <li>矢は「撃つ」で正面へ1本。眠り草などは飲むと自分に、投げて当てると敵に効きます。混乱中は移動・攻撃・投げる方向がランダムです。</li>
+    </ul>
+    <h3>戦う・休む・中断する</h3>
+    <ul class="effects">
+      <li>敵にぶつかると向きだけ変わります。「攻撃」で正面の1マスを攻撃。空振りでも1回行動します。攻撃されるとその敵を向きます。</li>
+      <li>「与」「被」は通常の一撃の目安。括弧内は命中率。「×2」は2回行動。「致死注意」は隣の敵の攻撃がすべて会心なら倒され得る合図です。</li>
+      <li>待機は1回。押し続けると安全な間だけ足踏みして回復します。「走る」がオンなら早く進みます。空腹に注意。</li>
+      <li>階段で「降りる」を選ぶと先へ進み、上の階には戻れません。メニューやバッグは周りの暗い部分をタップして閉じられます。</li>
+      <li>通常の冒険は行動ごとに自動保存。メニューの「保存して中断」でタイトルへ。同じ端末とブラウザで「つづきから」を選びます。敗北・脱出すると中断データは消えます。</li>
     </ul>
     <h3>キーボード</h3>
     <table class="controls">
@@ -782,20 +1014,13 @@ function helpHtml(): string {
       <tr><th>探索地図</th><td><kbd>L</kbd>で開閉 · 矢印で選択 · <kbd>G</kbd> 階段 · <kbd>I</kbd> 道具 · <kbd>Enter</kbd> で移動</td></tr>
       <tr><th>攻撃</th><td><kbd>F</kbd>または<kbd>Enter</kbd></td></tr>
       <tr><th>待機</th><td><kbd>Space</kbd>またはテンキーの<kbd>5</kbd></td></tr>
-      <tr><th>ダッシュ</th><td><kbd>V</kbd>を押してから方向 · 通路は曲がり角に沿って進み、敵が見えた時、道具や階段の隣、分かれ道、部屋の入口で止まります</td></tr>
-      <tr><th>足踏み</th><td><kbd>R</kbd> · HPが満タンになるか、敵が見えるか、何か起きるまで待ちます</td></tr>
+      <tr><th>ダッシュ</th><td><kbd>V</kbd> でオン／オフ · 方向キーで走る</td></tr>
+      <tr><th>足踏み</th><td><kbd>R</kbd> を押している間、安全な場所で回復</td></tr>
       <tr><th>階段</th><td>階段の上で<kbd>&gt;</kbd>か<kbd>G</kbd> · 確認では<kbd>Enter</kbd>で下り、<kbd>Esc</kbd>でとどまる</td></tr>
-      <tr><th>道具</th><td><kbd>1</kbd>〜<kbd>9</kbd>、<kbd>0</kbd>で最初の10枠を調べる · <kbd>Enter</kbd>で使う・装備 · <kbd>X</kbd>で置く · <kbd>B</kbd>でバッグ</td></tr>
-      <tr><th>その他</th><td><kbd>O</kbd> 設定 · <kbd>M</kbd> 地図 · <kbd>Esc</kbd> メニュー · 新しいダンジョンはメニューから</td></tr>
-    </table>
-    <h3>タッチ</h3>
-    <ul class="effects">
-      <li>マップに触れるとその方向を向き、指を滑らせると向きが変わり、離すとその方向へ1歩進みます。</li>
-      <li>パッドでも移動できます。中央の「向き」を押すと向き固定になり、パッドで向きだけ変えられます。</li>
-      <li>「攻撃」で攻撃、「待機」で1ターン待ち、「バッグ」で装備と道具を確認します。攻撃の長押しは同じ敵を狙える間だけ続きます。</li>
-      <li>「走る」を押してから方向を押すとダッシュします。「待機」を長押しすると足踏みします。どちらも、画面のどこかに触れると止まります。</li>
-      <li>階段の上では「階段を下りる」をタップします。${GEAR}で設定を開きます。</li>
-    </ul>`;
+      <tr><th>道具</th><td><kbd>1</kbd>〜<kbd>9</kbd>、<kbd>0</kbd>で最初の10枠を調べる · <kbd>Enter</kbd>で使う・装備 · <kbd>X</kbd>で置く · <kbd>B</kbd>でバッグ · バッグ内で<kbd>S</kbd>でソート</td></tr>
+      <tr><th>投げる</th><td>詳細から<kbd>F</kbd>か<kbd>T</kbd> · 方向を選んで<kbd>Enter</kbd> · <kbd>Esc</kbd>で中止 · <kbd>K</kbd>で矢を撃つ</td></tr>
+      <tr><th>その他</th><td><kbd>O</kbd> 設定 · <kbd>M</kbd> 地図 · <kbd>Esc</kbd> メニュー · <kbd>H</kbd> 操作方法</td></tr>
+    </table>`;
 }
 
 function messageItem(message: GameMessage): string {
