@@ -72,7 +72,7 @@ export function recordForm(project: Project, kind: EntityKind, cells: CellUpdate
   const category = (cells.category ?? "consumable") as ItemCategory;
   const details = ITEM_KINDS[category].effect
     ? select(cells, "effect", "使ったときの効果", ITEM_EFFECTS.map((effect) => [effect, EFFECT_RULES[effect].label])) +
-      (!effectAmount(String(cells.effect ?? "heal")) ? "" : num(cells, "amount", isStatus(String(cells.effect)) ? "続くターン数" : "効果の強さ", 1, EFFECT_RULES[cells.effect as ItemEffectType]?.maxAmount || 999))
+      (!effectAmount(String(cells.effect ?? "heal")) ? "" : num(cells, "amount", cells.effect === "store" ? "収納数" : cells.effect === "fuse" ? "合成の加算値" : isStatus(String(cells.effect)) ? "続くターン数" : "効果の強さ", 1, EFFECT_RULES[cells.effect as ItemEffectType]?.maxAmount || 999))
     : category === "ammo"
       ? num(cells, "attack", "命中時のダメージ", 1, 99) + num(cells, "count", "ひと束の本数", 1, 99)
     : category === "weapon"
@@ -104,6 +104,8 @@ export function updateField(cells: CellUpdates, field: string, value: ReturnType
     else Object.assign(cells, { defense: 2 });
   } else if (field === "effect") {
     if (!effectAmount(typeof value === "string" ? value : undefined)) delete cells.amount;
+    else if (value === "store") cells.amount = 4;
+    else if (value === "fuse") cells.amount = 1;
     else cells.amount ??= 8;
   } else if (field === "drop") {
     if (value === undefined) delete cells.dropChance;

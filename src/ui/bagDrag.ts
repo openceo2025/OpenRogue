@@ -1,11 +1,12 @@
 import type { Direction, Position } from "../core/types";
-import { readSource, type ItemSource } from "./bagActions";
+import { readSource, type DragOperation, type ItemSource } from "./bagActions";
 import { ARROWS } from "./field";
-import { stickDirection } from "./mapControl";
+import { isPointerClick, stickDirection } from "./mapControl";
 
 interface DragActions {
   enabled: () => boolean;
-  transfer: (from: ItemSource, to: ItemSource) => void;
+  operation: (from: ItemSource, to: ItemSource) => DragOperation | undefined;
+  transfer: (operation: DragOperation, to: ItemSource) => void;
   drop: (from: ItemSource) => void;
   arm: (from: ItemSource) => boolean;
   mapDirection: (point: Position) => Direction | undefined;
@@ -23,6 +24,7 @@ interface Drag {
   quick: boolean;
   overMap?: boolean;
   ghost?: HTMLElement;
+  label?: HTMLElement;
   over?: HTMLElement;
   pageTimer?: number;
   anchor?: Position;
@@ -55,7 +57,7 @@ export class BagDrag {
       if (event.target === root && event.pointerId === this.held?.id) this.cancel();
     }, life);
     root.addEventListener("click", event => {
-      if (this.suppressClick && event.detail > 0) {
+      if (this.suppressClick && isPointerClick(event)) {
         event.preventDefault();
         event.stopImmediatePropagation();
         this.suppressClick = false;
@@ -112,6 +114,7 @@ export class BagDrag {
       const label = document.createElement("span");
       label.textContent = drag.slot.dataset.drag ?? "";
       ghost.append(label);
+      drag.label = label;
       this.root.append(ghost);
       drag.ghost = ghost;
       drag.slot.classList.add("dragging");
@@ -120,15 +123,15 @@ export class BagDrag {
     }
     event.preventDefault();
     const ghost = drag.ghost;
-    ghost.style.left = at.x + "px";
-    ghost.style.top = at.y + "px";
+    ghost.style.setProperty("--finger-x", at.x + "px");
+    ghost.style.setProperty("--finger-y", at.y + "px");
     // A pocket or desktop slot starts with the dungeon visible. Aim from the hero, not
     // the edge of the inventory. Pulling back outside the map cancels the throw.
     if (drag.quick && drag.from.kind !== "equipment") {
       const direction = this.actions.mapDirection(at);
       if (!drag.overMap && direction && this.actions.arm(drag.from)) {
         drag.overMap = true;
-        ghost.classList.remove("placing");
+        ghost.classList.remove("placing", "costs", "blocked");
         ghost.classList.add("aim-ghost");
       }
       if (drag.overMap) {
@@ -164,7 +167,7 @@ export class BagDrag {
       compass.textContent = "◎";
       this.root.append(compass);
       drag.compass = compass;
-      ghost.classList.remove("placing");
+      ghost.classList.remove("placing", "costs", "blocked");
       ghost.classList.add("aim-ghost");
       this.actions.preview(undefined);
       return;
@@ -176,7 +179,12 @@ export class BagDrag {
     drag.over = target;
     const placing = !!target?.matches("[data-drop-zone], [data-pocket-drop]") && !target.classList.contains("occupied");
     ghost.classList.toggle("placing", placing);
-    target?.classList.add("drop-target");
+    const to = readSource(target?.dataset.source);
+    const action = to && this.actions.operation(drag.from, to);
+    if (drag.label) drag.label.textContent = action?.label ?? drag.slot.dataset.drag ?? "";
+    ghost.classList.toggle("costs", !!action?.spends);
+    ghost.classList.toggle("blocked", action?.kind === "blocked");
+    if (action?.kind !== "blocked" && (!to || action)) target?.classList.add("drop-target");
     window.clearTimeout(drag.pageTimer);
     if (target?.dataset.page !== undefined) {
       drag.pageTimer = window.setTimeout(() => {
@@ -225,6 +233,9 @@ export class BagDrag {
     }
     if (target?.matches("[data-drop-zone], [data-pocket-drop]")) return this.actions.drop(drag.from);
     const to = readSource(target?.dataset.source);
-    if (to) this.actions.transfer(drag.from, to);
+    if (to) {
+      const operation = this.actions.operation(drag.from, to);
+      if (operation) this.actions.transfer(operation, to);
+    }
   }
 }

@@ -29,8 +29,11 @@ const maxSteps = options.maxSteps ?? defaultMaxSteps(floorCount);
 
 const started = performance.now();
 const results: BotRun[] = [];
+const drops: number[] = [];
 for (let seed = options.firstSeed; seed < options.firstSeed + options.runs; seed += 1) {
-  results.push(playRun(catalog, scenario.id, seed, maxSteps).result);
+  const { result, clearedFloorDrops } = playRun(catalog, scenario.id, seed, maxSteps);
+  results.push(result);
+  drops.push(...clearedFloorDrops);
 }
 const elapsed = performance.now() - started;
 
@@ -54,6 +57,10 @@ if (losses.length > 0) {
   console.log(`Starved: ${losses.filter((result) => result.defeatedBy === "hunger").length}`);
 }
 if (unfinished > 0) console.log(`Unfinished after ${maxSteps} commands: ${unfinished}`);
+if (drops.length) {
+  const total = drops.reduce((sum, count) => sum + count, 0);
+  console.log(`Loot from initial enemies: ${total} drops on ${drops.length} cleared floors (mean ${(total / drops.length).toFixed(2)}, ${drops.filter(count => !count).length} without drops)`);
+}
 console.log("Reached (runs, then averages of turn, level, max HP, attack, defense):");
 for (const floor of milestones(floorCount)) {
   const arrivals = results.flatMap((result) => result.arrivals.filter((arrival) => arrival.floor === floor));

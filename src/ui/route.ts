@@ -30,18 +30,34 @@ export function cycle(points: Position[], cursor: Position): Position | undefine
  * Never consult hidden monsters to choose or reject a path. The returned cells exclude the start.
  */
 export function knownRoute(snapshot: GameSnapshot, goal: Position, goalTileId: string): Position[] | undefined {
+  return explore(snapshot, goal, goalTileId, false);
+}
+
+/** Map taps accept walls, dark tiles and the margins of a small floor. A fallback must
+ * actually reduce the distance. Equal distances prefer fewer steps (breadth-first order).
+ * Do not pick stairs as an approximation or read terrain behind the fog. */
+export function tapRoute(snapshot: GameSnapshot, goal: Position, goalTileId: string): Position[] {
+  return explore(snapshot, goal, goalTileId, true) ?? [];
+}
+
+function explore(snapshot: GameSnapshot, goal: Position, goalTileId: string, closest: boolean): Position[] | undefined {
   const { map, explored, player } = snapshot;
   const floors = new Set(snapshot.tiles.filter((tile) => !tile.blocks).map((tile) => tile.id));
   const open = ({ x, y }: Position) => explored[y]?.[x] === "1" && floors.has(map.cells[y][x]);
-  if (!open(goal)) return undefined;
+  const exact = open(goal);
+  if (!exact && !closest) return undefined;
   const index = ({ x, y }: Position) => y * map.width + x;
   const point = (id: number) => ({ x: id % map.width, y: Math.floor(id / map.width) });
   const source = index(player.position);
-  const target = index(goal);
+  // Never flatten an out-of-bounds target: (-1, y) aliases the preceding row.
+  const target = exact ? index(goal) : -1;
+  const distance = ({ x, y }: Position) => (goal.x - x) ** 2 + (goal.y - y) ** 2;
+  let best = source;
+  let nearest = distance(player.position);
   const parent = new Int32Array(map.width * map.height).fill(-1);
   const queue = [source];
   parent[source] = source;
-  for (let i = 0; i < queue.length && parent[target] === -1; i++) {
+  for (let i = 0; i < queue.length && (target < 0 || parent[target] === -1); i++) {
     const from = point(queue[i]);
     for (const direction of DIRECTIONS) {
       const delta = DIRECTION_DELTAS[direction];
@@ -49,13 +65,18 @@ export function knownRoute(snapshot: GameSnapshot, goal: Position, goalTileId: s
       if (!clearStep(from, to, open)) continue;
       const id = index(to);
       if (parent[id] !== -1 || (id !== target && map.cells[to.y][to.x] === goalTileId)) continue;
+      if (closest && distance(to) < nearest) {
+        best = id;
+        nearest = distance(to);
+      }
       parent[id] = queue[i];
       queue.push(id);
     }
   }
-  if (parent[target] === -1) return undefined;
+  const reached = target >= 0 && parent[target] !== -1;
+  if (!reached && !closest) return undefined;
   const path: Position[] = [];
-  for (let id = target; id !== source; id = parent[id]) path.push(point(id));
+  for (let id = reached ? target : best; id !== source; id = parent[id]) path.push(point(id));
   return path.reverse();
 }
 

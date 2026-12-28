@@ -1,3 +1,4 @@
+import { frameLabel, framesPerFacing } from "../core/directionalArt";
 import { isArrow, type PadKey } from "./pad";
 import { MAX_ART_FRAMES } from "../core/workbook/records";
 import type { Drawing } from "../core/workbook/edit";
@@ -8,7 +9,7 @@ import { optionList } from "./studioFields";
 export class StudioArt {
   private frame = 0;
   private padEditing = false;
-  private history: Drawing[] = [];
+  private history: { drawing: Drawing; frame: number }[] = [];
   private pen: string | undefined;
   private cursor = { x: 0, y: 0 };
   private last?: { x: number; y: number };
@@ -57,15 +58,21 @@ export class StudioArt {
     return true;
   }
 
-  private remember():void {this.history.push(structuredClone(this.drawing));if(this.history.length>36)this.history.shift();}
-  private undo():void{
-    const previous=this.history.pop();
-    if(!previous)return;
-    this.drawing=previous;
-    this.frame=Math.min(this.frame,previous.frames.length-1);
-    this.changed(this.drawing);this.render();
-    this.canvas.focus({preventScroll:true});
+  private remember(): void {
+    this.history.push({ drawing: structuredClone(this.drawing), frame: this.frame });
+    if (this.history.length > 36) this.history.shift();
   }
+
+  private undo(): void {
+    const previous = this.history.pop();
+    if (!previous) return;
+    this.drawing = previous.drawing;
+    this.frame = previous.frame;
+    this.changed(this.drawing);
+    this.render();
+    this.canvas.focus({ preventScroll: true });
+  }
+
   private showPen():void{
     for(const button of this.root.querySelectorAll<HTMLButtonElement>("[data-color]"))button.setAttribute("aria-pressed",String((button.dataset.color||undefined)===this.pen));
     const active=this.root.querySelector<HTMLElement>(".st-pen-color");
@@ -77,11 +84,11 @@ export class StudioArt {
     this.root.innerHTML = `<div class="st-art-tools">
       <label>コマ
         <select data-art="frame" aria-label="編集するコマ">
-          ${optionList(drawing.frames.map((_, i) => [i, `${i + 1} / ${drawing.frames.length}`]), this.frame)}
+          ${optionList(drawing.frames.map((_, i) => [i, frameLabel(drawing, i)]), this.frame)}
         </select>
       </label>
-      <button type="button" data-art="duplicate"${drawing.frames.length >= MAX_ART_FRAMES ? " disabled" : ""}>コマを複製</button>
-      <button type="button" data-art="delete"${drawing.frames.length <= 1 ? " disabled" : ""}>このコマを削除</button>
+      <button type="button" data-art="duplicate"${drawing.frames.length >= MAX_ART_FRAMES ? " disabled" : ""}>${drawing.directions ? "全方向で複製" : "コマを複製"}</button>
+      <button type="button" data-art="delete"${framesPerFacing(drawing) <= 1 ? " disabled" : ""}>${drawing.directions ? "全方向で削除" : "このコマを削除"}</button>
       <button type="button" data-art="undo">一手戻す</button>
     </div>
     <div class="st-pixels${this.padEditing?" pad-editing":""}">
@@ -102,17 +109,27 @@ export class StudioArt {
     this.root.querySelector("[data-art=duplicate]")!.addEventListener("click", () => {
       if (this.drawing.frames.length === MAX_ART_FRAMES) return;
       this.remember();
-      this.drawing.frames.splice(this.frame + 1, 0, structuredClone(this.drawing.frames[this.frame]));
-      this.frame++;
+      if (this.drawing.directions) {
+        this.drawing.frames = this.drawing.frames.flatMap(frame => [frame, structuredClone(frame)]);
+        this.frame = this.frame * 2 + 1;
+      } else {
+        this.drawing.frames.splice(this.frame + 1, 0, structuredClone(this.drawing.frames[this.frame]));
+        this.frame++;
+      }
       this.changed(this.drawing);
       this.render();
       this.root.querySelector<HTMLElement>("[data-art=frame]")?.focus();
     });
     this.root.querySelector("[data-art=delete]")!.addEventListener("click", () => {
-      if (this.drawing.frames.length <= 1) return;
+      if (framesPerFacing(this.drawing) <= 1) return;
       this.remember();
-      this.drawing.frames.splice(this.frame, 1);
-      this.frame = Math.min(this.frame, this.drawing.frames.length - 1);
+      if (this.drawing.directions) {
+        this.drawing.frames = this.drawing.frames.filter((_, index) => index % 2 !== this.frame % 2);
+        this.frame = Math.floor(this.frame / 2);
+      } else {
+        this.drawing.frames.splice(this.frame, 1);
+        this.frame = Math.min(this.frame, this.drawing.frames.length - 1);
+      }
       this.changed(this.drawing);
       this.render();
       this.root.querySelector<HTMLElement>("[data-art=frame]")?.focus();

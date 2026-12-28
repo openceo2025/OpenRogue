@@ -102,7 +102,7 @@ export const REQUIRED_COLUMNS: Record<ListKind, readonly string[]> = {
 export const FLOORS_SHEET = "floors";
 export const FLOOR_COLUMNS = ["scenario", "floor", "map", "enemies", "items"] as const;
 /** Columns of the floors sheet that may be left out; empty cells keep the behavior from before they existed. */
-export const FLOOR_OPTIONAL_COLUMNS = ["spawnTurns", "spawnCap"] as const;
+export const FLOOR_OPTIONAL_COLUMNS = ["spawnTurns", "spawnCap", "dropRate"] as const;
 export const PALETTE_SHEET = "palette";
 export const GAME_SHEET = "game";
 export const INFO_SHEET = "workbook";
@@ -177,6 +177,8 @@ export interface ArtBorrow {
 
 /** Pixel art as palette keys; the palette sheet turns keys into colors. */
 export interface ArtDefinition {
+  /** Eight equal strips in ART_FACINGS order. Absent for a single animation. */
+  directions?: 8;
   artKey: string;
   size: number;
   frameRate: number;
@@ -849,6 +851,7 @@ function readFloorsSheet(sheet: Sheet, parsed: ParsedWorkbook): void {
     const items = reader.integer("items", 0, 100);
     const spawnTurns = reader.integer("spawnTurns", 1, 10000, false);
     const spawnCap = reader.integer("spawnCap", 0, 100, false);
+    const dropRate = reader.integer("dropRate", 0, 100, false);
     const enemySpawns: SpawnEntry[] = [];
     const itemSpawns: SpawnEntry[] = [];
     spawns.forEach((column, index) => {
@@ -908,6 +911,7 @@ function readFloorsSheet(sheet: Sheet, parsed: ParsedWorkbook): void {
             items,
             itemSpawns,
             ...(spawnTurns !== undefined ? { spawnTurns, spawnCap: spawnCap ?? enemies } : {}),
+            ...(dropRate !== undefined ? { dropRate } : {}),
           }
         : undefined;
     const read: FloorRowRead = { scenario, floor, row: row.row, reader, definition, cells: { scenario: tableRow.cellOf("scenario"), floor: tableRow.cellOf("floor"), map: tableRow.cellOf("map") } };
@@ -1075,6 +1079,15 @@ function readArtSheet(sheet: Sheet, kind: ArtKind, number: number): ParsedUnit {
   const size = reader.integer("size", MIN_ART_SIZE, MAX_ART_SIZE, false) ?? DEFAULT_ART_SIZE;
   const frames = reader.integer("frames", 1, MAX_ART_FRAMES, false) ?? 1;
   const frameRate = reader.integer("frameRate", 1, MAX_FRAME_RATE, false);
+  const directions = reader.integer("directions", 8, 8, false);
+  if (directions && (frames % directions !== 0 || (kind !== "player" && kind !== "enemy"))) {
+    reader.issues.push({
+      cell: reader.cells.directions,
+      message: "Eight directions require a player or enemy drawing with 8 or 16 frames.",
+      suggestion: "Clear directions for a single animation, or supply one or two frames per direction.",
+    });
+  }
+  const length = frames / (directions ?? 1);
   reader.addReference(kind, number, "record", "A1");
   const section = layout.sections.get("frames");
   let pixels: ReturnType<typeof readPixels> | undefined;
@@ -1090,7 +1103,8 @@ function readArtSheet(sheet: Sheet, kind: ArtKind, number: number): ParsedUnit {
   const definition: ArtDefinition | undefined = pixels && {
     artKey: recordId(kind, number),
     size,
-    frameRate: frames === 1 ? 1 : (frameRate ?? frames),
+    ...(directions && { directions: 8 as const }),
+    frameRate: length === 1 ? 1 : (frameRate ?? length),
     frames: pixels.frames,
     keyCells: pixels.keyCells,
   };

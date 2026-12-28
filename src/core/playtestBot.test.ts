@@ -61,6 +61,12 @@ describe("the built-in game played by the bot", () => {
     expect(() => GameEngine.resume(catalog, { scenarioId, seed: 4, commands, checkpoint })).toThrow(/another seed/);
   });
 
+  it("reports both guaranteed drops from the practice fight and skips the empty floor", () => {
+    const { catalog } = content;
+    expect(playRun(catalog, "scenario-003", 1, 10).clearedFloorDrops).toEqual([]);
+    expect(playRun(catalog, "scenario-003", 1).clearedFloorDrops).toEqual([2]);
+  });
+
   it("plays fixed seeds to the same outcomes as before", () => {
     const { catalog } = content;
     const outcomes = [1, 2, 3, 4, 5].map((seed) => playRun(catalog, catalog.pack.entryScenarioId, seed).result);

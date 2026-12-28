@@ -115,6 +115,17 @@ code {
   -webkit-tap-highlight-color: transparent;
 }
 
+#app.recovering::after {
+  content: "迷宮を描き直しています…";
+  position: fixed;
+  inset: 0;
+  z-index: 110;
+  display: grid;
+  place-items: center;
+  color: #ffda8f;
+  background: #091222e8;
+}
+
 #game-root canvas {
   display: block;
 }
@@ -977,6 +988,8 @@ code {
 }
 
 .title .objective {
+  text-wrap: balance;
+  line-break: strict;
   text-shadow: 0 1px 2px #07101a;
   color: #d4e5ee;
 }
@@ -1675,6 +1688,8 @@ table.controls td {
 #app.aiming #actions :is(.dash,.wait), #app.aiming .turn { visibility: hidden; }
 #app.aiming #field [data-action="confirm-aim"] { color: var(--gold); }
 #app.aiming #field [disabled] { opacity: .48; }
+
+#pad, #info-panel, #field { touch-action: none; -webkit-touch-callout: none; }
 
 .walk-stick {
   position: fixed;

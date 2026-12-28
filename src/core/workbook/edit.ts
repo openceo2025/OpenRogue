@@ -1,3 +1,4 @@
+import { frameLabel, framesPerFacing } from "../directionalArt";
 import type { ContentPack } from "../types";
 import { writeFods, type CellValue, type Sheet, type Workbook } from "./fods";
 import { workbookPresentation } from "./presentation";
@@ -42,6 +43,8 @@ export type CellUpdates = Record<string, CellValue | undefined>;
 
 /** A drawing with its frames side by side, as palette keys addressed as frames[frame][y][x]; undefined is transparent. */
 export interface Drawing {
+  /** Eight equal strips in ART_FACINGS order. Absent for a single animation. */
+  directions?: 8;
   size: number;
   /** Frames per second; only drawings with several frames use it. */
   frameRate?: number;
@@ -173,8 +176,9 @@ export function getDrawing(workbook: Workbook, kind: ArtKind, number: number): D
   }
   const art = unit.definition as ArtDefinition;
   // A frame rate equal to the number of frames is the default, which the sheet leaves empty.
-  const frameRate = art.frames.length > 1 && art.frameRate !== art.frames.length ? art.frameRate : undefined;
-  return { size: art.size, ...(frameRate !== undefined ? { frameRate } : {}), frames: art.frames };
+  const length = framesPerFacing(art);
+  const frameRate = length > 1 && art.frameRate !== length ? art.frameRate : undefined;
+  return { size: art.size, ...(art.directions && { directions: art.directions }), ...(frameRate !== undefined ? { frameRate } : {}), frames: art.frames };
 }
 
 /**
@@ -185,6 +189,7 @@ export function getDrawing(workbook: Workbook, kind: ArtKind, number: number): D
 export function setDrawing(workbook: Workbook, kind: ArtKind, number: number, drawing: Drawing): void {
   checkNumber(number, "Record numbers");
   checkDrawing(drawing);
+  if (drawing.directions && kind !== "player" && kind !== "enemy") throw new WorkbookEditError("Only players and enemies have directions.");
   const label = recordName(workbook, kind, number) ?? `${kind} ${number}`;
   const own = workbook.sheets.find((sheet) => numberedSheet(sheet.name, `${kind}-art`) === number);
   const stacked = findSheet(workbook, artSheetName(kind));
@@ -205,6 +210,9 @@ function checkDrawing(drawing: Drawing): void {
   const { size, frames, frameRate } = drawing;
   if (!Number.isInteger(size) || size < MIN_ART_SIZE || size > MAX_ART_SIZE) {
     throw new WorkbookEditError(`A drawing is ${MIN_ART_SIZE} to ${MAX_ART_SIZE} pixels square (found ${size}).`);
+  }
+  if (drawing.directions !== undefined && (drawing.directions !== 8 || frames.length % 8 !== 0)) {
+    throw new WorkbookEditError("Eight directions need 8 or 16 frames.");
   }
   if (frames.length < 1 || frames.length > MAX_ART_FRAMES) throw new WorkbookEditError(`A drawing has 1 to ${MAX_ART_FRAMES} frames (found ${frames.length}).`);
   if (frameRate !== undefined && (!Number.isInteger(frameRate) || frameRate < 1 || frameRate > MAX_FRAME_RATE)) {
@@ -244,15 +252,16 @@ function writeArtSheet(sheet: Sheet, drawing: Drawing, label: string): void {
       ["[frames]"],
     );
   }
-  const frameRate = drawing.frames.length > 1 ? drawing.frameRate : undefined;
+  const frameRate = framesPerFacing(drawing) > 1 ? drawing.frameRate : undefined;
   setField(sheet, "size", drawing.size);
   setField(sheet, "frames", drawing.frames.length);
   setField(sheet, "frameRate", frameRate);
+  setField(sheet, "directions", drawing.directions);
   const marker = readSheetLayout(sheet).sections.get("frames")?.row ?? sheet.rows.length;
   const markerRow: Row = [
     "[frames]",
     undefined,
-    ...drawing.frames.flatMap((_, index) => [...(index > 0 ? [undefined] : []), `frame ${index + 1}`, ...new Array<undefined>(drawing.size - 1)]),
+    ...drawing.frames.flatMap((_, index) => [...(index > 0 ? [undefined] : []), drawing.directions ? frameLabel(drawing, index) : `frame ${index + 1}`, ...new Array<undefined>(drawing.size - 1)]),
   ];
   sheet.rows.splice(marker, sheet.rows.length - marker, trimRow(markerRow), ...pixelRows(drawing).map(trimRow));
 }
@@ -398,7 +407,8 @@ export function setLayout(workbook: Workbook, number: number, layout: Layout): v
 export function formatDrawing(drawing: Drawing): string {
   const wide = drawing.frames.some((frame) => frame.some((line) => line.some((key) => key !== undefined && key.length > 1)));
   const lines = [`size ${drawing.size}`];
-  if (drawing.frames.length > 1 && drawing.frameRate !== undefined) lines.push(`frameRate ${drawing.frameRate}`);
+  if (drawing.directions) lines.push("directions 8");
+  if (framesPerFacing(drawing) > 1 && drawing.frameRate !== undefined) lines.push(`frameRate ${drawing.frameRate}`);
   for (const frame of drawing.frames) {
     lines.push("");
     for (let y = 0; y < drawing.size; y += 1) {
@@ -412,6 +422,7 @@ export function formatDrawing(drawing: Drawing): string {
 export function parseDrawing(text: string): Drawing {
   let size: number | undefined;
   let frameRate: number | undefined;
+  let directions: 8 | undefined;
   const frames: string[][][] = [];
   let current: string[][] | undefined;
   text.split(/\r?\n/).forEach((raw, index) => {
@@ -421,12 +432,15 @@ export function parseDrawing(text: string): Drawing {
       current = undefined;
       return;
     }
-    const field = /^(size|framerate)\s+(\S+)$/i.exec(line.trim());
+    const field = /^(size|framerate|directions)\s+(\S+)$/i.exec(line.trim());
     if (field && frames.length === 0 && !current) {
       const value = Number(field[2]);
       if (!Number.isInteger(value)) throw new WorkbookEditError(`Line ${index + 1}: ${field[1]} must be a whole number.`);
       if (field[1].toLowerCase() === "size") size = value;
-      else frameRate = value;
+      else if (field[1].toLowerCase() === "directions") {
+        if (value !== 8) throw new WorkbookEditError("Use directions 8 for directional drawings.");
+        directions = value;
+      } else frameRate = value;
       return;
     }
     if (!current) {
@@ -439,6 +453,7 @@ export function parseDrawing(text: string): Drawing {
   const widest = Math.max(...frames.flatMap((frame) => [frame.length, ...frame.map((line) => line.length)]));
   const drawing: Drawing = {
     size: size ?? Math.max(widest, MIN_ART_SIZE),
+    ...(directions && { directions }),
     ...(frameRate !== undefined ? { frameRate } : {}),
     frames: frames.map((frame) => frame.map((line) => line.map((key) => (key === "." ? undefined : key)))),
   };

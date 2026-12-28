@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { MapControl } from "./mapControl";
+import { MapControl, type PanelTouch } from "./mapControl";
 import { releaseDirection } from "./bagDrag";
 
-function controls(mode: "walk" | "aim" = "walk") {
+function controls(mode: "walk" | "aim" | PanelTouch = "walk") {
   vi.useFakeTimers();
   vi.stubGlobal("window", globalThis);
   const stick = { hidden: false, style: { setProperty: vi.fn() }, setAttribute: vi.fn() };
@@ -16,7 +16,7 @@ function controls(mode: "walk" | "aim" = "walk") {
     Object.defineProperty(input, "timeStamp", { value: timeStamp });
     root.dispatchEvent(Object.assign(input, { clientX: x, clientY: y, button: 0, pointerId, isPrimary: pointerId === 1 }));
   };
-  return { actions, owner, stick, pointer };
+  return { actions, owner, stick, pointer, root };
 }
 
 afterEach(() => {
@@ -95,5 +95,67 @@ describe("one active map gesture", () => {
     expect(actions.aim.mock.calls).toEqual([[{ x: 180, y: 222 }, false], [{ x: 270, y: 232 }, false], [{ x: 240, y: 220 }, true]]);
     expect(actions.walk).not.toHaveBeenCalled();
     expect(actions.tap).not.toHaveBeenCalled();
+  });
+});
+
+describe("bottom panel gestures", () => {
+  function pad() {
+    const tap = vi.fn();
+    const hold = vi.fn(() => true);
+    const finish = vi.fn();
+    const control = controls({ tap, canWalk: true, hold: { delay: 250, run: hold }, finish });
+    return { ...control, tap, hold, finish };
+  }
+
+  it.each([{ detail: 1 }, { detail: 0, pointerType: "touch" }])("opens the bag once and consumes a click on the uncovered backdrop (%j)", click => {
+    const { root, pointer, tap } = pad();
+    const backdrop = vi.fn();
+    root.addEventListener("click", backdrop);
+    pointer("pointerdown", 326, 663, 0);
+    expect(tap).not.toHaveBeenCalled();
+    pointer("pointerup", 327, 665, 92);
+    expect(tap).toHaveBeenCalledTimes(1);
+    root.dispatchEvent(Object.assign(new Event("click", { cancelable: true }), click));
+    expect(backdrop).not.toHaveBeenCalled();
+    root.dispatchEvent(Object.assign(new Event("click"), { detail: 0 }));
+    expect(backdrop).toHaveBeenCalledTimes(1);
+  });
+
+  it("chooses walking over an attack, repeat, bag tap or long hold when the finger moves", () => {
+    const { pointer, stick, tap, hold, actions } = pad();
+    pointer("pointerdown", 315, 651, 0);
+    pointer("pointermove", 270, 616, 52);
+    expect(stick.hidden).toBe(false);
+    vi.advanceTimersByTime(330);
+    pointer("pointerup", 270, 616, 385);
+    expect(actions.walk.mock.calls).toEqual(Array(3).fill(["northwest", true]));
+    expect(stick.hidden).toBe(true);
+    expect(tap).not.toHaveBeenCalled();
+    expect(hold).not.toHaveBeenCalled();
+  });
+
+  it("never repeats or walks after a one-time direction change or an interrupted step", () => {
+    const { pointer, actions, tap } = pad();
+    actions.walk.mockReturnValue(false);
+    pointer("pointerdown", 330, 648, 0);
+    pointer("pointermove", 330, 701, 10);
+    pointer("pointermove", 300, 635, 27);
+    vi.advanceTimersByTime(750);
+    pointer("pointerup", 300, 635, 777);
+    expect(actions.walk.mock.calls).toEqual([["south", false]]);
+    expect(tap).not.toHaveBeenCalled();
+  });
+
+  it("holds a stationary button and never adds another tap on release", () => {
+    const { pointer, hold, finish, actions, tap } = pad();
+    pointer("pointerdown", 60, 700, 5);
+    vi.advanceTimersByTime(410);
+    pointer("pointermove", 45, 676, 420);
+    pointer("pointerup", 45, 676, 430);
+    vi.advanceTimersByTime(1000);
+    expect(hold.mock.calls).toEqual([[false], [true]]);
+    expect(finish).toHaveBeenCalledTimes(1);
+    expect(actions.walk).not.toHaveBeenCalled();
+    expect(tap).not.toHaveBeenCalled();
   });
 });

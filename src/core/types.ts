@@ -3,6 +3,9 @@ export type Direction = "north" | "south" | "west" | "east" | "northwest" | "nor
 export type EnemyAi = "chaser" | "wander" | "guard";
 export type ItemCategory = "consumable" | "herb" | "scroll" | "food" | "ammo" | "weapon" | "armor";
 export type EquipmentSlot = "weapon" | "armor";
+/** Physical slot, worn equipment, or the item at the player's feet. */
+export type ItemLocation = number | EquipmentSlot | "floor";
+export type LooseItem = number | "floor";
 export type StatusType = "sleep" | "confuse" | "slow" | "haste" | "paralyze";
 export type ItemEffectType =
   | StatusType
@@ -12,6 +15,8 @@ export type ItemEffectType =
   | "maxHpUp"
   | "weaponUp"
   | "armorUp"
+  | "fuse"
+  | "store"
   | "teleport"
   | "blast"
   | "reveal"
@@ -32,6 +37,8 @@ export interface Stats {
 
 /** Pixel art drawn in a record sheet, one or more frames of the same size. */
 export interface PixelArt {
+  /** Eight equal strips in ART_FACINGS order. Absent for a single animation. */
+  directions?: 8;
   /** Width and height of every frame, in pixels. */
   size: number;
   /** Frames shown per second. Art with a single frame does not animate. */
@@ -55,6 +62,8 @@ export interface ItemProperties {
   description?: string;
   /** Consumables: what using the item does. */
   effect?: ItemEffect;
+  /** Only a storage item can hold contents. A storage item never fits inside another. */
+  contents?: InventoryItem[];
   /** Weapons: attack bonus. Ammunition: damage on a hit. */
   attack?: number;
   /** Ammunition per pickup or remaining in the stack. */
@@ -193,6 +202,8 @@ export interface FloorDefinition {
   spawnTurns?: number;
   /** Enemies stop appearing while this many are on the floor. Set whenever spawnTurns is. */
   spawnCap?: number;
+  /** Optional per-floor chance for enemies that have a drop item. */
+  dropRate?: number;
 }
 
 export interface ScenarioDefinition {
@@ -296,6 +307,7 @@ export interface GameSnapshot {
   inventory: InventoryItem[];
   /** Physical slots by inventory index, only after manual arrangement. */
   bagSlots?: number[];
+  ammoId?: string;
   /** How many items the bag holds. */
   bagSize: number;
   /** The player's fullness and its most, when the player record has fullness. */

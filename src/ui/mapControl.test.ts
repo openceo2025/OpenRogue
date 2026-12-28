@@ -20,7 +20,7 @@ describe("floating movement pad", () => {
     expect(stickDirection(25, -33, 35)).toBe("northeast");
   });
 
-  it("slides along either wall, leaves clear diagonals alone and keeps the fixed pad precise", () => {
+  it("slides along either wall, leaves clear diagonals alone and does not change the underlying engine collision rule", () => {
     const engine = game();
     const snapshot = engine.snapshot();
     expect(slideDirection(snapshot, "northwest", true)).toBe("northwest");

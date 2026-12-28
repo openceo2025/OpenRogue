@@ -1,6 +1,6 @@
 import type { GameCommand } from "../core/gameProtocol";
-import { bagItem, slotOfIndex, underfoot } from "../core/inventory";
-import type { Direction, EquipmentSlot, GameSnapshot, InventoryItem } from "../core/types";
+import { bagItem, capacity, isGear, underfoot, upgradedPlus } from "../core/inventory";
+import type { Direction, EquipmentSlot, GameSnapshot, InventoryItem, ItemLocation, LooseItem } from "../core/types";
 
 export type ItemSource = { kind: "floor" } | { kind: "bag"; slot: number } | { kind: "equipment"; slot: EquipmentSlot };
 export type Throwable = Exclude<ItemSource, { kind: "equipment" }>;
@@ -25,16 +25,7 @@ export function readSource(value: string | undefined): ItemSource | undefined {
   return undefined;
 }
 
-export function quickShot(snapshot: GameSnapshot, selected?: string): { item: InventoryItem; slot: number } | undefined {
-  let first: { item: InventoryItem; slot: number } | undefined;
-  for (const [index, item] of snapshot.inventory.entries()) {
-    if (item.category !== "ammo") continue;
-    const slot = slotOfIndex(snapshot, index);
-    if (item.definitionId === selected) return { item, slot };
-    if (!first || slot < first.slot) first = { item, slot };
-  }
-  return first;
-}
+export { quickShot } from "../core/inventory";
 
 export function useCommand(source: ItemSource): GameCommand {
   switch (source.kind) {
@@ -50,12 +41,57 @@ export function dropCommand(source: ItemSource): GameCommand | undefined {
   return undefined;
 }
 
+export interface Targeting {
+  tool: Throwable;
+  base?: ItemSource;
+}
+
+export type Fusion = Required<Targeting> & { material: ItemSource };
+
+export function itemLocation(source: Throwable): LooseItem;
+export function itemLocation(source: ItemSource): ItemLocation;
+export function itemLocation(source: ItemSource): ItemLocation {
+  return source.kind === "floor" ? "floor" : source.slot;
+}
+
+export function targeted(item: InventoryItem): boolean {
+  const effect = item.effect?.type;
+  return effect === "weaponUp" || effect === "armorUp" || effect === "fuse" || effect === "store";
+}
+
+/** The tap chooser, grid highlights and drag gestures all check the same eligible destinations. */
+export function canTarget(snapshot: GameSnapshot, selection: Targeting, source: ItemSource): boolean {
+  const tool = sourceItem(snapshot, selection.tool);
+  const target = sourceItem(snapshot, source);
+  if (!tool || !target || tool.id === target.id) return false;
+  if (capacity(tool)) return !capacity(target) && (tool.contents?.length ?? 0) < capacity(tool);
+  if (tool.effect?.type !== "fuse") return upgradedPlus(tool, target) !== undefined;
+  if (!isGear(target)) return false;
+  if (selection.base) {
+    const base = sourceItem(snapshot, selection.base);
+    return !!base && upgradedPlus(tool, base, target) !== undefined;
+  }
+  return [...snapshot.inventory, snapshot.equipment[target.category], underfoot(snapshot)]
+    .some(item => item && item.id !== target.id && item.category === target.category);
+}
+
+export function fuseCommand({ tool, base, material }: Fusion): Extract<GameCommand, { type: "FuseItems" }> {
+  return { type: "FuseItems", tool: itemLocation(tool), target: itemLocation(base), material: itemLocation(material) };
+}
+
 /** Translate a drag into exactly one ordinary command, or cancel an incompatible move. */
 export function transfer(snapshot: GameSnapshot, from: ItemSource, to: ItemSource): GameCommand | undefined {
   const item = sourceItem(snapshot, from);
   if (!item) return undefined;
   const target = sourceItem(snapshot, to);
   if (item.id === target?.id) return undefined;
+  if (target && capacity(target) && to.kind !== "equipment") {
+    return canTarget(snapshot, { tool: to }, from)
+      ? { type: "StoreItem", container: itemLocation(to), source: itemLocation(from) } : undefined;
+  }
+  if (from.kind !== "equipment" && targeted(item) && isGear(target) && !capacity(item)) {
+    return upgradedPlus(item, target) !== undefined ? { type: "ImproveItem", tool: itemLocation(from), target: itemLocation(to) } : undefined;
+  }
   if (to.kind === "equipment") return item.category === to.slot ? useCommand(from) : undefined;
   if (to.kind === "floor") {
     if (!target) return dropCommand(from);
@@ -66,4 +102,42 @@ export function transfer(snapshot: GameSnapshot, from: ItemSource, to: ItemSourc
   if (from.kind === "floor") return target ? { type: "ExchangeFloor", slot: to.slot } : { type: "PickUp", to: to.slot };
   if (!target) return { type: "Unequip", slot: from.slot, to: to.slot };
   return target.category === from.slot ? { type: "UseItem", slot: to.slot } : undefined;
+}
+
+export type DragOperation = { label: string; spends?: boolean } & (
+  | { kind: "apply"; command: GameCommand }
+  | { kind: "fusion"; tool: Throwable }
+  | { kind: "blocked" }
+);
+
+/** Use the same interpretation while hovering and on release, including in the quick slots. */
+export function dragOperation(snapshot: GameSnapshot, from: ItemSource, to: ItemSource): DragOperation | undefined {
+  const held = sourceItem(snapshot, from);
+  const target = sourceItem(snapshot, to);
+  if (!held || held.id === target?.id) return;
+  if (from.kind !== "equipment" && held.effect?.type === "fuse" && isGear(target)) {
+    return canTarget(snapshot, { tool: from }, to)
+      ? { kind: "fusion", tool: from, label: "合成 · 素材を選ぶ" }
+      : { kind: "blocked", label: target.category === "weapon" ? "武器がもう1つ必要" : "防具がもう1つ必要" };
+  }
+  const command = transfer(snapshot, from, to);
+  if (!command) {
+    const label = capacity(target) ? capacity(held) ? "袋は入れられません" : "これ以上入りません"
+      : held.effect?.type === "weaponUp" ? "武器を選んでください"
+      : held.effect?.type === "armorUp" ? "防具を選んでください" : "ここには移せません";
+    return { kind: "blocked", label };
+  }
+  const action = { kind: "apply", command } as const;
+  switch (command.type) {
+    case "StoreItem": return { ...action, label: "収納" };
+    case "ImproveItem": return { ...action, label: `強化 +${held.effect!.amount} · 1回行動`, spends: true };
+    case "UseFloor":
+    case "UseItem": return { ...action, label: "装備" };
+    case "Unequip": return { ...action, label: "装備を外す" };
+    case "ExchangeFloor": return { ...action, label: "足元と交換" };
+    case "PickUp": return { ...action, label: "拾う · 1回行動", spends: true };
+    case "DropItem":
+    case "DropEquipment": return { ...action, label: "置く · 1回行動", spends: true };
+    default: return { ...action, label: target ? "入れ替え" : "移動" };
+  }
 }

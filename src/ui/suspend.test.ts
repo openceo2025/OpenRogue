@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { decodeTokens, encodeTokens } from "../core/commandCode";
-import { loadGameContent } from "../core/content";
+import { ContentCatalog, loadGameContent } from "../core/content";
 import { loadTestContent } from "../core/fixtures/testWorkbooks";
 import { GameEngine } from "../core/GameEngine";
 import { ENGINE_VERSION } from "../core/gameProtocol";
@@ -18,13 +18,52 @@ function saved(result: SaveResult) {
   return result.run;
 }
 
+function shippedContent() {
+  const workbook = (part: string) => ({
+    source: part + ".fods", baseUrl: "content/" + part + "/",
+    text: readFileSync("public/content/" + part + "/" + part + ".fods", "utf8"),
+  });
+  return loadGameContent(workbook("default"), workbook("override")).catalog;
+}
+
 describe("suspend saves", () => {
-  it("migrates the published 0.12.0 scroll pickup without changing loot or replacing a different scenario", async () => {
-    const workbook = (part: string) => ({
-      source: part + ".fods", baseUrl: "content/" + part + "/",
-      text: readFileSync("public/content/" + part + "/" + part + ".fods", "utf8"),
+  it("keeps the old equipment cost only up to the 0.15.0 save, even after another save and reload", async () => {
+    const catalog = shippedContent();
+    const catalogs = new RunCatalogs(catalog);
+    const storage = new MemoryStorage();
+    const store = new SuspendStore(storage);
+    const old = { scenarioId: "scenario-003", seed: 11, engineVersion: "0.15.0", contentHash: "e4088308" };
+    const info = { ...summary, floorCount: 2, turn: 5 };
+    const edited = new ContentCatalog({ ...catalog.pack, entities: catalog.pack.entities.map(entity =>
+      entity.id === "item-035" ? { ...entity, name: "Custom tool" } : entity) });
+    expect(new RunCatalogs(edited).forSave(old)).toBeUndefined();
+    const previous = saved(store.save(old, "4u066", info));
+    const source = catalogs.forSave(previous)!;
+    const continued = await restoreRun(source.catalog, previous, vi.fn());
+    expect(continued.snapshot()).toMatchObject({
+      turn: 5, bagSize: 20, equipment: { weapon: { name: "青銅の剣" } },
+      inventory: [{ name: "さびた短剣" }, { name: "木の盾" }],
     });
-    const { catalog } = loadGameContent(workbook("default"), workbook("override"));
+    expect(continued.useItem(1).spentAction).toBe(false);
+    expect(continued.snapshot()).toMatchObject({ turn: 5, equipment: { armor: { name: "木の盾" } } });
+    const upgraded = { ...old, engineVersion: ENGINE_VERSION, contentHash: source.hash, prior: continued.priorRules() };
+    expect(upgraded.prior).toEqual({ hash: old.contentHash, count: 4 });
+    expect(() => GameEngine.resume(catalog, { ...old, prior: { hash: old.contentHash, count: 1 },
+      commands: [{ type: "SelectAmmo", slot: 0 }] })).toThrow(/before the earlier rules/);
+    saved(store.save(upgraded, encodeTokens(continued.commandHistory()), info, previous));
+    const current = new SuspendStore(storage).load(old.scenarioId)!;
+    const rebuilt = await restoreRun(new RunCatalogs(catalog).forSave(current)!.catalog, current, vi.fn());
+    const exact = continued.serializableState();
+    expect(rebuilt.serializableState()).toEqual(exact);
+    expect(GameEngine.restore(catalog, rebuilt.serialize()).serializableState()).toEqual(exact);
+    expect(GameEngine.replay(catalog, rebuilt.serializeReplay()).engine.serializableState()).toEqual(exact);
+    expect(catalogs.forSave({ ...current, prior: { hash: "12345678", count: 4 } })).toBeUndefined();
+    await expect(restoreRun(catalog, { ...current, prior: { hash: old.contentHash, count: 99 } }, vi.fn())).rejects.toThrow(/boundary/);
+    await expect(restoreRun(catalog, { ...current, prior: { hash: old.contentHash, count: 0 } }, vi.fn())).rejects.toThrow(/history/);
+  });
+
+  it("migrates the published 0.12.0 scroll pickup without changing loot or replacing a different scenario", async () => {
+    const catalog = shippedContent();
     const catalogs = new RunCatalogs(catalog);
     const storage = new MemoryStorage();
     const store = new SuspendStore(storage);
@@ -39,7 +78,7 @@ describe("suspend saves", () => {
       player: { position: { x: 19, y: 13 } }, inventory: [{ name: "地図の巻物", category: "scroll" }],
     });
     continued.useItem(0);
-    const latest = saved(store.save({ ...identity, seed: old.seed, contentHash: source.hash },
+    const latest = saved(store.save({ ...identity, seed: old.seed, contentHash: source.hash, prior: continued.priorRules() },
       encodeTokens(continued.commandHistory()), { ...summary, floorCount: 5, turn: 8 }, previous));
     expect(catalogs.forSave({ ...latest, contentHash: "unknown" })).toBeUndefined();
     const practice = { ...identity, scenarioId: "scenario-003", contentHash: catalogs.current.hash };

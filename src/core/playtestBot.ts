@@ -2,7 +2,7 @@ import { incapacitated, isStatus } from "./status";
 import { EFFECT_RULES } from "./itemRules";
 import type { ContentCatalog } from "./content";
 import { GameEngine } from "./GameEngine";
-import { carriedItem, slotOfIndex, stackIndex } from "./inventory";
+import { capacity, carriedItem, slotOfIndex, stackIndex, upgradedPlus } from "./inventory";
 import { visibleFlight } from "./throwing";
 import { chebyshevDistance, clearStep, DIRECTION_DELTAS, DIRECTIONS, directionToward, findFirstStep } from "./geometry";
 import type { GameCommand } from "./gameProtocol";
@@ -65,7 +65,7 @@ export function playRun(
   scenarioId: string,
   seed: number,
   maxSteps?: number,
-): { engine: GameEngine; result: BotRun } {
+): { engine: GameEngine; result: BotRun; clearedFloorDrops: number[] } {
   const scenario = catalog.scenarios.get(scenarioId);
   if (!scenario) throw new Error(`Scenario ${scenarioId} does not exist.`);
   const limit = maxSteps ?? defaultMaxSteps(scenario.floors.length);
@@ -81,6 +81,13 @@ export function playRun(
     defense: at.combat.defense,
   });
   const arrivals: FloorArrival[] = [arrival(snapshot)];
+  // Measure the reward for clearing a floor. Exclude empty rooms, starting loot,
+  // additional spawns and items the player sets down.
+  const clearedFloorDrops: number[] = [];
+  const initialEnemies = () => new Set(snapshot.entities.filter(entity => entity.kind === "enemy").map(entity => entity.id));
+  let original = initialEnemies();
+  let defeated = 0;
+  let drops = 0;
   let defeatedBy: string | undefined;
   let stalled = 0;
   let commands = 0;
@@ -90,7 +97,21 @@ export function playRun(
     const { events, snapshot: after } = engine.dispatch(stalled >= STALL_LIMIT ? { type: "Wait" } : bot.choose(snapshot));
     snapshot = after;
     stalled = snapshot.turn === turn ? stalled + 1 : 0;
-    if (snapshot.floor !== before.floor) arrivals.push(arrival(snapshot));
+    if (original.size > 0) {
+      for (const event of events) {
+        if (event.type === "ActorDefeated" && original.has(event.actorId)) defeated++;
+        if (event.type === "ItemDropped" && original.has(event.droppedById)) drops++;
+      }
+      if (defeated === original.size) {
+        clearedFloorDrops.push(drops);
+        original.clear();
+      }
+    }
+    if (snapshot.floor !== before.floor) {
+      arrivals.push(arrival(snapshot));
+      original = initialEnemies();
+      defeated = drops = 0;
+    }
     const defeat = events.find((event) => event.type === "ActorDefeated" && event.actorId === snapshot.player.id);
     if (defeat?.type === "ActorDefeated") {
       const attackerId = defeat.defeatedByActorId;
@@ -103,6 +124,7 @@ export function playRun(
   }
   return {
     engine,
+    clearedFloorDrops,
     result: {
       seed,
       status: snapshot.status,
@@ -146,9 +168,24 @@ export class PlaytestBot {
         (entity) => entity.blocks && entity.kind !== "player" && entity.position.x === position.x && entity.position.y === position.y,
       );
     const slotOf = (test: (item: InventoryItem) => boolean): number => slotOfIndex(snapshot, snapshot.inventory.findIndex(test));
+    const stored = snapshot.inventory.flatMap(item => item.contents ?? []);
+    const copies = (definitionId: string) => snapshot.inventory.filter(item => item.definitionId === definitionId).length
+      + stored.filter(item => item.definitionId === definitionId).length;
+    const storeSpare = (): GameCommand | undefined => {
+      const container = slotOf(item => capacity(item) > (item.contents?.length ?? 0));
+      if (container < 0) return;
+      const source = slotOf(item => !capacity(item) && item.effect?.type !== "food" && item.effect?.type !== "heal"
+        && (copies(item.definitionId) > 1 || item.category === "herb" || item.category === "scroll"));
+      if (source >= 0) return { type: "StoreItem", container, source };
+    };
     const use = (types: string[]): GameCommand | undefined => {
-      const slot = slotOf((item) => item.effect !== undefined && types.includes(item.effect.type));
-      return slot === -1 ? undefined : { type: "UseItem", slot };
+      const suitable = (item: InventoryItem) => !!item.effect && types.includes(item.effect.type);
+      const slot = slotOf(suitable);
+      if (slot >= 0) return { type: "UseItem", slot };
+      if (!stored.some(suitable)) return;
+      if (snapshot.inventory.length >= snapshot.bagSize) return storeSpare();
+      const index = snapshot.inventory.findIndex(item => item.contents?.some(suitable));
+      return { type: "TakeItem", container: slotOfIndex(snapshot, index), index: snapshot.inventory[index].contents!.findIndex(suitable) };
     };
     const bonus = (item: InventoryItem | undefined, stat: "attack" | "defense") => (item ? (item[stat] ?? 0) + item.plus : -1);
     const visibleEnemies = snapshot.entities.filter(
@@ -183,9 +220,21 @@ export class PlaytestBot {
       }
     }
     const weapon = slotOf((item) => item.category === "weapon" && bonus(item, "attack") > bonus(snapshot.equipment.weapon, "attack"));
-    if (weapon !== -1 && adjacent.length === 0) return { type: "UseItem", slot: weapon };
+    if (weapon !== -1) return { type: "UseItem", slot: weapon };
     const armor = slotOf((item) => item.category === "armor" && bonus(item, "defense") > bonus(snapshot.equipment.armor, "defense"));
-    if (armor !== -1 && adjacent.length === 0) return { type: "UseItem", slot: armor };
+    if (armor !== -1) return { type: "UseItem", slot: armor };
+    if (!visibleEnemies.length) {
+      const toolIndex = snapshot.inventory.findIndex(item => item.effect?.type === "fuse");
+      if (toolIndex >= 0) {
+        const seal = snapshot.inventory[toolIndex];
+        for (const target of ["armor", "weapon"] as const) {
+          const base = snapshot.equipment[target];
+          if (!base) continue;
+          const material = slotOf(item => upgradedPlus(seal, base, item) !== undefined);
+          if (material >= 0) return { type: "FuseItems", tool: slotOfIndex(snapshot, toolIndex), target, material };
+        }
+      }
+    }
     const boost = use([
       "attackUp",
       "defenseUp",
@@ -242,11 +291,11 @@ export class PlaytestBot {
 
     // Pick up what is in sight: better gear, food, and other items while fewer than MAX_COPIES of them are carried.
     // When the bag is full, make room by dropping worse gear or an extra copy, which the bot then leaves alone.
-    const copies = (definitionId: string) => snapshot.inventory.filter((item) => item.definitionId === definitionId).length;
     const fitsStack = (entity: EntityInstance) => entity.item?.category === "ammo" && stackIndex(snapshot, carriedItem(entity)) >= 0;
     const wanted = (entity: EntityInstance) => {
       const item = entity.item;
       if (fitsStack(entity)) return true;
+      if (item?.effect?.type === "store") return copies(entity.definitionId) === 0;
       if (item?.category === "weapon") return (item.attack ?? 0) + (entity.plus ?? 0) > bonus(snapshot.equipment.weapon, "attack");
       if (item?.category === "armor") return (item.defense ?? 0) + (entity.plus ?? 0) > bonus(snapshot.equipment.armor, "defense");
       return item?.effect?.type === "food" || copies(entity.definitionId) < MAX_COPIES;
@@ -259,11 +308,13 @@ export class PlaytestBot {
     );
     const canStack = items.some(fitsStack);
     if (items.length > 0 && !canStack && snapshot.inventory.length >= snapshot.bagSize && visibleEnemies.length === 0 && !somethingUnderfoot) {
+      const stow = storeSpare();
+      if (stow) return stow;
       const spare = slotOf(
         (item) =>
           (item.category === "weapon" && bonus(item, "attack") <= bonus(snapshot.equipment.weapon, "attack")) ||
           (item.category === "armor" && bonus(item, "defense") <= bonus(snapshot.equipment.armor, "defense")) ||
-          (item.effect?.type !== "food" && copies(item.definitionId) > MAX_COPIES),
+          (!item.contents?.length && item.effect?.type !== "food" && copies(item.definitionId) > MAX_COPIES),
       );
       if (spare !== -1) return { type: "DropItem", slot: spare };
     }

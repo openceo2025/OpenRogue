@@ -1,3 +1,4 @@
+import { ART_FACINGS, facingStart, framesPerFacing } from "../core/directionalArt";
 import Phaser from "phaser";
 import { STATUS, STATUS_TYPES, isStatus } from "../core/status";
 import { splitPassedTurns } from "./passedTurns";
@@ -502,10 +503,13 @@ export class RogueScene extends Phaser.Scene {
     if (!texture) return;
     art.frames.forEach((_, index) => texture.add(index, 0, index * art.size, 0, art.size, art.size));
     this.artByTexture.set(key, art);
-    if (art.frames.length > 1) {
+    const length = framesPerFacing(art);
+    if (length === 1) return;
+    for (const facing of art.directions ? ART_FACINGS : ["south"] as const) {
+      const start = facingStart(art, facing);
       this.anims.create({
-        key,
-        frames: art.frames.map((_, index) => ({ key, frame: index })),
+        key: art.directions ? `${key}:${facing}` : key,
+        frames: Array.from({ length }, (_, index) => ({ key, frame: start + index })),
         frameRate: art.frameRate,
         repeat: -1,
       });
@@ -525,7 +529,7 @@ export class RogueScene extends Phaser.Scene {
       .sprite(x, y, key, 0)
       .setScale(scale)
       .setDepth(entity.kind === "item" ? 4 : entity.kind === "player" ? 12 : 10);
-    if (art.frames.length > 1) sprite.play({ key, startFrame: Math.floor(Math.random() * art.frames.length) });
+    if (!art.directions && art.frames.length > 1) sprite.play({ key, startFrame: Math.floor(Math.random() * art.frames.length) });
     const view: ActorView = { entity, sprite, scale };
     if (entity.kind === "enemy") view.hpBar = this.add.graphics().setDepth(13);
     this.applyFacing(view, entity.facing);
@@ -578,6 +582,13 @@ export class RogueScene extends Phaser.Scene {
   }
 
   private applyFacing(view: ActorView, facing: Direction): void {
+    const key = view.sprite.texture.key;
+    const art = this.artByTexture.get(key);
+    if (art?.directions) {
+      if (framesPerFacing(art) === 1) view.sprite.setFrame(facingStart(art, facing));
+      else view.sprite.play(`${key}:${facing}`, true);
+      return;
+    }
     const dx = DIRECTION_DELTAS[facing].x;
     if (view.entity.kind !== "item" && dx !== 0) view.sprite.setFlipX(dx < 0);
   }
@@ -630,9 +641,11 @@ export class RogueScene extends Phaser.Scene {
     this.hasTarget = contacts(snapshot).some((entry) => entry.targeted);
     this.tileImages.forEach((row, y) =>
       row.forEach((image, x) => {
-        if (snapshot.visible[y][x] === "1") image.setVisible(true).clearTint();
-        else if (snapshot.explored[y][x] === "1") image.setVisible(true).setTint(0x3a4260);
-        else image.setVisible(false);
+        if (snapshot.visible[y][x] === "1") image.setVisible(true).clearTint().setAlpha(1);
+        else if (snapshot.explored[y][x] === "1") {
+          // Canvas ignores sprite tint. Keep remembered tiles visibly darker on both renderers.
+          image.setVisible(true).setTint(0x3a4260).setAlpha(this.game.renderer.type === Phaser.CANVAS ? 0.32 : 1);
+        } else image.setVisible(false);
       }),
     );
   }
@@ -838,9 +851,13 @@ export class RogueScene extends Phaser.Scene {
     const view = this.actors.get(event.defenderId) ?? [...this.leaving].find((candidate) => candidate.entity.id === event.defenderId);
     if (!view || !view.sprite.visible) return;
     if (fromItem) this.lightning(view.sprite.x, view.sprite.y);
-    view.sprite.setTintFill(playerHit ? 0xff5050 : 0xffffff);
+    const canvas = this.game.renderer.type === Phaser.CANVAS;
+    if (canvas) view.sprite.setAlpha(0.45);
+    else view.sprite.setTintFill(playerHit ? 0xff5050 : 0xffffff);
     this.time.delayedCall(90, () => {
-      if (view.sprite.active) view.sprite.clearTint();
+      if (!view.sprite.active) return;
+      if (canvas && !this.leaving.has(view)) view.sprite.setAlpha(1);
+      else view.sprite.clearTint();
     });
     const shakeFrom = view.sprite.x;
     this.tweens.add({

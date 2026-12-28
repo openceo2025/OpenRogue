@@ -1,5 +1,5 @@
-import { MAX_BAG_SIZE, type GameCommand } from "./gameProtocol";
-import type { Direction, EquipmentSlot } from "./types";
+import { MAX_BAG_SIZE, MAX_STORAGE, type GameCommand } from "./gameProtocol";
+import type { Direction, EquipmentSlot, ItemLocation, LooseItem } from "./types";
 
 /**
  * A short text form of a command history, for suspend saves and, later, replay and rescue codes.
@@ -12,6 +12,7 @@ import type { Direction, EquipmentSlot } from "./types";
  */
 
 export const COMMAND_CODE_VERSION = 1;
+export const MAX_TOKEN_LENGTH = 4;
 const PREFIX = `${COMMAND_CODE_VERSION}:`;
 
 const DIGITS: Record<Direction, string> = {
@@ -50,6 +51,16 @@ export function encodeCommand(command: GameCommand): string {
       return ">";
     case "UseItem":
       return `u${slotCharacter(command.slot)}`;
+    case "SelectAmmo":
+      return `q${slotCharacter(command.slot)}`;
+    case "ImproveItem":
+      return `i${locationCode(command.tool)}${locationCode(command.target)}`;
+    case "FuseItems":
+      return `g${locationCode(command.tool)}${locationCode(command.target)}${locationCode(command.material)}`;
+    case "StoreItem":
+      return `b${locationCode(command.container)}${locationCode(command.source)}`;
+    case "TakeItem":
+      return `r${locationCode(command.container)}${slotCharacter(command.index, MAX_STORAGE)}`;
     case "DropItem":
       return `d${slotCharacter(command.slot)}`;
     case "Throw":
@@ -105,9 +116,19 @@ export function decodeTokens(tokens: string): GameCommand[] {
     } else if (marker === "p" || marker === "s" || marker === "F" || marker === "U") {
       commands.push({ type: ({ p: "PickUp", s: "SortBag", F: "ThrowFloor", U: "UseFloor" } as const)[marker] });
       index++;
-    } else if (marker === "u" || marker === "d" || marker === "e" || marker === "f") {
-      commands.push({ type: ({ u: "UseItem", d: "DropItem", e: "ExchangeFloor", f: "Throw" } as const)[marker], slot: readSlot(tokens, index + 1) });
+    } else if (marker === "u" || marker === "d" || marker === "e" || marker === "f" || marker === "q") {
+      commands.push({ type: ({ u: "UseItem", d: "DropItem", e: "ExchangeFloor", f: "Throw", q: "SelectAmmo" } as const)[marker], slot: readSlot(tokens, index + 1) });
       index += 2;
+    } else if (marker === "i" || marker === "g" || marker === "b" || marker === "r") {
+      const tool = readLoose(tokens, index + 1);
+      if (marker === "r") commands.push({ type: "TakeItem", container: tool, index: readSlot(tokens, index + 2, MAX_STORAGE) });
+      else {
+        const target = readLocation(tokens, index + 2);
+        if (marker === "i") commands.push({ type: "ImproveItem", tool, target });
+        if (marker === "g") commands.push({ type: "FuseItems", tool, target, material: readLocation(tokens, index + 3) });
+        if (marker === "b") commands.push({ type: "StoreItem", container: tool, source: target });
+      }
+      index += marker === "g" ? 4 : 3;
     } else if (marker === "P") {
       commands.push({ type: "PickUp", to: readSlot(tokens, index + 1) });
       index += 2;
@@ -126,14 +147,27 @@ export function decodeTokens(tokens: string): GameCommand[] {
   return commands;
 }
 
-function slotCharacter(slot: number): string {
+// Punctuation is outside the slot alphabet, even if the bag limit increases.
+function locationCode(location: ItemLocation): string {
+  return typeof location === "number" ? slotCharacter(location) : { floor: ".", weapon: "+", armor: "*" }[location];
+}
+
+function readLoose(tokens: string, index: number): LooseItem {
+  return tokens[index] === "." ? "floor" : readSlot(tokens, index);
+}
+
+function readLocation(tokens: string, index: number): ItemLocation {
+  return tokens[index] === "+" ? "weapon" : tokens[index] === "*" ? "armor" : readLoose(tokens, index);
+}
+
+function slotCharacter(slot: number, limit = MAX_BAG_SIZE): string {
   const character = SLOTS[slot];
-  if (!Number.isInteger(slot) || slot < 0 || slot >= MAX_BAG_SIZE || character === undefined) throw new CommandCodeError(`Bag slot ${slot} cannot be written.`);
+  if (!Number.isInteger(slot) || slot < 0 || slot >= limit || character === undefined) throw new CommandCodeError(`Bag slot ${slot} cannot be written.`);
   return character;
 }
 
-function readSlot(tokens: string, index: number): number {
+function readSlot(tokens: string, index: number, limit = MAX_BAG_SIZE): number {
   const slot = index < tokens.length ? SLOTS.indexOf(tokens[index]) : -1;
-  if (slot < 0 || slot >= MAX_BAG_SIZE) throw new CommandCodeError(`Invalid bag slot at character ${index + 1}.`);
+  if (slot < 0 || slot >= limit) throw new CommandCodeError(`Invalid bag slot at character ${index + 1}.`);
   return slot;
 }

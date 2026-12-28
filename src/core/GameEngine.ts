@@ -1,4 +1,5 @@
 import type { ContentCatalog } from "./content";
+import { priorCatalog } from "./priorRules";
 import {
   chebyshevDistance,
   clearStep,
@@ -27,6 +28,7 @@ import {
   GAME_SAVE_VERSION,
   MAX_BAG_SIZE,
   MAX_SESSION_COMMANDS,
+  MAX_STORAGE,
   MAX_SESSION_MESSAGES,
   SIGHT_RADIUS,
   THROW_DAMAGE,
@@ -38,13 +40,17 @@ import {
   type GameSave,
   type GameStat,
   type PendingGameEvent,
+  type PriorRules,
   type SerializableGameState,
 } from "./gameProtocol";
 import { criticalDamage, enemyHitChance, playerHitChance, strikeRange } from "./melee";
 import { itemDisplayName, TELEPORT_MIN_DISTANCE } from "./itemText";
 import { STATUS, STATUS_TYPES, actionCount, active, deadline, incapacitated, isStatus } from "./status";
 import { EFFECT_RULES } from "./itemRules";
-import { addToBag, bagItem, carriedItem, compareItems, indexOfSlot, moveInBag, removeFromBag, slotOfIndex, stackIndex } from "./inventory";
+import {
+  addToBag, bagItem, capacity, carriedItem, compareItems, indexOfSlot, isGear, moveInBag,
+  quickShot, removeFromBag, slotOfIndex, stackIndex, upgradedPlus,
+} from "./inventory";
 import { landingCell, traceFlight } from "./throwing";
 import { generateRoomsMap } from "./mapGenerator";
 import { createRandomState, deriveSeed, drawRandomInt } from "./seededRandom";
@@ -61,6 +67,7 @@ import type {
   GameSnapshot,
   InventoryItem,
   ItemProperties,
+  ItemLocation,
   Position,
   ScenarioDefinition,
   SpawnEntry,
@@ -97,6 +104,7 @@ export interface SuspendedRun {
   scenarioId: string;
   seed: number;
   commands: GameCommand[];
+  prior?: PriorRules;
   checkpoint?: {
     /** How many of the commands had been applied when the state was taken. */
     commandCount: number;
@@ -109,6 +117,8 @@ export class GameEngine {
   private readonly playerDefinition: EntityDefinition;
   private state: SerializableGameState;
   private commands: GameCommand[] = [];
+  private legacy = false;
+  private prior?: PriorRules;
   // Sight depends only on the immutable terrain and player cell. Nothing here enters a save.
   private sightMap?: FloorMap;
   private readonly seenFrom = new Set<number>();
@@ -135,8 +145,7 @@ export class GameEngine {
   static restore(catalog: ContentCatalog, input: string | unknown, source = "game save"): GameEngine {
     const save = parseGameSave(input, source);
     assertSessionCompatibility(save, catalog);
-    const engine = new GameEngine(catalog, save.scenarioId, { seed: save.seed });
-    for (const command of save.commands) engine.execute(command);
+    const engine = GameEngine.runHistory(catalog, save);
     if (!statesEqual(engine.serializableState(), save.state)) {
       throw new SessionIntegrityError(
         `${source} does not match the state produced by its seed and command history. The save may be corrupted or modified.`,
@@ -148,8 +157,8 @@ export class GameEngine {
   static replay(catalog: ContentCatalog, input: string | unknown, source = "game replay"): GameReplayResult {
     const replay = parseGameReplay(input, source);
     assertSessionCompatibility(replay, catalog);
-    const engine = new GameEngine(catalog, replay.scenarioId, { seed: replay.seed });
-    const results = replay.commands.map((command) => engine.dispatch(command));
+    const results: GameCommandResult[] = [];
+    const engine = GameEngine.runHistory(catalog, replay, results);
     return { engine, results };
   }
 
@@ -159,6 +168,7 @@ export class GameEngine {
    * it does not check the state against the command history, so use it only for data this game saved itself.
    */
   static resume(catalog: ContentCatalog, run: SuspendedRun): GameEngine {
+    if (run.prior) return GameEngine.runHistory(catalog, run);
     const engine = new GameEngine(catalog, run.scenarioId, { seed: run.seed });
     let applied = 0;
     if (run.checkpoint) {
@@ -175,21 +185,59 @@ export class GameEngine {
     return engine;
   }
 
+  private static runHistory(catalog: ContentCatalog, run: SuspendedRun, results?: GameCommandResult[]): GameEngine {
+    const replay = GameEngine.history(catalog, run, false, results);
+    let step = replay.next();
+    while (!step.done) step = replay.next();
+    return step.value;
+  }
+
   /** Replay untrusted browser saves from the seed. Let the UI yield between batches on long runs. */
-  static *rebuild(catalog: ContentCatalog, run: Omit<SuspendedRun, "checkpoint">): Generator<number, GameEngine> {
-    const engine = new GameEngine(catalog, run.scenarioId, { seed: run.seed });
-    for (const [index, command] of run.commands.entries()) {
-      if (engine.state.status !== "playing") throw new Error("Commands after game over.");
-      engine.execute(command);
-      if ((index + 1) % 64 === 0) yield index + 1;
+  static rebuild(catalog: ContentCatalog, run: Omit<SuspendedRun, "checkpoint">): Generator<number, GameEngine> {
+    return GameEngine.history(catalog, run, true);
+  }
+
+  private static *history(
+    catalog: ContentCatalog, run: SuspendedRun, activeOnly: boolean, results?: GameCommandResult[],
+  ): Generator<number, GameEngine> {
+    const { prior, commands, scenarioId, seed } = run;
+    const original = prior ? priorCatalog(catalog, prior.hash) : catalog;
+    if (!original || (prior && (!Number.isInteger(prior.count) || prior.count < 0 || prior.count > commands.length))) {
+      throw new SessionIntegrityError("Unknown earlier rules or invalid command boundary.");
+    }
+    let engine = new GameEngine(original, scenarioId, { seed });
+    engine.legacy = !!prior;
+    for (let i = 0; i <= commands.length; i++) {
+      if (prior && i === prior.count) {
+        // Keep the actual floor, items, RNG and entity ids. Only future decisions use the new tables.
+        const next = new GameEngine(catalog, scenarioId, { seed });
+        next.state = engine.state;
+        next.commands = engine.commands;
+        next.prior = { ...prior };
+        engine = next;
+      }
+      if (i === commands.length) break;
+      if (engine.legacy && ["SelectAmmo", "ImproveItem", "FuseItems", "StoreItem", "TakeItem"].includes(commands[i].type)) {
+        throw new SessionIntegrityError("New command before the earlier rules boundary.");
+      }
+      if (activeOnly && engine.state.status !== "playing") throw new Error("Commands after game over.");
+      if (results) results.push(engine.dispatch(commands[i]));
+      else engine.execute(commands[i]);
+      if ((i + 1) % 64 === 0) yield i + 1;
     }
     return engine;
   }
 
+  priorRules(): PriorRules | undefined {
+    return this.prior && { ...this.prior };
+  }
+
   dispatch(command: GameCommand): GameCommandResult {
     const recordedCommand = cloneCommand(command);
+    const { turn, actionsLeft, status } = this.state;
     const events = this.execute(command);
     return {
+      spentAction: this.state.turn !== turn || this.state.actionsLeft !== actionsLeft || this.state.status !== status,
       command: recordedCommand,
       events: events.map(cloneEvent),
       snapshot: this.snapshot(),
@@ -204,6 +252,12 @@ export class GameEngine {
     }
     const recordedCommand = cloneCommand(command);
     const events: GameEvent[] = [];
+    // Older saves have no ammoId. Preserve the bundle marked E on resume even if the
+    // player's very first command reorders the bag. Leave the historical state intact until then.
+    if (this.prior?.count === this.commands.length && !this.state.ammoId) {
+      const equipped = quickShot(this.state);
+      if (equipped) this.state.ammoId = equipped.item.id;
+    }
     if (this.state.status !== "playing") {
       this.emit(events, { type: "CommandIgnored", command: recordedCommand, reason: "scenario-ended" });
     } else {
@@ -226,6 +280,23 @@ export class GameEngine {
         case "UseItem":
         case "UseFloor":
           this.executeUseItem(recordedCommand, events);
+          break;
+        case "SelectAmmo": {
+          const item = bagItem(this.state, recordedCommand.slot);
+          if (item?.category !== "ammo") this.ignore(recordedCommand, "cannot-use", events);
+          else {
+            this.state.ammoId = item.id;
+            this.emit(events, { type: "AmmoSelected", itemId: item.id });
+          }
+          break;
+        }
+        case "ImproveItem":
+        case "FuseItems":
+          this.improveItem(recordedCommand, events);
+          break;
+        case "StoreItem":
+        case "TakeItem":
+          this.changeStorage(recordedCommand, events);
           break;
         case "DropItem":
         case "DropEquipment":
@@ -254,6 +325,15 @@ export class GameEngine {
         case "ThrowFloor":
           this.executeThrow(recordedCommand, events);
           break;
+      }
+    }
+    // Pin the default as soon as a bundle enters the bag. Sorting cannot change what "shoot" does.
+    if (!this.legacy) {
+      const selected = quickShot(this.state)?.item.id;
+      if (!selected) delete this.state.ammoId;
+      else if (selected !== this.state.ammoId) {
+        this.state.ammoId = selected;
+        this.emit(events, { type: "AmmoSelected", itemId: selected });
       }
     }
     this.commands.push(recordedCommand);
@@ -308,6 +388,7 @@ export class GameEngine {
       entities,
       player,
       inventory: this.state.inventory.map(cloneInventoryItem),
+      ...(this.state.ammoId && { ammoId: this.state.ammoId }),
       ...(this.state.bagSlots && { bagSlots: [...this.state.bagSlots] }),
       bagSize: this.bagSize(),
       ...(this.state.fullness !== undefined && this.playerDefinition.fullness !== undefined
@@ -361,6 +442,7 @@ export class GameEngine {
   private sessionMetadata(): Omit<GameReplay, "format" | "replayVersion"> {
     return {
       engineVersion: ENGINE_VERSION,
+      ...(this.prior && { prior: this.priorRules() }),
       contentPackId: this.catalog.pack.id,
       contentPackSchemaVersion: this.catalog.pack.formatVersion,
       contentHash: contentHash(this.catalog.pack),
@@ -628,9 +710,10 @@ export class GameEngine {
         { text: `${itemDisplayName(item)}を装備した。${swapped}`, speakerName: item.name, artKey: item.artKey, soundKey: "se.equip", tone: "loot" },
         events,
       );
+      if (!this.legacy) return;
     } else {
       const effect = item.effect;
-      if (!effect) return this.ignore(command, "cannot-use", events);
+      if (!effect || effect.type === "fuse" || effect.type === "store") return this.ignore(command, "cannot-use", events);
       const needs = EFFECT_RULES[effect.type].needsEquipment;
       if (needs && !this.state.equipment[needs]) {
         this.ignore(command, "nothing-equipped", events);
@@ -648,6 +731,74 @@ export class GameEngine {
     if (this.state.status === "playing") this.spendAction(events);
   }
 
+  private locatedItem(location: ItemLocation): InventoryItem | undefined {
+    if (typeof location === "number") return bagItem(this.state, location);
+    if (location !== "floor") return this.state.equipment[location];
+    const floor = this.itemAt(this.player().position);
+    return floor && carriedItem(floor);
+  }
+
+  /** Resolve every participant before removing one: a dense bag can shift after the first removal. */
+  private removeLocated(location: ItemLocation, item: InventoryItem, events: GameEvent[]): void {
+    if (typeof location === "number") removeFromBag(this.state, this.state.inventory.indexOf(item));
+    else if (location === "floor") this.removeFloorItem(this.itemAt(this.player().position)!, "used", events);
+    else {
+      delete this.state.equipment[location];
+      this.emit(events, { type: "ItemUnequipped", actorId: this.player().id, itemId: item.id, slot: location });
+    }
+  }
+
+  private improveItem(command: Extract<GameCommand, { type: "ImproveItem" | "FuseItems" }>, events: GameEvent[]): void {
+    const tool = this.locatedItem(command.tool);
+    const target = this.locatedItem(command.target);
+    const material = command.type === "FuseItems" ? this.locatedItem(command.material) : undefined;
+    if (!tool?.effect || !isGear(target) || (command.type === "FuseItems" && !material)) return this.ignore(command, "cannot-use", events);
+    const plus = upgradedPlus(tool, target, material);
+    if (plus === undefined) return this.ignore(command, "cannot-use", events);
+    this.removeLocated(command.tool, tool, events);
+    if (command.type === "FuseItems" && material) this.removeLocated(command.material, material, events);
+    this.emit(events, { type: "ItemUsed", actorId: this.player().id, itemId: tool.id, definitionId: tool.definitionId, effect: tool.effect.type });
+    target.plus = plus;
+    if (command.target === "floor") this.itemAt(this.player().position)!.plus = plus;
+    this.emit(events, { type: "ItemUpgraded", itemId: target.id, slot: target.category, plus, ...(material && { materialId: material.id }) });
+    const effect = material ? `${itemDisplayName(material)}を合成し` : `${tool.name}で強化し`;
+    this.logMessage({ text: `${effect}、${itemDisplayName(target)}になった。`, speakerName: target.name, artKey: target.artKey, soundKey: "se.item", tone: "loot" }, events);
+    this.spendAction(events);
+  }
+
+  private changeStorage(command: Extract<GameCommand, { type: "StoreItem" | "TakeItem" }>, events: GameEvent[]): void {
+    const container = this.locatedItem(command.container);
+    const limit = capacity(container);
+    if (!container || !limit) return this.ignore(command, "cannot-use", events);
+    const contents = container.contents ?? [];
+    const owner = command.container === "floor" ? this.itemAt(this.player().position)!.item! : container;
+    const store = command.type === "StoreItem";
+    const item = store ? this.locatedItem(command.source) : contents[command.index];
+    if (!item || capacity(item)) return this.ignore(command, "cannot-use", events);
+    if (store) {
+      if (contents.length >= limit) return this.ignore(command, "bag-full", events);
+      this.removeLocated(command.source, item, events);
+      contents.push(item);
+      owner.contents = contents;
+    } else {
+      const stack = stackIndex(this.state, item);
+      if (stack < 0 && this.state.inventory.length >= this.bagSize()) return this.ignore(command, "bag-full", events);
+      if (stack < 0) addToBag(this.state, item);
+      else {
+        const held = this.state.inventory[stack];
+        held.count = (held.count ?? 1) + (item.count ?? 1);
+      }
+      contents.splice(command.index, 1);
+      if (!contents.length) delete owner.contents;
+    }
+    this.emit(events, { type: "StorageChanged", operation: store ? "store" : "take", containerId: container.id, itemId: item.id });
+    const action = store ? "にしまった" : "から出した";
+    this.logMessage({
+      text: `${itemDisplayName(item)}を${container.name}${action}（${contents.length}/${limit}）。`,
+      speakerName: container.name, artKey: container.artKey, soundKey: "se.pickup", tone: "loot",
+    }, events);
+  }
+
   private executeUnequip(command: Extract<GameCommand, { type: "Unequip" }>, events: GameEvent[]): void {
     const player = this.player();
     const { slot, to } = command;
@@ -663,7 +814,7 @@ export class GameEngine {
     addToBag(this.state, item, to);
     this.emit(events, { type: "ItemUnequipped", actorId: player.id, itemId: item.id, slot });
     this.logMessage({ text: `${itemDisplayName(item)}を外した。`, speakerName: item.name, artKey: item.artKey, soundKey: "se.equip", tone: "info" }, events);
-    this.spendAction(events);
+    if (this.legacy) this.spendAction(events);
   }
 
   private executeDropItem(command: Extract<GameCommand, { type: "DropItem" | "DropEquipment" }>, events: GameEvent[]): void {
@@ -695,7 +846,7 @@ export class GameEngine {
     this.removeFloorItem(floor, "picked-up", events);
     this.placeItem(held, player.position, events);
     this.logMessage({ text: `${itemDisplayName(held)}と足元の${itemDisplayName(floor)}を交換した。`, speakerName: player.name, artKey: floor.artKey, soundKey: "se.pickup", tone: "loot" }, events);
-    this.spendAction(events);
+    if (this.legacy) this.spendAction(events);
   }
 
   private executePickup(command: Extract<GameCommand, { type: "PickUp" }>, events: GameEvent[]): void {
@@ -742,6 +893,8 @@ export class GameEngine {
     const index = command.type === "Throw" ? indexOfSlot(this.state, command.slot) : -1;
     const item = floor ? carriedItem(floor) : this.state.inventory[index];
     if (!item) return this.ignore(command, "no-item", events);
+    if (item.contents?.length) return this.ignore(command, "cannot-use", events);
+    if (!this.legacy && !floor && item.category === "ammo") this.state.ammoId = item.id;
     let projectile = item;
     const split = item.category === "ammo" && (item.count ?? 1) > 1;
     if (split) {
@@ -1215,11 +1368,15 @@ export class GameEngine {
     }
   }
 
-  /** A defeated enemy may leave its drop item where it fell, unless an item or the goal is already there. */
+  /** If another item or the stairs are in the way, loot lands on the nearest free tile. */
   private leaveDrop(enemy: EntityInstance, drop: EnemyDrop, events: GameEvent[]): void {
-    if (this.randomInt(100, `drop:${enemy.id}`, events) >= drop.chance) return;
-    if (this.itemAt(enemy.position) || this.tileAt(enemy.position)?.id === this.scenario.goalTileId) return;
-    const item = this.instantiate(drop.itemId, enemy.position);
+    const chance = this.scenario.floors[this.state.floor - 1].dropRate ?? drop.chance;
+    if (this.randomInt(100, `drop:${enemy.id}`, events) >= chance) return;
+    const vacant = (at: Position) => !this.itemAt(at) && this.tileAt(at)?.id !== this.scenario.goalTileId;
+    if (this.legacy && !vacant(enemy.position)) return;
+    const cell = landingCell(enemy.position, (from, to) => this.canStep(from, to), vacant);
+    if (!cell) return;
+    const item = this.instantiate(drop.itemId, cell);
     this.state.entities.push(item);
     this.emit(events, { type: "ItemDropped", itemId: item.id, definitionId: item.definitionId, at: { ...item.position }, droppedById: enemy.id });
     this.logMessage({ text: `${enemy.name}は${item.name}を落としていった。`, speakerName: item.name, artKey: item.artKey, tone: "loot" }, events);
@@ -1464,7 +1621,21 @@ export class GameEngine {
 function assertGameCommand(command: GameCommand): void {
   const isDirection = (value: unknown) => typeof value === "string" && Object.hasOwn(DIRECTION_DELTAS, value);
   const isSlot = (value: unknown) => Number.isInteger(value) && (value as number) >= 0 && (value as number) < MAX_BAG_SIZE;
+  const isLoose = (value: unknown) => isSlot(value) || value === "floor";
+  const isLocation = (value: unknown) => isLoose(value) || value === "weapon" || value === "armor";
   switch (command?.type) {
+    case "ImproveItem":
+      if (isLoose(command.tool) && isLocation(command.target)) return;
+      break;
+    case "FuseItems":
+      if (isLoose(command.tool) && isLocation(command.target) && isLocation(command.material)) return;
+      break;
+    case "StoreItem":
+      if (isLoose(command.container) && isLocation(command.source)) return;
+      break;
+    case "TakeItem":
+      if (isLoose(command.container) && isSlot(command.index) && command.index < MAX_STORAGE) return;
+      break;
     case "MovePlayer":
     case "Turn":
       if (isDirection(command.direction)) return;
@@ -1483,6 +1654,7 @@ function assertGameCommand(command: GameCommand): void {
       if (isSlot(command.from) && isSlot(command.to)) return;
       break;
     case "UseItem":
+    case "SelectAmmo":
     case "DropItem":
     case "Throw":
     case "ExchangeFloor":
@@ -1518,12 +1690,21 @@ function cloneCommand(command: GameCommand): GameCommand {
     case "Turn":
       return { type: command.type, direction: command.direction };
     case "UseItem":
+    case "SelectAmmo":
     case "DropItem":
     case "Throw":
     case "ExchangeFloor":
       return { type: command.type, slot: command.slot };
     case "DropEquipment":
       return { type: "DropEquipment", slot: command.slot };
+    case "ImproveItem":
+      return { type: command.type, tool: command.tool, target: command.target };
+    case "FuseItems":
+      return { type: command.type, tool: command.tool, target: command.target, material: command.material };
+    case "StoreItem":
+      return { type: command.type, container: command.container, source: command.source };
+    case "TakeItem":
+      return { type: command.type, container: command.container, index: command.index };
     case "MoveItem":
       return { type: "MoveItem", from: command.from, to: command.to };
     case "PickUp":
@@ -1540,7 +1721,11 @@ function cloneEvent(event: GameEvent): GameEvent {
 }
 
 function cloneItemProperties<T extends ItemProperties>(item: T): T {
-  return { ...item, ...(item.effect ? { effect: { ...item.effect } } : {}) };
+  return {
+    ...item,
+    ...(item.effect && { effect: { ...item.effect } }),
+    ...(item.contents && { contents: item.contents.map(cloneInventoryItem) }),
+  };
 }
 
 function cloneEntity(entity: EntityInstance): EntityInstance {
@@ -1580,6 +1765,7 @@ function cloneState(state: SerializableGameState): SerializableGameState {
     explored: [...state.explored],
     entities: state.entities.map(cloneEntity),
     inventory: state.inventory.map(cloneInventoryItem),
+    ...(state.ammoId && { ammoId: state.ammoId }),
     ...(state.bagSlots && { bagSlots: [...state.bagSlots] }),
     equipment: cloneEquipment(state.equipment),
     progress: { ...state.progress },

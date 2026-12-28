@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { GameEngine } from "../core/GameEngine";
 import { armor, herb, loadTestContent, player, smallGrid, weapon, withChanges } from "../core/fixtures/testWorkbooks";
 import { bagItem, underfoot } from "../core/inventory";
-import { quickShot, readSource, sourceItem, transfer, useCommand, type ItemSource } from "./bagActions";
+import { canTarget, dragOperation, quickShot, readSource, sourceItem, transfer, useCommand, type ItemSource } from "./bagActions";
 
 const floor: ItemSource = { kind: "floor" };
 const sword: ItemSource = { kind: "equipment", slot: "weapon" };
@@ -33,7 +33,7 @@ function game(size = 40) {
 }
 
 describe("dragging a bag, gear or underfoot slot", () => {
-  it("uses physical slot numbers across pages and commits only equipment changes", () => {
+  it("uses physical slot numbers across pages and equips without spending turns", () => {
     const { g, drag, catalog } = game();
     const before = g.snapshot();
     const moved = drag(slot(0), slot(39));
@@ -44,7 +44,7 @@ describe("dragging a bag, gear or underfoot slot", () => {
     expect(transfer(moved, slot(0), slot(39))).toBeUndefined();
     expect(transfer(moved, sword, shield)).toBeUndefined();
     const worn = drag(slot(39), sword);
-    expect(worn.turn).toBe(before.turn + 1);
+    expect(worn.turn).toBe(before.turn);
     expect(worn.equipment.weapon?.name).toBe("Saber");
     expect(bagItem(worn, 39)?.name).toBe("Blade");
     expect(drag(sword, slot(39)).equipment.weapon?.name).toBe("Blade");
@@ -68,7 +68,39 @@ describe("dragging a bag, gear or underfoot slot", () => {
     expect(drag(sword, floor).equipment.weapon?.name).toBe("Saber");
     expect(underfoot(g.snapshot())?.name).toBe("Blade");
     expect(drag(floor, slot(0)).inventory[0].name).toBe("Blade");
-    expect(g.snapshot().turn).toBe(start.turn + 6);
+    expect(g.snapshot().turn).toBe(start.turn + 2); // One drop and one pickup into an empty slot.
+  });
+
+  it("distinguishes using a tool from moving it, and never consumes a failed drag", () => {
+    const { g } = game();
+    g.movePlayer("south");
+    g.movePlayer("west");
+    const state = g.snapshot();
+    const tool = state.inventory[2];
+    const here = { kind: "bag", slot: 2 } as const;
+    const pouch = state.inventory[3];
+    tool.effect = { type: "weaponUp", amount: 2 };
+    const upgrade = { type: "ImproveItem", tool: 2, target: "weapon" };
+    expect(dragOperation(state, here, sword)).toMatchObject({ kind: "apply", command: upgrade, spends: true });
+    expect(dragOperation(state, here, slot(0))?.label).toContain("+2");
+    expect(dragOperation(state, here, slot(1))?.kind).toBe("blocked");
+    expect(transfer(state, slot(0), here)).toEqual({ type: "MoveItem", from: 0, to: 2 });
+    expect(dragOperation(state, here, here)).toBeUndefined();
+    expect(dragOperation(state, here, floor)).toMatchObject({ spends: true });
+    tool.effect = { type: "fuse", amount: 1 };
+    expect(dragOperation(state, here, sword)).toMatchObject({ kind: "fusion", tool: here });
+    expect(dragOperation(state, here, slot(1))?.kind).toBe("blocked");
+    expect(canTarget(state, { tool: here, base: sword }, slot(0))).toBe(true);
+    expect(canTarget(state, { tool: here, base: sword }, sword)).toBe(false);
+    expect(canTarget(state, { tool: here, base: sword }, slot(1))).toBe(false);
+    pouch.category = "consumable";
+    pouch.effect = { type: "store", amount: 1 };
+    expect(transfer(state, sword, slot(3))).toEqual({ type: "StoreItem", container: 3, source: "weapon" });
+    expect(transfer(state, here, slot(3))).toEqual({ type: "StoreItem", container: 3, source: 2 });
+    pouch.contents = [{ ...tool, id: "extra" }];
+    expect(transfer(state, sword, slot(3))).toBeUndefined();
+    expect(dragOperation(state, sword, slot(3))?.kind).toBe("blocked");
+    expect(g.snapshot().inventory[3].contents).toBeUndefined();
   });
 
   it("finds the right ammunition after dragging and sorting without losing the weapon", () => {

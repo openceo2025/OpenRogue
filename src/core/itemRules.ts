@@ -1,4 +1,5 @@
 import type { EquipmentSlot, ItemCategory, ItemEffectType } from "./types";
+import { MAX_STORAGE } from "./gameProtocol";
 
 /** Shared vocabulary for the workbook, workshop, inspection and combat. */
 export const ITEM_KINDS = {
@@ -27,6 +28,8 @@ export const EFFECT_RULES: Record<ItemEffectType, EffectRule> = {
   maxHpUp: { label: "最大HPを上げる", maxAmount: 999, thrown: "effect" },
   weaponUp: { label: "武器を強化", maxAmount: 999, thrown: "damage", needsEquipment: "weapon" },
   armorUp: { label: "防具を強化", maxAmount: 999, thrown: "damage", needsEquipment: "armor" },
+  fuse: { label: "武器・防具を合成", maxAmount: 99, thrown: "damage" },
+  store: { label: "道具を収納", maxAmount: MAX_STORAGE, thrown: "damage" },
   teleport: { label: "ワープ", maxAmount: 0, thrown: "effect" },
   blast: { harmful: true, label: "見えている敵にダメージ", maxAmount: 999, thrown: "effect" },
   reveal: { label: "階の地図を表示", maxAmount: 0, thrown: "damage" },

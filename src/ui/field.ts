@@ -17,6 +17,8 @@ export interface Contact {
   targeted: boolean;
   /** The first enemy in the current throw direction, if the line is visible. */
   inLine: boolean;
+  /** With ammunition ready, a free turn could line up a shot on this enemy. */
+  aimable: boolean;
   outgoing: ReturnType<typeof strikeRange>;
   incoming: ReturnType<typeof strikeRange>;
   /** Percent chance that the player's attack lands on this enemy, from its `evasion`. */
@@ -41,7 +43,12 @@ export function contacts(snapshot: GameSnapshot, enemies: EnemyRows = new Map())
   const open = ({ x, y }: Position) =>
     snapshot.visible[y]?.[x] === "1" && openTiles.has(snapshot.map.cells[y][x]);
   const result: Contact[] = [];
-  const inLine = visibleFlight(snapshot, player.facing).target?.id;
+  const hasAmmo = !player.statuses?.confuse && snapshot.inventory.some(item => item.category === "ammo");
+  const lines = new Map<Direction, string | undefined>();
+  const firstOnLine = (direction: Direction) => {
+    if (!lines.has(direction)) lines.set(direction, visibleFlight(snapshot, direction).target?.id);
+    return lines.get(direction);
+  };
   for (const enemy of snapshot.entities) {
     if (enemy.kind !== "enemy" || !enemy.stats || snapshot.visible[enemy.position.y]?.[enemy.position.x] !== "1") continue;
     const direction = directionToward(player.position, enemy.position);
@@ -54,7 +61,8 @@ export function contacts(snapshot: GameSnapshot, enemies: EnemyRows = new Map())
     result.push({
       enemy, distance, direction, reachable,
       targeted: reachable && direction === player.facing,
-      inLine: enemy.id === inLine,
+      inLine: enemy.id === firstOnLine(player.facing),
+      aimable: hasAmmo && enemy.id === firstOnLine(direction),
       outgoing: strikeRange(combat.attack, enemy.stats.defense),
       incoming,
       outgoingChance: playerHitChance(row),
@@ -69,9 +77,12 @@ export function contacts(snapshot: GameSnapshot, enemies: EnemyRows = new Map())
   );
 }
 
-/** The attack always stays a separate command. Facing a different reachable enemy is a free Turn. */
+/** Always prioritize adjacent enemies. Turning to aim never attacks or fires. */
 export function nextTarget(visible: Contact[]): Contact | undefined {
-  const nearby = visible.filter((entry) => entry.reachable);
-  if (nearby.length === 0 || (nearby.length === 1 && nearby[0].targeted)) return undefined;
-  return nearby[(nearby.findIndex((entry) => entry.targeted) + 1) % nearby.length];
+  const nearby = visible.filter(entry => entry.reachable);
+  const options = nearby.length ? nearby : visible.filter(entry => entry.aimable);
+  if (!options.length) return;
+  const current = options.findIndex(entry => nearby.length ? entry.targeted : entry.inLine);
+  if (options.length === 1 && current === 0) return;
+  return options[(current + 1) % options.length];
 }

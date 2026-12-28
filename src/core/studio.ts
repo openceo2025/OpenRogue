@@ -4,7 +4,7 @@ import { ContentCatalog, loadGameContent, type LoadedGameContent } from "./conte
 import type { AssetSource, EntityDefinition, EntityKind, FixedMapDefinition, FloorDefinition, PixelArt, SpawnEntry } from "./types";
 import { addColumn, paletteColors, setDrawing, setRow, setFloor, tileColorsFromArt, writeWorkbook, type CellUpdates, type Drawing } from "./workbook/edit";
 import { parseFods, writeFods, type Workbook } from "./workbook/fods";
-import { ART_KINDS, GAME_ID, LIST_COLUMNS, LIST_SHEETS, MAX_RECORD_NUMBER, WORKBOOK_FORMAT, WORKBOOK_FORMAT_VERSION, artId, parseWorkbook, recordId } from "./workbook/records";
+import { ART_KINDS, FLOOR_OPTIONAL_COLUMNS, GAME_ID, LIST_COLUMNS, LIST_SHEETS, MAX_RECORD_NUMBER, WORKBOOK_FORMAT, WORKBOOK_FORMAT_VERSION, artId, parseWorkbook, recordId } from "./workbook/records";
 import { formatWorkbookIssue, type WorkbookSource } from "./workbook/resolve";
 
 /** Local, data-only projects. Normal play never reads this storage key. */
@@ -173,7 +173,7 @@ export function editableDrawing(art: PixelArt | undefined, palette: ReadonlyMap<
   for (const [key, hex] of palette) if (!keyByColor.has(hex.toLowerCase())) keyByColor.set(hex.toLowerCase(), key);
   const keys = art.palette.map((hex) => keyByColor.get(hex.toLowerCase()));
   return {
-    size: art.size, frameRate: art.frameRate,
+    size: art.size, frameRate: art.frameRate, ...(art.directions && { directions: art.directions }),
     frames: art.frames.map((frame) => frame.map((row) => row.map((i) => i === 0 ? undefined : keys[i - 1]))),
   };
 }
@@ -232,15 +232,20 @@ export function commitEncounters(project: Project, scenarioId: string, first: nu
   if(!scenario || !Number.isInteger(first) || !Number.isInteger(last) || first<1 || last<first || last>scenario.floors.length)throw new StudioIssue("階の範囲が正しくありません。");
   const book=structuredClone(project.book);
   let sheet=book.sheets.find(s=>s.name.trim().toLowerCase()==="floors");
-  if(!sheet){sheet={name:"floors",rows:[["scenario","floor","map","enemies","items","spawnTurns","spawnCap"]]};book.sheets.push(sheet);}
+  if(!sheet){sheet={name:"floors",rows:[["scenario","floor","map","enemies","items",...FLOOR_OPTIONAL_COLUMNS]]};book.sheets.push(sheet);}
   const header=sheet.rows.find(row=>row.some(cell=>String(cell).trim().toLowerCase()==="scenario"));
-  for(const field of ["spawnTurns","spawnCap"])if(!header?.some(cell=>String(cell).trim().toLowerCase()===field.toLowerCase()))addColumn(book,"floors",field);
+  for (const field of FLOOR_OPTIONAL_COLUMNS) {
+    if (!header?.some(cell => String(cell).trim().toLowerCase() === field.toLowerCase())) addColumn(book, "floors", field);
+  }
   const pairs=(entries: SpawnEntry[])=>entries.map(e=>({no:numberOf(e.definitionId),weight:e.weight}));
   // A scenario's floor list is one override unit. Write all the rows, changing only the chosen range.
   scenario.floors.forEach((f,index)=>{
     const used=index+1>=first&&index+1<=last?{...f,...changes}:f;
-    setFloor(book,numberOf(scenarioId),index+1,{cells:{map:numberOf(f.mapId),enemies:used.enemies,items:used.items,
-      spawnTurns:f.spawnTurns,spawnCap:f.spawnCap},enemySpawns:pairs(used.enemySpawns),itemSpawns:pairs(used.itemSpawns)});
+    const cells: CellUpdates = { map: numberOf(f.mapId), enemies: used.enemies, items: used.items };
+    for (const field of FLOOR_OPTIONAL_COLUMNS) cells[field] = f[field];
+    setFloor(book, numberOf(scenarioId), index + 1, {
+      cells, enemySpawns: pairs(used.enemySpawns), itemSpawns: pairs(used.itemSpawns),
+    });
   });
   return checkedProject(project.sources,parseFods(project.sources.defaults.text),book);
 }

@@ -54,10 +54,42 @@ export function moveInBag(bag: Bag, from: number, to: number): boolean {
   return true;
 }
 
+/** The marker and the shoot command must agree, including while loading an older save. */
+export function quickShot(snapshot: Bag & Pick<GameSnapshot, "ammoId">): { item: InventoryItem; slot: number } | undefined {
+  let first: { item: InventoryItem; slot: number } | undefined;
+  for (const [index, item] of snapshot.inventory.entries()) {
+    if (item.category !== "ammo") continue;
+    const slot = slotOfIndex(snapshot, index);
+    if (item.id === snapshot.ammoId) return { item, slot };
+    if (!first || slot < first.slot) first = { item, slot };
+  }
+  return first;
+}
+
 export function stackIndex(bag: Bag, item: InventoryItem): number {
   return item.category === "ammo" ? bag.inventory.findIndex((held) =>
     held.definitionId === item.definitionId && (held.count ?? 1) + (item.count ?? 1) <= MAX_STACK,
   ) : -1;
+}
+
+export function capacity(item?: InventoryItem): number {
+  return item?.effect?.type === "store" ? item.effect.amount : 0;
+}
+
+export function isGear(item?: InventoryItem): item is InventoryItem & { category: "weapon" | "armor" } {
+  return item?.category === "weapon" || item?.category === "armor";
+}
+
+/** Keep the base's identity and critical chance, the stronger raw stat, and both upgrades. */
+export function upgradedPlus(tool: InventoryItem, target: InventoryItem, material?: InventoryItem): number | undefined {
+  if (!isGear(target) || !tool.effect) return;
+  const { type, amount } = tool.effect;
+  if (type === "fuse") {
+    if (!material || material.id === target.id || material.category !== target.category) return;
+    const stat = target.category === "weapon" ? "attack" : "defense";
+    return target.plus + material.plus + Math.max(0, (material[stat] ?? 0) - (target[stat] ?? 0)) + amount;
+  }
+  if (!material && type === (target.category === "weapon" ? "weaponUp" : "armorUp")) return target.plus + amount;
 }
 
 export function carriedItem(entity: EntityInstance): InventoryItem {
@@ -72,7 +104,7 @@ export function underfoot(snapshot: GameSnapshot): InventoryItem | undefined {
 }
 
 const GROUPS: ItemCategory[] = ["weapon", "armor", "ammo", "food", "herb", "scroll", "consumable"];
-const EFFECTS: ItemEffectType[] = ["heal", "maxHpUp", "food", "blast", "teleport", "reveal", "attackUp", "defenseUp", "weaponUp", "armorUp", "haste", "sleep", "paralyze", "confuse", "slow"];
+const EFFECTS: ItemEffectType[] = ["heal", "maxHpUp", "food", "blast", "teleport", "reveal", "attackUp", "defenseUp", "weaponUp", "armorUp", "fuse", "store", "haste", "sleep", "paralyze", "confuse", "slow"];
 
 function strength(item: InventoryItem): number {
   return (item.attack ?? item.defense ?? item.effect?.amount ?? 0) + item.plus;

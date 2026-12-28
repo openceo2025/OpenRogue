@@ -46,6 +46,7 @@ export interface FloorRow {
   itemSpawns?: Array<[number, number]>;
   spawnTurns?: number;
   spawnCap?: number;
+  dropRate?: number;
 }
 
 export interface GridSpec {
@@ -231,6 +232,7 @@ function listSheet(kind: ListKind, records: Map<number, Fields>): Sheet {
 function floorsSheet(rows: FloorRow[]): Sheet {
   const enemyPairs = Math.max(1, ...rows.map((row) => row.enemySpawns?.length ?? 0));
   const itemPairs = Math.max(1, ...rows.map((row) => row.itemSpawns?.length ?? 0));
+  const drops = rows.some(row => row.dropRate !== undefined);
   const natural = rows.some((row) => row.spawnTurns !== undefined || row.spawnCap !== undefined);
   const pairs = (spawns: Array<[number, number]> | undefined, count: number): Row =>
     Array.from({ length: count }, (_, index) => spawns?.[index] ?? [undefined, undefined]).flat();
@@ -241,6 +243,7 @@ function floorsSheet(rows: FloorRow[]): Sheet {
         "scenario",
         "floor",
         "map",
+        ...(drops ? ["dropRate"] : []),
         ...(natural ? ["spawnTurns", "spawnCap"] : []),
         "enemies",
         ...Array.from({ length: enemyPairs }, () => ["enemy", "weight"]).flat(),
@@ -251,6 +254,7 @@ function floorsSheet(rows: FloorRow[]): Sheet {
         row.scenario,
         row.floor,
         row.map,
+        ...(drops ? [row.dropRate] : []),
         ...(natural ? [row.spawnTurns, row.spawnCap] : []),
         row.enemies ?? 0,
         ...pairs(row.enemySpawns, enemyPairs),

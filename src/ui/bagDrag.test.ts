@@ -9,7 +9,7 @@ function controls(quick = false) {
   const owner = new AbortController();
   let aiming = false;
   const actions = {
-    enabled: () => !aiming, transfer: vi.fn(), drop: vi.fn(), page: vi.fn(),
+    enabled: () => !aiming, operation: vi.fn(), transfer: vi.fn(), drop: vi.fn(), page: vi.fn(),
     arm: vi.fn(() => { aiming = true; return true; }),
     mapDirection: ({ x, y }: { x: number; y: number }) => y < 280 && x > 210 ? "east" as const : undefined,
     preview: vi.fn(), commit: vi.fn(), cancelAim: vi.fn(),
@@ -25,6 +25,8 @@ function controls(quick = false) {
   });
   const slot = element();
   slot.dataset = { source: "4", drag: "Herb" };
+  const gear = element("data-source");
+  gear.dataset.source = "weapon";
   const page = element("data-page");
   page.dataset.page = "1";
   const lower = element("data-drop-zone");
@@ -37,7 +39,7 @@ function controls(quick = false) {
   vi.stubGlobal("document", {
     createElement: () => element(),
     elementFromPoint: (x: number, y: number) => ({
-      closest: () => !quick && x >= 300 && y > 152 && y < 195 ? page : null,
+      closest: () => !quick && x >= 300 && y > 152 && y < 195 ? page : x === 123 && y === 301 ? gear : null,
     }),
   });
   new BagDrag(root as unknown as HTMLElement, actions, owner.signal);
@@ -57,6 +59,23 @@ afterEach(() => {
 });
 
 describe("item gestures across the bag and map", () => {
+  it("previews an upgrade without committing until released over the right slot", () => {
+    const { actions, move, lift, send } = controls();
+    const operation = { kind: "apply", label: "+1", command: { type: "ImproveItem", tool: 4, target: "weapon" }, spends: true };
+    const target = { kind: "equipment", slot: "weapon" };
+    actions.operation.mockReturnValue(operation);
+    move(123, 301);
+    expect(actions.operation).toHaveBeenCalledWith(source, target);
+    expect(actions.transfer).not.toHaveBeenCalled();
+    lift(152, 335);
+    expect(actions.transfer).not.toHaveBeenCalled();
+    send("pointerdown", 160, 420);
+    move(123, 301);
+    lift(123, 301);
+    expect(actions.transfer.mock.calls).toEqual([[operation, target]]);
+    expect(send("click", 123, 301)).toBe(false);
+  });
+
   it("aims after closing the bag, commits once on release and consumes the synthetic click", () => {
     const { actions, move, lift, send } = controls();
     move(130, 180);

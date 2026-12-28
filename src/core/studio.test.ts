@@ -24,6 +24,19 @@ function clone(project: Project, kind: EntityKind, no: number, fields = {}) {
 }
 
 describe("the workbook-backed creator studio", () => {
+  it("keeps a floor's drop rate when an encounter edit copies the whole scenario to an old override", () => {
+    const book = parseFods(sources.override!.text);
+    const floors = book.sheets.find(sheet => sheet.name === "floors")!;
+    floors.rows = [["scenario", "floor", "map", "enemies", "items"]];
+    const project = startProject(sources, writeFods(book));
+    const scenario = "scenario-003";
+    const [room, fight] = project.content.catalog.scenarios.get(scenario)!.floors;
+    expect(fight.dropRate).toBe(100);
+    const edited = commitEncounters(project, scenario, 1, 1, room);
+    const reread = startProject(sources, exportProject(edited));
+    expect(reread.content.catalog.scenarios.get(scenario)!.floors).toEqual([room, fight]);
+  });
+
   it("keeps the attack and stack size when copying ammunition into an exported workshop", () => {
     const base = startProject(sources);
     const arrows = clone(base, "item", 26, { count: 9, attack: 7 });

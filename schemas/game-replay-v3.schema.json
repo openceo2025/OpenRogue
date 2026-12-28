@@ -34,6 +34,13 @@
       "pattern": "^[a-z][a-z0-9]*(?:[-_.][a-z0-9]+)*$"
     },
     "seed": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+    "prior": {
+      "type": "object", "additionalProperties": false, "required": ["hash", "count"],
+      "properties": {
+        "hash": { "type": "string", "pattern": "^[0-9a-f]{8}$" },
+        "count": { "type": "integer", "minimum": 0, "maximum": 100000 }
+      }
+    },
     "commands": {
       "type": "array",
       "maxItems": 100000,
@@ -42,8 +49,51 @@
   },
   "$defs": {
     "direction": { "enum": ["north", "south", "west", "east", "northwest", "northeast", "southwest", "southeast"] },
+    "loose": { "oneOf": [{ "const": "floor" }, { "type": "integer", "minimum": 0, "maximum": 39 }] },
+    "location": { "oneOf": [{ "$ref": "#/$defs/loose" }, { "enum": ["weapon", "armor"] }] },
     "command": {
       "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "tool", "target"],
+          "properties": {
+            "type": { "const": "ImproveItem" },
+            "tool": { "$ref": "#/$defs/loose" },
+            "target": { "$ref": "#/$defs/location" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "tool", "target", "material"],
+          "properties": {
+            "type": { "const": "FuseItems" },
+            "tool": { "$ref": "#/$defs/loose" },
+            "target": { "$ref": "#/$defs/location" },
+            "material": { "$ref": "#/$defs/location" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "container", "source"],
+          "properties": {
+            "type": { "const": "StoreItem" },
+            "container": { "$ref": "#/$defs/loose" },
+            "source": { "$ref": "#/$defs/location" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "container", "index"],
+          "properties": {
+            "type": { "const": "TakeItem" },
+            "container": { "$ref": "#/$defs/loose" },
+            "index": { "type": "integer", "minimum": 0, "maximum": 7 }
+          }
+        },
         {
           "type": "object",
           "additionalProperties": false,
@@ -66,7 +116,7 @@
           "additionalProperties": false,
           "required": ["type", "slot"],
           "properties": {
-            "type": { "enum": ["UseItem", "DropItem", "ExchangeFloor", "Throw"] },
+            "type": { "enum": ["UseItem", "DropItem", "ExchangeFloor", "Throw", "SelectAmmo"] },
             "slot": { "type": "integer", "minimum": 0, "maximum": 39 }
           }
         },

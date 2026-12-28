@@ -56,6 +56,10 @@ export function itemSummary(item: DescribedItem): string {
       return `防御力+${amount}（永続）`;
     case "maxHpUp":
       return `最大HP+${amount}`;
+    case "store":
+      return `収納 ${item.contents?.length ?? 0}/${amount}`;
+    case "fuse":
+      return `合成 · 強さ+${amount}`;
     case "weaponUp":
       return `武器+${amount}`;
     case "armorUp":
@@ -80,11 +84,11 @@ export function describeItem(item: DescribedItem): string[] {
   if (item.category === "weapon") {
     const lines = [`装備すると攻撃力が${(item.attack ?? 0) + plus}上がる。`];
     if (item.critical) lines.push(`会心の一撃が${item.critical}%出やすくなる。`);
-    lines.push("装備中に砥石などを使うと、さらに強くなる。");
+    lines.push("砥石をこの武器に重ねると、さらに強くなる。");
     return lines;
   }
   if (item.category === "armor") {
-    return [`装備すると防御力が${(item.defense ?? 0) + plus}上がる。`, "装備中に鉄のかけらなどを使うと、さらに強くなる。"];
+    return [`装備すると防御力が${(item.defense ?? 0) + plus}上がる。`, "鉄のかけらをこの防具に重ねると、さらに強くなる。"];
   }
   const amount = item.effect?.amount ?? 0;
   if (item.effect && isStatus(item.effect.type)) {
@@ -102,9 +106,14 @@ export function describeItem(item: DescribedItem): string[] {
     case "maxHpUp":
       return [`最大HPが${amount}上がり、同じだけHPも回復する。`];
     case "weaponUp":
-      return [`装備中の武器の強さを+${amount}する。`, "武器を装備していないと使えない。"];
+      return [`武器の攻撃力を+${amount}する。装備していない武器も選べる。`];
     case "armorUp":
-      return [`装備中の防具の強さを+${amount}する。`, "防具を装備していないと使えない。"];
+      return [`防具の防御力を+${amount}する。装備していない防具も選べる。`];
+    case "fuse":
+      return [`武器同士か防具同士を合成する。高いほうの基本値に両方の強化値と${amount}を足す。`,
+        "残す装備の名前と会心率を引き継ぐ。素材とこの道具はなくなる。"];
+    case "store":
+      return [`道具を${amount}個までしまえる。出し入れは自由。収納道具は入らない。`];
     case "teleport":
       return [`${TELEPORT_MIN_DISTANCE}歩以上離れた、どこかの空いている場所へワープする。危ない戦いから逃げるのに便利。`];
     case "blast":

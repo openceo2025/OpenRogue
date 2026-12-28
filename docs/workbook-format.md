@@ -132,6 +132,7 @@ The title screen lists the start scenario, then every other scenario with `liste
 | `scenario` | yes | Scenario number |
 | `floor` | yes | Floor number, 1–99. A scenario's floors are numbered from 1 without gaps; rows may be in any order. |
 | `map` | yes | Map number for the floor |
+| `dropRate` | no | Percent chance of a drop on this floor, 0–100. Empty uses each enemy’s `dropChance`. Only enemies with a `drop` item take part. |
 | `spawnTurns` | no | Every this many turns on the floor, one more enemy drawn from the floor's enemy list appears, 1–10000. Empty: no enemy appears after the floor is entered. |
 | `spawnCap` | no | Enemies stop appearing while this many are on the floor, 0–100. Empty: the same as `enemies`. Used only with `spawnTurns`. |
 | `enemies` | yes | How many random enemies to place, 0–100 |
@@ -215,7 +216,7 @@ A field sheet with the hand-drawn layout of a map.
 | `art` | no | Number of another enemy whose drawing this enemy uses (see [Borrowed Drawings](#borrowed-drawings)) |
 | `colors` | with `art` | Palette key swaps for the borrowed drawing, such as `b>r c>o` |
 
-Every enemy attacks the player when it is next to them and not cut off by a wall corner. Enemies never attack each other. An attack that misses does no damage and shows a message; the player still turns toward the enemy that attacked. With `accuracy` and `evasion` both empty, every attack hits, as before these columns existed. A drop is not left on a tile that already holds an item or on the goal tile.
+Every enemy attacks the player when it is next to them and not cut off by a wall corner. Confused enemies can hit other enemies. An attack that misses does no damage and shows a message; the player still turns toward the enemy that attacked. With `accuracy` and `evasion` both empty, every attack hits, as before these columns existed. When an item or the goal occupies the cell of a defeated enemy, its drop goes to the nearest reachable free floor cell, if one exists.
 
 ## items
 
@@ -225,7 +226,7 @@ Every enemy attacks the player when it is next to them and not cut off by a wall
 | `name` | yes | Text, up to 60 characters |
 | `category` | no | `consumable` (when empty), `herb`, `scroll`, `food`, `ammo`, `weapon`, or `armor` |
 | `effect` | consumable, herb, scroll, food | One of the effects below |
-| `amount` | depends | 1–99 turns for a status effect, 1–999 for other numeric effects. Leave empty for `teleport` and `reveal`. |
+| `amount` | depends | 1–99 turns for a status, 1–99 points for `fuse`, 1–8 slots for `store` and 1–999 for other numeric effects. Leave empty for `teleport` and `reveal`. |
 | `attack` | weapon or ammo | Weapon bonus while equipped (0–99) or damage per projectile (1–99) |
 | `critical` | no | Weapons only: extra chance of a critical hit, 0–50 percent |
 | `defense` | armor | Defense bonus while equipped, 0–99 |
@@ -251,8 +252,10 @@ ordinary `consumable` records and unread scrolls. Unequip worn gear before throw
 | `attackUp` | Raises the player's attack by `amount` for good |
 | `defenseUp` | Raises the player's defense by `amount` for good |
 | `maxHpUp` | Raises max HP and HP by `amount` |
-| `weaponUp` | Adds `amount` to the bonus of the equipped weapon. It cannot be used without a weapon and is kept when refused. |
-| `armorUp` | Adds `amount` to the bonus of the equipped armor. It cannot be used without armor and is kept when refused. |
+| `weaponUp` | Adds `amount` to the chosen weapon in the bag, on the ground or in use. |
+| `armorUp` | Adds `amount` to the chosen armor in the bag, on the ground or in use. |
+| `fuse` | Combine two weapons or two pieces of armor. Keep the first item’s name and critical chance. Use the higher base attack or defense, both upgrade bonuses and `amount` (1–99). Consume the second item and tool only on confirmation. |
+| `store` | Reusable storage for `amount` items (1–8). An ammunition bundle uses one space. Storage cannot be nested. A loaded container cannot be thrown. Its contents follow it when dropped, exchanged or carried downstairs. |
 | `teleport` | Moves the player to a random empty tile at least 8 steps away |
 | `blast` | Deals `amount` damage to every enemy the player can see, ignoring defense |
 | `reveal` | Marks the whole floor as explored |
@@ -317,12 +320,15 @@ Players, enemies, items, and tiles are drawn as pixel art. A record without a dr
 | --- | --- | --- |
 | `size` | no | Width and height of every frame, 4–32 pixels, or 16 when empty |
 | `frames` | no | How many frames sit side by side, 1–16, or 1 when empty |
-| `frameRate` | no | Frames shown per second, 1–30. Empty means every frame is shown once per second. |
+| `frameRate` | no | Frames shown per second, 1–30. Empty means every frame of the current facing is shown once per second. |
+| `directions` | no | Use `8` for a player or enemy with 8 or 16 frames. Leave blank for a single animation. |
+
+For `directions` = `8`, group frames in this order: south, southwest, west, northwest, north, northeast, east, southeast. With 16 frames each facing has two consecutive frames. The first pair is used for portraits. Borrowed drawings retain these groups. The text drawing editor accepts `directions 8` before the pixel rows. The workshop duplicates or removes the same frame across all eight directions.
 
 A `[frames]` section follows. Its rows are pixel rows, with frame 1 from column C, then one empty column, then frame 2, and so on. The empty column between frames must stay empty.
 
-- **Animation:** one frame never animates. Several frames loop; without `frameRate`, two frames play at 2 per second, four frames at 4 per second, and so on. The game plays a character's frames faster while it walks.
-- **Facing:** draw characters facing right. The game mirrors them when they face left.
+- **Animation** — Each facing plays its own loop. A single frame per facing is still. Without `frameRate`, two frames per facing play at 2 per second. Without `directions`, all frames form one loop. The game plays a character's frames faster while it walks.
+- **Facing** — With eight directions the game uses each drawing as provided. For single-strip characters, draw the character facing right. The game mirrors the strip when facing left.
 - **Twice:** a record drawn both in a stacked sheet and in a sheet of its own keeps the drawing that comes first in the workbook; the other is reported and ignored.
 - **Mistakes:** a pixel outside the drawing, a filled cell between frames, or a key the palette does not have is a mistake in that drawing, so an override drawing with one is not used and the default drawing is used instead.
 
@@ -349,16 +355,18 @@ The default workbook must have this sheet. In the override workbook it is option
 
 These rules are fixed in the engine and apply to every workbook:
 
-- **Turns** — Moving, attacking, waiting, using, equipping, unequipping, throwing and dropping an item each cost one action. After the player spends all available actions, enemies act, enemies may appear (see `spawnTurns`), the player gets hungrier, then HP regenerates. When the player cannot act, the same sequence runs automatically until the player can act or the run ends.
+- **Turns** — Moving, attacking, waiting, consuming a tool, manually picking up, throwing and dropping each cost one action. Equipment changes, ammunition selection, sorting, rearranging, storage and exchanging with an item on the floor are free. The default `UseItem` and `UseFloor` commands for a whetstone still target worn gear. `ImproveItem` specifies an explicit target. After the player spends all available actions, enemies act, enemies may appear (see `spawnTurns`), the player gets hungrier, then HP regenerates. When the player cannot act, the same sequence runs automatically until the player can act or the run ends.
 - **Hunger:** a player with `fullness` loses 1 fullness on every turn whose number is a multiple of `hungerTurns`, and is warned at a fifth and a tenth of the most. At 0 the player starves: every turn takes 1 HP instead and HP does not regenerate, until food is eaten. Starving to 0 HP ends the run.
 - **Facing** — Walking into a wall or an enemy normally just turns the player. Confusion is the exception. Turning in place is always free. When an enemy attacks, the player turns toward it.
 - **Attacking** — The attack command swings at the tile the player faces. Even an empty swing costs one action, so the player can let an approaching enemy step in and strike first. A diagonal swing past a wall corner hits the wall.
-- **Movement:** the player and enemies move in eight directions. A diagonal step cannot cut past the corner of a blocking tile.
+- **Movement:** the player and enemies move in eight directions. A diagonal step cannot cut past the corner of a blocking tile. Both on-screen pads can turn a blocked diagonal into a legal horizontal or vertical step. Replays store the resulting direction.
 - **Sight:** the player sees 8 tiles in every direction, and blocking tiles hide what is behind them. Seen tiles stay on the map.
 - **Combat:** a hit deals attack minus defense (at least 1), varied by up to a quarter either way. The player's attack and defense include the equipped weapon and armor. A hit is critical, for 1.5 times the damage, 8% of the time plus the weapon's `critical` bonus.
 - **Levels:** reaching the next level takes 8 experience, plus 7 more for each level after the first.
 - **Bag and equipment:** the player carries as many items as the player's `bagSize` (20 when empty) and has one weapon slot and one armor slot. Items are picked up by walking onto them. Equipping swaps the bag item with whatever was equipped.
-- **Floor and layout** — Using, exchanging or explicitly picking up an item at the player's feet costs one action, as does putting something down. Equipping from the ground leaves the old gear on that cell. Sorting and moving items between bag slots are free.
+- **Items underfoot** — Floor items follow the same use costs as carried ones. Taking an item into a free slot, consuming it or putting an item down costs one action. Swapping it with a bag item or equipping it costs no time. Equipping from the floor leaves the old gear there.
+- **Targeted tools** — `ImproveItem` and `FuseItems` consume the tool on success. Gear can be in the bag, equipped or underfoot. The base stays in place. The other piece is consumed even if equipped. `StoreItem` moves an item into a container in the bag or on the floor. `TakeItem` returns it to the bag, stacking ammunition when possible.
+- **Ammunition** — `SelectAmmo` chooses a bundle by its current bag position. The selection follows the item through sorting, rearrangement and suspension. If that bundle leaves the bag, the next available bundle in slot order is selected.
 - **Stairs** — Stepping onto the goal tile costs one action and stops there. The separate descent command advances to the next turn on the new floor without an intervening enemy phase. On the last floor it ends the adventure. The game asks first unless the player turns off confirmation.
 
 ## How the Override Workbook Is Applied

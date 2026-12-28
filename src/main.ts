@@ -4,7 +4,7 @@ import { GameEngine } from "./core/GameEngine";
 import { DIRECTION_DELTAS, directionToward, positionsEqual } from "./core/geometry";
 import { chartPoint } from "./ui/chart";
 import { contacts, nextTarget } from "./ui/field";
-import { cycle, knownRoute, landmarks, mayContinueRoute, routeWarning } from "./ui/route";
+import { cycle, knownRoute, landmarks, mayContinueRoute, routeWarning, tapRoute } from "./ui/route";
 import { dashDirection, enemyInSight, interrupts, keepResting, restRefusal } from "./core/autoMove";
 import { encodeCommand } from "./core/commandCode";
 import { ENGINE_VERSION, type GameCommand, type GameCommandResult } from "./core/gameProtocol";
@@ -16,11 +16,14 @@ import { ArtLibrary } from "./ui/art";
 import { DirectionKeys } from "./ui/directionKeys";
 import { BestRecords } from "./ui/bestRecords";
 import { Hud, type ModalState, type TitleScenario } from "./ui/hud";
-import { MapControl, slideDirection } from "./ui/mapControl";
+import { isPointerClick, MapControl, slideDirection, type PanelTouch } from "./ui/mapControl";
 import { BagDrag } from "./ui/bagDrag";
-import { bagItem, underfoot } from "./core/inventory";
+import { bagItem, capacity, underfoot } from "./core/inventory";
 import { visibleFlight } from "./core/throwing";
-import { dropCommand, quickShot, readSource, sourceItem, transfer, useCommand, type ItemSource, type ThrowAim } from "./ui/bagActions";
+import {
+  canTarget, dropCommand, fuseCommand, itemLocation, quickShot, readSource, sourceItem, targeted, dragOperation, useCommand,
+  type ItemSource, type Targeting, type ThrowAim,
+} from "./ui/bagActions";
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, speedScale, type Settings } from "./ui/settings";
 import { SuspendStore, type RunIdentity, type RunSummary, type StoredRun } from "./ui/suspend";
 import type { StudioSources, Trial } from "./core/studio";
@@ -33,7 +36,6 @@ import "./ui/studioEntry.css";
 const KEY_REPEAT_MS = 110;
 const KEY_HOLD_DELAY_MS = 240;
 const PAD_REPEAT_DELAY_MS = 260;
-const PAD_REPEAT_MS = 150;
 /** The stairs question waits for the step onto the stairs to finish playing. */
 const STAIRS_PROMPT_DELAY_MS = 180;
 const RESULT_DELAY_MS = 1100;
@@ -84,9 +86,7 @@ class GameApp {
   private settings: Settings = loadSettings();
   private mapControl?: MapControl;
   private drag?: BagDrag;
-  private releasePad?: () => void;
   private aim?: ThrowAim;
-  private preferredAmmo?: string;
   /** Toggle for the fixed pad, direction keys and gamepad. */
   private dashArmed = false;
   /** A dash, a planned walk or a rest in progress, which sends its next command when the timer fires. */
@@ -113,7 +113,9 @@ class GameApp {
   private confirmingDiscard = false;
   private readonly catalogs: RunCatalogs;
   private readonly hud: Hud;
-  private readonly scene: RogueScene;
+  private readonly library: ArtLibrary;
+  private scene!: RogueScene;
+  private recovering = false;
   private game?: Phaser.Game;
 
   constructor(
@@ -130,13 +132,9 @@ class GameApp {
     // The trial shares rules, not history. Even if a built-in scenario is tried, no record or save slot is opened.
     this.suspends = new SuspendStore(trial ? null : undefined);
     this.records = new BestRecords(pack.entryScenarioId, trial ? null : undefined);
-    const library = new ArtLibrary(pack);
-    this.hud = new Hud(root, { library, enemies: content.catalog.entities, trial });
+    this.library = new ArtLibrary(pack);
+    this.hud = new Hud(root, { library: this.library, enemies: content.catalog.entities, trial });
     document.title = pack.title;
-    this.scene = new RogueScene(pack, library, {
-      ready: () => this.onSceneReady(),
-      assetNotes: (notes) => this.hud.setWorkbook(content.report, notes),
-    });
   }
 
   start(): void {
@@ -147,21 +145,15 @@ class GameApp {
     // The phone layout reserves exactly the view's shape for the play area.
     document.documentElement.style.setProperty("--view-columns", String(VIEW_COLUMNS));
     document.documentElement.style.setProperty("--view-rows", String(VIEW_ROWS));
-    const view = this.fitView();
-    this.game = new Phaser.Game({
-      type: Phaser.AUTO,
-      parent: this.hud.gameRoot,
-      backgroundColor: "#06070b",
-      pixelArt: true,
-      scale: {
-        mode: Phaser.Scale.NONE,
-        width: view?.deviceWidth ?? 1,
-        height: view?.deviceHeight ?? 1,
-        zoom: 1 / (view?.ratio ?? 1),
-      },
-      input: { keyboard: false, mouse: false, touch: false, gamepad: false },
-      scene: this.scene,
-    });
+    const surface = this.hud.gameRoot;
+    const lost = (event: Event) => {
+      if (event.target === this.game?.canvas) this.recoverSurface();
+    };
+    const capture = { capture: true, signal: this.listeners.signal };
+    surface.addEventListener("webglcontextlost", lost, capture);
+    surface.addEventListener("contextlost", lost, capture);
+    // Pixel art needs no GPU-only effects. Avoid allocating a WebGL context on small screens.
+    this.mountSurface(this.hud.compact.matches);
     this.sizeObserver = new ResizeObserver(() => this.resize());
     this.sizeObserver.observe(this.hud.stage);
     const life = { signal: this.listeners.signal };
@@ -204,21 +196,59 @@ class GameApp {
     }, { capture: true, signal: this.listeners.signal });
     this.root.addEventListener("click", (event) => {
       // Preventing pointerdown alone doesn't cancel a synthesized click on a button.
-      if (!stoppingTravel || event.detail === 0) this.onClick(event);
+      if (!stoppingTravel || !isPointerClick(event)) this.onClick(event);
       stoppingTravel = false;
     }, life);
     this.root.addEventListener("input", (event) => this.onSettingInput(event), life);
     this.root.addEventListener("change", (event) => this.onSettingInput(event), life);
-    this.bindPad();
     this.bindMapTouch();
     this.bindBagDrag();
     this.applySettings(this.settings);
   }
 
+  private mountSurface(canvas: boolean): void {
+    const scene = new RogueScene(this.content.catalog.pack, this.library, {
+      ready: () => { if (scene === this.scene) this.onSceneReady(); },
+      assetNotes: (notes) => { if (scene === this.scene) this.hud.setWorkbook(this.content.report, notes); },
+    });
+    this.scene = scene;
+    const view = this.fitView();
+    this.game = new Phaser.Game({
+      type: canvas ? Phaser.CANVAS : Phaser.AUTO,
+      parent: this.hud.gameRoot,
+      backgroundColor: "#06070b",
+      pixelArt: true,
+      scale: {
+        mode: Phaser.Scale.NONE,
+        width: view?.deviceWidth ?? 1,
+        height: view?.deviceHeight ?? 1,
+        zoom: 1 / (view?.ratio ?? 1),
+      },
+      input: { keyboard: false, mouse: false, touch: false, gamepad: false },
+      scene: this.scene,
+    });
+  }
+
+  /** A phone may drop its graphics context in the background. Rebuild just the display,
+   * including for unsaved workshop trials. Never replay a command or start another run. */
+  private recoverSurface(): void {
+    if (this.recovering || this.listeners.signal.aborted) return;
+    this.cancelInput();
+    this.cancelAim(false);
+    this.recovering = true;
+    this.root.inert = true;
+    this.root.classList.add("recovering");
+    this.game?.destroy(true);
+    this.hud.gameRoot.replaceChildren();
+    this.mountSurface(true);
+    this.scene.setPace(this.pace());
+    this.scene.setVolumes(this.settings.musicVolume / 100, this.settings.effectsVolume / 100);
+    this.scene.setLighting(this.settings.lighting);
+  }
+
   private cancelInput(): void {
     this.mapControl?.cancel();
     this.drag?.cancel();
-    this.releasePad?.();
     this.directionKeys.reset();
     this.heldStep = this.heldTarget = undefined;
     this.stopAuto();
@@ -236,8 +266,15 @@ class GameApp {
 
   private onSceneReady(): void {
     if (this.listeners.signal.aborted) return;
+    this.recovering = false;
+    this.root.classList.remove("recovering");
+    this.root.inert = false;
     this.resize();
-    this.newRun("trial" in this.mode);
+    if (this.snapshot) {
+      this.scene.showFloor(this.snapshot);
+      if (this.phase === "playing") this.scene.startBgm();
+      this.render();
+    } else this.newRun("trial" in this.mode);
     document.getElementById("boot-screen")?.remove();
   }
 
@@ -248,7 +285,7 @@ class GameApp {
     // Resize first: Phaser only restyles the canvas to the new size when the zoom is set.
     this.game.scale.resize(view.deviceWidth, view.deviceHeight);
     this.game.scale.setZoom(1 / view.ratio);
-    if (this.phase !== "loading") this.scene.applyViewport(view.tilePixels);
+    if (this.phase !== "loading" && !this.recovering) this.scene.applyViewport(view.tilePixels);
   }
 
   /**
@@ -285,7 +322,6 @@ class GameApp {
     this.seed = this.nextSeed();
     this.cancelInput();
     this.aim = undefined;
-    this.preferredAmmo = undefined;
     this.dashArmed = false;
     // The title phase first, so showing the floor also fits the view to the screen.
     this.phase = "title";
@@ -313,7 +349,7 @@ class GameApp {
       ? pack.title.slice(0, -suffix.length) + "：" + this.snapshot.scenarioName
       : pack.title;
     this.hud.setGoalTile(this.content.catalog.scenarios.get(this.scenarioId)?.goalTileId ?? "");
-    this.scene.showFloor(this.snapshot);
+    if (!this.recovering) this.scene.showFloor(this.snapshot);
     this.resize();
   }
 
@@ -464,7 +500,8 @@ class GameApp {
     }
     if (this.listeners.signal.aborted) return;
     this.phase = "title";
-    const result = this.suspends.save(this.identity(stored.seed, source.hash), stored.tokens, summaryOf(engine.snapshot()), stored);
+    const identity = { ...this.identity(stored.seed, source.hash), prior: engine.priorRules() };
+    const result = this.suspends.save(identity, stored.tokens, summaryOf(engine.snapshot()), stored);
     if (result.status === "conflict") return this.staleTab();
     if (result.status !== "saved") return this.blockSave(() => void this.continueRun());
     this.show(engine);
@@ -481,8 +518,10 @@ class GameApp {
     this.phase = "playing";
     this.hud.hideOverlay();
     this.hud.banner(`${this.snapshot.floor}階`, this.snapshot.map.name);
-    this.scene.startBgm();
-    this.scene.playSound("se.message");
+    if (!this.recovering) {
+      this.scene.startBgm();
+      this.scene.playSound("se.message");
+    }
     this.render();
     if ("trial" in this.mode) this.hud.toast(this.mode.trial.scenario
       ? "工房の試遊：この冒険は通常のセーブに残りません。"
@@ -491,7 +530,7 @@ class GameApp {
 
   /** Dispatch one command and persist its result before presentation. */
   private play(command: GameCommand, options: { render?: boolean } = {}): GameCommandResult | undefined {
-    if (!this.engine || this.phase !== "playing") return undefined;
+    if (!this.engine || this.recovering || this.phase !== "playing") return undefined;
     // A separate keyboard or gamepad action must not leave a drag pointing at a different item.
     this.drag?.cancel();
     const result = this.engine.dispatch(command);
@@ -701,7 +740,7 @@ class GameApp {
     const next = nextTarget(contacts(this.snapshot));
     if (!next) return;
     this.directionKeys.reset();
-    this.play({ type: "Turn", direction: next.direction });
+    this.step(next.direction, true);
   }
 
   /** Releasing and pressing again still permits deliberate air swings. Holding never changes targets. */
@@ -754,7 +793,7 @@ class GameApp {
       saved: this.saving?.summary,
       savePaused: this.phase === "blocked",
       aim: this.aim,
-      ammo: quickShot(this.snapshot, this.preferredAmmo)?.item,
+      ammo: quickShot(this.snapshot)?.item,
     });
   }
 
@@ -821,8 +860,10 @@ class GameApp {
 
   /** Repeat only while the way stays quiet. In particular, don't step off stairs before the prompt. */
   private step(direction: Direction, turnOnly: boolean): boolean {
-    const result = this.play(turnOnly || this.turnMode ? { type: "Turn", direction } : { type: "MovePlayer", direction });
-    return !!result && !turnOnly && !this.turnMode && !interrupts(result) && !enemyInSight(result.snapshot);
+    const face = turnOnly || this.turnMode;
+    if (face) this.turnMode = false;
+    const result = this.play(face ? { type: "Turn", direction } : { type: "MovePlayer", direction });
+    return !!result && !face && !interrupts(result) && !enemyInSight(result.snapshot);
   }
 
   /** A step from the arrow or WASD keys; returns whether holding the keys should keep stepping. */
@@ -836,7 +877,7 @@ class GameApp {
   }
 
   private onGamepad(key:PadKey):void{
-    if(this.phase==="loading"||("studioOpen" in this.mode&&this.mode.studioOpen()))return;
+    if(this.recovering||this.phase==="loading"||("studioOpen" in this.mode&&this.mode.studioOpen()))return;
     this.root.classList.add("using-pad");
     if(this.modal||this.phase==="title"||this.phase==="ended"||this.phase==="blocked"){
       const area=this.root.querySelector<HTMLElement>(this.modal?"#modal":"#overlay");
@@ -875,6 +916,7 @@ class GameApp {
   }
 
   private onKey(event: KeyboardEvent): void {
+    if (this.recovering) return;
     if ("studioOpen" in this.mode && this.mode.studioOpen()) return;
     this.shiftHeld = event.shiftKey;
     if (event.ctrlKey || event.metaKey || event.altKey) return;
@@ -957,7 +999,7 @@ class GameApp {
     else if (key === ">" || key === "g") this.takeStairs();
     else if (key === "b" || key === "i") this.openModal({ view: "bag" });
     else if (key === "m") this.toggleMap();
-    else if (key === "t") this.toggleTurnMode();
+    else if (key === "t" && !event.repeat) this.toggleTurnMode();
     else if (key === "o") this.openModal({ view: "settings" });
     else if (key === "?" || key === "h") this.openModal({ view: "help" });
     else if (key === "escape") this.openModal({ view: "menu" });
@@ -997,7 +1039,7 @@ class GameApp {
       this.useSelected();
     } else if (modal.view === "item" && (key === "f" || key === "t")) {
       this.startAim(modal.source);
-    } else if (modal.view === "bag" && !modal.exchange && key === "s") {
+    } else if (modal.view === "bag" && !modal.exchange && !modal.selection && key === "s") {
       this.itemAction({ type: "SortBag" });
     } else if (modal.view === "item" && (key === "x" || key === "delete")) {
       this.dropSelected();
@@ -1013,7 +1055,7 @@ class GameApp {
     const target = (event.target as HTMLElement | null)?.closest<HTMLElement>("[data-action]");
     if (!target) return;
     const action = target.dataset.action;
-    if (this.phase === "loading") return;
+    if (this.recovering || this.phase === "loading") return;
     if (this.phase === "blocked") {
       if (action === "retry-save") this.retrySave?.();
       else if (action === "back-to-title") this.newRun(false);
@@ -1055,7 +1097,11 @@ class GameApp {
     else if (action === "bag-page") this.setBagPage(Number(target.dataset.page));
     else if (action === "pickup") this.itemAction({ type: "PickUp" });
     else if (action === "exchange") this.exchangeSelected();
-    else if (action === "select-ammo") this.selectAmmo();
+    else if (action === "select-ammo" && this.modal?.view === "item" && this.modal.source.kind === "bag") {
+      this.itemAction({ type: "SelectAmmo", slot: this.modal.source.slot });
+    } else if (action === "take-item" && this.modal?.view === "item" && this.modal.source.kind !== "equipment") {
+      this.itemAction({ type: "TakeItem", container: itemLocation(this.modal.source), index: Number(target.dataset.index) });
+    } else if (action === "fuse" && this.modal?.view === "fusion") this.itemAction(fuseCommand(this.modal.recipe));
     else if (action === "throw" && this.modal?.view === "item") this.startAim(this.modal.source);
     else if (action === "use-item") this.useSelected();
     else if (action === "drop-item") this.dropSelected();
@@ -1064,70 +1110,61 @@ class GameApp {
     else if (action === "help") this.openModal({ view: "help" });
   }
 
-  private bindPad(): void {
-    const life = { signal: this.listeners.signal };
-    for (const button of this.root.querySelectorAll<HTMLButtonElement>("#pad button")) {
-      let timer: number | undefined;
-      let pointer: number | undefined;
-      const stop = () => {
-        if (pointer === undefined) return;
-        pointer = undefined;
-        window.clearTimeout(timer);
-        if (this.releasePad === stop) this.releasePad = undefined;
-        if (button.dataset.pad === "wait" && this.auto?.kind === "rest") this.stopAuto();
+  /** A stationary finger holds its button. Starting to drag over a button walks instead. */
+  private panelTouch(button: HTMLButtonElement): PanelTouch {
+    const kind = button.dataset.pad;
+    const press = (repeat: boolean) => {
+      if (this.phase !== "playing" || this.modal || this.auto) return false;
+      return this.onPad(button, repeat);
+    };
+    const touch: PanelTouch = {
+      canWalk: !this.aim,
+      tap: () => press(false),
+      finish: () => {
         button.classList.remove("pressed");
-      };
-      const repeat = () => {
-        if (pointer === undefined || this.phase !== "playing" || this.modal || this.auto || !this.onPad(button, true)) return;
-        timer = window.setTimeout(repeat, PAD_REPEAT_MS);
-      };
-      button.addEventListener("pointerdown", event => {
-        if (!event.isPrimary || event.button !== 0 || this.modal) return;
-        event.preventDefault();
-        if (this.phase === "title") {
-          const direction = button.dataset.dir;
-          if (this.offered.length > 1 && (direction === "north" || direction === "south")) this.moveSelection(direction === "north" ? -1 : 1);
-          else this.titleDefault();
-          return;
-        }
-        if (this.phase !== "playing") return;
-        this.releasePad?.();
-        this.mapControl?.cancel();
-        if (this.stopAuto() && button.dataset.pad !== "dash") return;
-        button.setPointerCapture(event.pointerId);
-        pointer = event.pointerId;
-        this.releasePad = stop;
-        button.classList.add("pressed");
-        if (this.aim) {
-          this.onPad(button);
-          return;
-        }
-        if (button.dataset.pad === "wait") {
-          const fromHp = this.snapshot?.player.stats?.hp;
-          const result = this.play({ type: "Wait" });
-          if (result && !interrupts(result) && !restRefusal(result.snapshot)) {
-            timer = window.setTimeout(() => { if (pointer !== undefined) this.startRest(fromHp); }, WAIT_HOLD_MS);
-          }
-        } else if (this.onPad(button)) {
-          timer = window.setTimeout(repeat, PAD_REPEAT_DELAY_MS);
-        }
-      }, life);
-      // Keyboard activation and assistive technology send click without a pointer sequence.
-      button.addEventListener("click", event => {
-        if (event.detail === 0 && this.phase === "playing" && !this.modal) this.onPad(button);
-      }, life);
-      life.signal.addEventListener("abort", stop, { once: true });
-      for (const type of ["pointerup", "pointercancel", "lostpointercapture"] as const) {
-        button.addEventListener(type, event => { if (pointer === event.pointerId) stop(); }, life);
-      }
-      button.addEventListener("contextmenu", event => event.preventDefault(), life);
+        if (kind === "wait" && this.auto?.kind === "rest") this.stopAuto();
+      },
+    };
+    button.classList.add("pressed");
+    if (this.aim) return touch;
+    if (kind === "wait") {
+      touch.hold = { delay: WAIT_HOLD_MS, run: () => {
+        if (this.phase !== "playing" || this.modal || this.auto || this.aim || !this.snapshot) return false;
+        // Even at full health or beside an enemy, a deliberate press waits once.
+        if (restRefusal(this.snapshot)) this.play({ type: "Wait" });
+        else this.startRest();
+        return false;
+      } };
+    } else if (button.dataset.dir || kind === "attack") {
+      touch.hold = { delay: PAD_REPEAT_DELAY_MS, run: press };
     }
+    return touch;
   }
 
   private bindMapTouch(): void {
-    this.mapControl = new MapControl(this.hud.gameRoot, {
-      begin: () => {
-        if (this.phase !== "playing" || this.modal || this.stopAuto()) return;
+    // Pointer input is handled as one gesture below. Keep native keyboard/assistive activation.
+    for (const button of this.root.querySelectorAll<HTMLButtonElement>("#pad button")) {
+      button.addEventListener("click", event => {
+        if (!isPointerClick(event) && this.phase === "playing" && !this.modal && !this.stopAuto()) this.onPad(button);
+      }, { signal: this.listeners.signal });
+    }
+    this.mapControl = new MapControl(this.root, {
+      begin: event => {
+        if (this.phase !== "playing" || this.modal || !(event.target instanceof Element)) return;
+        const target = event.target;
+        if (target.closest("#pad")) {
+          const button = target.closest<HTMLButtonElement>("button");
+          if (this.stopAuto() && button?.dataset.pad !== "dash") return;
+          if (button && !button.disabled) return this.panelTouch(button);
+          if (!this.aim) return { canWalk: true, tap: () => {} };
+          return;
+        }
+        if (target.closest("#info-panel, #field") && !target.closest("button, [data-source]")) {
+          if (this.aim || this.stopAuto()) return;
+          const menu = !!target.closest("#message-strip");
+          return { canWalk: true, tap: () => { if (menu) this.openModal({ view: "menu" }); } };
+        }
+        if (!this.hud.gameRoot.contains(target) || this.stopAuto()) return;
         if (this.aim) return "aim";
         if (this.settings.tapToMove) return "walk";
       },
@@ -1164,12 +1201,12 @@ class GameApp {
       if (facing) this.step(facing, true);
       return;
     }
-    const path = knownRoute(snapshot, goal, this.goalTileId());
-    if (!path) {
-      this.hud.toast("探索した床をタップしてください。");
-      return;
-    }
+    const path = tapRoute(snapshot, goal, this.goalTileId());
     if (!path.length) {
+      if (!positionsEqual(snapshot.player.position, goal)) {
+        if (facing) this.step(facing, true);
+        return;
+      }
       if (snapshot.onStairs) this.openModal({ view: "stairs" });
       else if (underfoot(snapshot)) this.openItem({ kind: "floor" });
       return;
@@ -1199,6 +1236,10 @@ class GameApp {
     }
     const item = sourceItem(this.snapshot, source);
     if (!item) return false;
+    if (item.contents?.length) {
+      this.hud.bagHint("中身を取り出してから投げられます。");
+      return false;
+    }
     this.modal = null;
     this.directionKeys.reset();
     this.aim = { source, item };
@@ -1230,13 +1271,12 @@ class GameApp {
       return;
     }
     if (this.snapshot.player.facing !== direction && !this.play({ type: "Turn", direction }, { render: false })) return;
-    if (aim.item.category === "ammo" && aim.source.kind === "bag") this.preferredAmmo = aim.item.definitionId;
     this.play(aim.source.kind === "floor" ? { type: "ThrowFloor" } : { type: "Throw", slot: aim.source.slot });
   }
 
   private shoot(): void {
     if (!this.snapshot || this.phase !== "playing" || this.modal) return;
-    const shot = quickShot(this.snapshot, this.preferredAmmo);
+    const shot = quickShot(this.snapshot);
     if (!shot) this.hud.toast("バッグに矢がありません。");
     else this.play({ type: "Throw", slot: shot.slot });
   }
@@ -1244,7 +1284,8 @@ class GameApp {
   /** Runs a touch control; returns whether holding it down should repeat it. */
   private onPad(button: HTMLButtonElement, repeat = false): boolean {
     if (this.modal) return false;
-    const direction = button.dataset.dir as Direction | undefined;
+    const raw = button.dataset.dir as Direction | undefined;
+    const direction = raw && this.snapshot && !this.turnMode && !this.aim ? slideDirection(this.snapshot, raw, true) : raw;
     if (this.aim) {
       if (direction) this.commitThrow(direction);
       else if (button.dataset.pad === "attack" && this.aim.direction) this.commitThrow(this.aim.direction);
@@ -1301,7 +1342,7 @@ class GameApp {
     };
     this.drag = new BagDrag(this.root, {
       enabled: () => this.phase === "playing" && !this.aim && !this.auto &&
-        (!this.modal || (this.modal.view === "bag" && !this.modal.exchange)),
+        (!this.modal || (this.modal.view === "bag" && !this.modal.exchange && !this.modal.selection)),
       arm: source => this.startAim(source),
       mapDirection: point => {
         const pixel = this.canvasPoint(point);
@@ -1316,11 +1357,11 @@ class GameApp {
         if (underfoot(this.snapshot)) this.hud.bagHint("足元に道具があります。交換するには足元の枠へ。");
         else apply(dropCommand(source));
       },
-      transfer: (from, to) => {
-        if (!this.snapshot) return;
-        const command = transfer(this.snapshot, from, to);
-        if (command) apply(command);
-        else if (sourceItem(this.snapshot, from)?.id !== sourceItem(this.snapshot, to)?.id) this.hud.bagHint("その枠には移せません。");
+      operation: (from, to) => this.snapshot && dragOperation(this.snapshot, from, to),
+      transfer: (operation, to) => {
+        if (operation.kind === "blocked") this.hud.bagHint(operation.label);
+        else if (operation.kind === "fusion") this.chooseTarget({ tool: operation.tool }, to);
+        else apply(operation.command);
       },
     }, this.listeners.signal);
   }
@@ -1338,6 +1379,10 @@ class GameApp {
       return;
     }
     if (source.kind === "floor" && !underfoot(this.snapshot)) return;
+    if (this.modal?.view === "bag" && this.modal.selection) {
+      this.chooseTarget(this.modal.selection, source);
+      return;
+    }
     if (this.modal?.view === "bag" && this.modal.exchange) {
       if (source.kind === "bag") this.itemAction({ type: "ExchangeFloor", slot: source.slot });
       return;
@@ -1349,31 +1394,66 @@ class GameApp {
   private closeModal(all = false): void {
     this.drag?.cancel();
     const modal = this.modal;
-    const back = modal?.view === "item" && modal.returnTo === "bag" || modal?.view === "bag" && modal.exchange;
-    this.modal = !all && back ? { view: "bag", page: modal.page } : null;
+    const back = modal?.view === "item" && modal.returnTo === "bag" || modal?.view === "bag" && (modal.exchange || modal.selection);
+    if (!all && modal?.view === "fusion") {
+      const { tool, base } = modal.recipe;
+      this.modal = { view: "bag", page: modal.page, selection: { tool, base } };
+    } else this.modal = !all && back ? { view: "bag", page: modal.page } : null;
     this.render();
   }
 
-  /** Free rearrangements keep the bag open. Anything that spends a turn returns to play. */
+  /** Only a spent action returns to play. Haste may leave the turn counter unchanged. */
   private itemAction(command?: GameCommand): void {
     if (!command || !this.modal || !this.snapshot) return;
+    const page = "page" in this.modal ? this.modal.page : undefined;
     const result = this.play(command, { render: false });
     if (!result) return;
-    const ignored = result.events.some(event => event.type === "CommandIgnored");
-    if (!ignored && command.type !== "SortBag" && command.type !== "MoveItem") this.modal = null;
-    if (command.type === "SortBag" && this.modal?.view === "bag") this.modal.page = 0;
+    const ignored = result.events.find(event => event.type === "CommandIgnored");
+    if (!ignored) {
+      if (result.spentAction) this.modal = null;
+      else if (command.type !== "TakeItem") this.modal = { view: "bag", page: command.type === "SortBag" ? 0 : page };
+    }
     this.render();
-    if (ignored) this.hud.bagHint(result.events.find(event => event.type === "MessageAdded")?.message.text ?? "今はできません。");
-    else if (command.type === "SortBag") this.hud.bagHint("種類ごとに、強い順に並べました。");
+    if (ignored) {
+      const hint = ignored.reason === "bag-full"
+        ? command.type === "StoreItem" ? "これ以上入りません。" : "バッグに空きがありません。"
+        : "今はできません。";
+      this.hud.bagHint(result.events.find(event => event.type === "MessageAdded")?.message.text ?? hint);
+    } else if (command.type === "SortBag") this.hud.bagHint("種類ごとに、強い順に並べました。");
+    else if (command.type === "SelectAmmo") this.hud.bagHint(`「撃つ」に${quickShot(result.snapshot)?.item.name}をセットしました。`);
+    else if (!result.spentAction) {
+      const message = result.events.find(event => event.type === "MessageAdded")?.message.text;
+      if (message) this.hud.bagHint(message);
+    }
+  }
+
+  private chooseTarget(selection: Targeting, source: ItemSource): void {
+    if (!this.snapshot) return;
+    const { tool, base } = selection;
+    const item = sourceItem(this.snapshot, tool);
+    if (!item) return;
+    if (!canTarget(this.snapshot, selection, source)) {
+      this.hud.bagHint(item.effect?.type === "fuse" ? "別の武器同士か、防具同士を選んでください。" : "その道具は選べません。");
+      return;
+    }
+    const page = this.modal?.view === "bag" ? this.modal.page : undefined;
+    if (item.effect?.type === "fuse") {
+      if (base) this.openModal({ view: "fusion", recipe: { tool, base, material: source }, page });
+      else this.openModal({ view: "bag", selection: { tool, base: source }, page });
+    } else if (capacity(item)) this.itemAction({ type: "StoreItem", container: itemLocation(tool), source: itemLocation(source) });
+    else this.itemAction({ type: "ImproveItem", tool: itemLocation(tool), target: itemLocation(source) });
   }
 
   private useSelected(): void {
     if (!this.snapshot || this.modal?.view !== "item") return;
-    const { source } = this.modal;
+    const { source, page } = this.modal;
     const item = sourceItem(this.snapshot, source);
     if (!item) this.closeModal();
     else if (item.category === "ammo") this.startAim(source);
-    else this.itemAction(useCommand(source));
+    else if (source.kind !== "equipment" && targeted(item)) {
+      if (capacity(item) && item.contents?.length === capacity(item)) return this.hud.bagHint("これ以上入りません。");
+      this.openModal({ view: "bag", page, selection: { tool: source } });
+    } else this.itemAction(useCommand(source));
   }
 
   private dropSelected(): void {
@@ -1387,18 +1467,8 @@ class GameApp {
     else if (source.kind === "bag") this.itemAction({ type: "ExchangeFloor", slot: source.slot });
   }
 
-  private selectAmmo(): void {
-    if (!this.snapshot || this.modal?.view !== "item") return;
-    const item = sourceItem(this.snapshot, this.modal.source);
-    if (item?.category !== "ammo") return;
-    this.preferredAmmo = item.definitionId;
-    this.closeModal(true);
-    this.hud.toast(`「撃つ」に${item.name}をセットしました。`);
-  }
-
   private toggleTurnMode(): void {
     this.turnMode = !this.turnMode;
-    this.hud.toast(this.turnMode ? "向き固定オン：方向を押すと向きだけ変わります。" : "向き固定オフ：方向を押すと移動します。");
     this.render();
   }
 

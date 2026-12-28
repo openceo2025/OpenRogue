@@ -1,5 +1,5 @@
-import { decodeTokens } from "../core/commandCode";
-import { MAX_SESSION_COMMANDS, type GameCommand } from "../core/gameProtocol";
+import { decodeTokens, MAX_TOKEN_LENGTH } from "../core/commandCode";
+import { MAX_SESSION_COMMANDS, type GameCommand, type PriorRules } from "../core/gameProtocol";
 import type { GameSnapshot } from "../core/types";
 
 export interface RunSummary {
@@ -16,6 +16,7 @@ export interface RunIdentity {
   seed: number;
   engineVersion: string;
   contentHash: string;
+  prior?: PriorRules;
 }
 
 export interface StoredRun extends RunIdentity {
@@ -68,12 +69,15 @@ export class SuspendStore {
     try {
       raw = this.storage?.getItem(key(scenarioId));
       if (raw == null) return undefined;
-      if (raw.length > MAX_SESSION_COMMANDS * 3 + 8192) throw new Error("Oversized save.");
+      if (raw.length > MAX_SESSION_COMMANDS * MAX_TOKEN_LENGTH + 8192) throw new Error("Oversized save.");
       const meta = JSON.parse(raw);
       const { format, version, seed, engineVersion, contentHash } = meta;
       if (format !== FORMAT || meta.scenarioId !== scenarioId || !Number.isInteger(seed) || seed < 0 || seed > 0xffffffff
         || typeof engineVersion !== "string" || typeof contentHash !== "string") throw new Error("Invalid save.");
-      const identity = { scenarioId, seed, engineVersion, contentHash };
+      const { prior } = meta;
+      if (prior !== undefined && (!prior || !Number.isSafeInteger(prior.count) || prior.count < 0 || prior.count > MAX_SESSION_COMMANDS
+        || typeof prior.hash !== "string" || !/^[a-f0-9]{8}$/.test(prior.hash))) throw new Error("Invalid historical rules.");
+      const identity = { scenarioId, seed, engineVersion, contentHash, ...(prior && { prior }) };
       if (version === 1 && typeof meta.before === "string") {
         const legacyTail = this.storage?.getItem(key(scenarioId, "tail"));
         if (legacyTail == null) throw new Error("Missing current floor.");
@@ -94,7 +98,7 @@ export class SuspendStore {
   }
 
   static commands(run: StoredRun): GameCommand[] {
-    if (run.damaged || run.tokens.length > MAX_SESSION_COMMANDS * 3) throw new Error("Invalid command history.");
+    if (run.damaged || run.tokens.length > MAX_SESSION_COMMANDS * MAX_TOKEN_LENGTH) throw new Error("Invalid command history.");
     const commands = decodeTokens(run.tokens);
     if (commands.length > MAX_SESSION_COMMANDS) throw new Error("Too many commands.");
     return commands;
@@ -115,7 +119,8 @@ export class SuspendStore {
     const previous = this.check(scenarioId, expected);
     if (previous !== "current") return { status: previous };
     const revision = (expected?.revision ?? 0) + 1;
-    const payload = { format: FORMAT, version: VERSION, scenarioId, seed, contentHash, engineVersion, tokens, summary, revision };
+    const next = { scenarioId, seed, contentHash, engineVersion, ...(identity.prior && { prior: identity.prior }), tokens, summary, revision };
+    const payload = { format: FORMAT, version: VERSION, ...next };
     const raw = JSON.stringify({ ...payload, check: checksum(JSON.stringify(payload)) });
     try {
       this.storage!.setItem(key(scenarioId), raw);
@@ -124,7 +129,7 @@ export class SuspendStore {
       return { status: "failed" };
     }
     if (expected?.legacyTail !== undefined || expected?.damaged) this.retireLegacy(scenarioId);
-    return { status: "saved", run: { scenarioId, seed, contentHash, engineVersion, tokens, summary, revision, raw } };
+    return { status: "saved", run: { ...next, raw } };
   }
 
   /** Called synchronously before any victory or defeat animation. */

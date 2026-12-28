@@ -1,3 +1,4 @@
+import { ART_FACINGS, facingStart, frameLabel, framesPerFacing } from "../directionalArt";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -35,6 +36,26 @@ function packOf(workbook: Workbook) {
 const keys = (rows: string[]) => rows.map((line) => [...line].map((key) => (key === "." ? undefined : key)));
 
 describe("editing workbooks", () => {
+  it("round-trips eight independent character facings through the sheet, text and runtime", () => {
+    const book = testWorkbook();
+    const drawing: Drawing = {
+      directions: 8, size: 4, frames: Array.from({ length: 8 }, () => TEST_FRAMES.map(keys)).flat(),
+    };
+    setDrawing(book, "player", 1, drawing);
+    expect(getDrawing(book, "player", 1)).toEqual(drawing);
+    expect(parseDrawing(formatDrawing(drawing))).toEqual(drawing);
+    const art = packOf(book).art["player-001"];
+    expect(art.frameRate).toBe(2);
+    expect(framesPerFacing(art)).toBe(2);
+    expect(ART_FACINGS.map(d => facingStart(art, d))).toEqual([0, 2, 4, 6, 8, 10, 12, 14]);
+    expect(frameLabel(drawing, 13)).toBe("東 2 / 2");
+    expect(() => setDrawing(book, "item", 1, drawing)).toThrow(/Only players/);
+    expect(() => setDrawing(book, "player", 1, { ...drawing, frames: drawing.frames.slice(2) })).toThrow(/8 or 16/);
+    const sheet = book.sheets.find(s => s.name === "player-art-001")!;
+    sheet.rows.find(row => row[0] === "frames")![1] = 7;
+    expect(() => packOf(book)).toThrow(/Eight directions/);
+  });
+
   it("writes the shipped default workbook back with the same content, and a second time byte for byte", () => {
     const text = readFileSync(resolve("public/content/default/default.fods"), "utf8");
     const workbook = parseFods(text, "default.fods");

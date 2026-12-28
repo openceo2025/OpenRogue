@@ -3,7 +3,7 @@ import { GameEngine } from "../core/GameEngine";
 import { directionToward } from "../core/geometry";
 import { loadTestContent, smallGrid, withChanges, type Row } from "../core/fixtures/testWorkbooks";
 import { chartFrame, chartPoint } from "./chart";
-import { cycle, knownRoute, landmarks, mayContinueRoute, routeWarning } from "./route";
+import { cycle, knownRoute, landmarks, mayContinueRoute, routeWarning, tapRoute } from "./route";
 
 const STAIRS = "tile-003";
 const exit = { x: 3, y: 3 };
@@ -141,5 +141,28 @@ describe("known routes", () => {
     const atItem = game([["item", 1, 2, 1]]).snapshot();
     atItem.player.position = east;
     expect(landmarks(atItem, STAIRS).items).toEqual([]);
+  });
+});
+
+describe("tapping toward unreachable points", () => {
+  it("finishes at the nearest explored floor and never redirects to stairs", () => {
+    const snapshot = game().snapshot();
+    expect(tapRoute(snapshot, { x: 4, y: 1 }, STAIRS)).toEqual([east, { x: 3, y: 1 }]);
+    const approach = tapRoute(snapshot, { x: 8, y: 8 }, STAIRS);
+    expect(approach).toHaveLength(2);
+    expect([{ x: 3, y: 2 }, { x: 2, y: 3 }]).toContainEqual(approach.at(-1));
+    expect(tapRoute(snapshot, exit, STAIRS)).toEqual(knownRoute(snapshot, exit, STAIRS));
+    expect(tapRoute(snapshot, { x: 0, y: 1 }, STAIRS)).toEqual([]);
+    expect(tapRoute(snapshot, { x: -2, y: 2 }, STAIRS)).toEqual([{ x: 1, y: 2 }]);
+  });
+
+  it("does not inspect what is behind a dark strip, including isolated explored islands", () => {
+    const snapshot = game().snapshot();
+    snapshot.explored[1] = snapshot.explored[2] = snapshot.explored[3] = "01010";
+    const goal = { x: 3, y: 2 };
+    expect(knownRoute(snapshot, goal, STAIRS)).toBeUndefined();
+    expect(tapRoute(snapshot, goal, STAIRS)).toEqual([{ x: 1, y: 2 }]);
+    snapshot.map.cells[2][2] = "tile-002";
+    expect(tapRoute(snapshot, goal, STAIRS)).toEqual([{ x: 1, y: 2 }]);
   });
 });

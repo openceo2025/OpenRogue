@@ -7,6 +7,8 @@ import type {
   GameMessage,
   GameSnapshot,
   InventoryItem,
+  ItemLocation,
+  LooseItem,
   ItemEffectType,
   Position,
   Progress,
@@ -14,7 +16,7 @@ import type {
   StatusType,
 } from "./types";
 
-export const ENGINE_VERSION = "0.15.0";
+export const ENGINE_VERSION = "0.16.0";
 export const GAME_SAVE_VERSION = 3;
 export const GAME_REPLAY_VERSION = 3;
 export const DEFAULT_GAME_SEED = 0x6d2b79f5;
@@ -25,6 +27,7 @@ export const MAX_SESSION_MESSAGES = 200;
 export const DEFAULT_BAG_SIZE = 20;
 export const MAX_BAG_SIZE = 40;
 export const MAX_STACK = 99;
+export const MAX_STORAGE = 8;
 export const THROW_RANGE = 10;
 export const THROW_DAMAGE = 2;
 /** Turns per point of fullness lost when the player record leaves `hungerTurns` empty. */
@@ -47,6 +50,11 @@ export type GameCommand =
   | { type: "Wait" }
   | { type: "Descend" }
   | { type: "UseItem"; slot: number }
+  | { type: "SelectAmmo"; slot: number }
+  | { type: "ImproveItem"; tool: LooseItem; target: ItemLocation }
+  | { type: "FuseItems"; tool: LooseItem; target: ItemLocation; material: ItemLocation }
+  | { type: "StoreItem"; container: LooseItem; source: ItemLocation }
+  | { type: "TakeItem"; container: LooseItem; index: number }
   | { type: "DropItem"; slot: number }
   | { type: "Unequip"; slot: EquipmentSlot; to?: number }
   | { type: "DropEquipment"; slot: EquipmentSlot }
@@ -182,6 +190,19 @@ export interface ItemUpgradedEvent extends DomainEventBase {
   itemId: string;
   slot: EquipmentSlot;
   plus: number;
+  materialId?: string;
+}
+
+export interface StorageChangedEvent extends DomainEventBase {
+  type: "StorageChanged";
+  containerId: string;
+  itemId: string;
+  operation: "store" | "take";
+}
+
+export interface AmmoSelectedEvent extends DomainEventBase {
+  type: "AmmoSelected";
+  itemId: string;
 }
 
 /** An item placed on the floor, dropped by the player or left behind by a defeated enemy. */
@@ -302,6 +323,8 @@ export type GameEvent =
   | ItemEquippedEvent
   | ItemUnequippedEvent
   | ItemUpgradedEvent
+  | StorageChangedEvent
+  | AmmoSelectedEvent
   | ItemDroppedEvent
   | StatChangedEvent
   | EntitySpawnedEvent
@@ -337,6 +360,7 @@ export interface SerializableGameState {
   entities: EntityInstance[];
   inventory: InventoryItem[];
   bagSlots?: number[];
+  ammoId?: string;
   equipment: Equipment;
   progress: Progress;
   messages: GameMessage[];
@@ -354,12 +378,21 @@ export interface SerializableGameState {
 }
 
 export interface GameCommandResult {
+  /** Also true on the first of two hasted actions. */
+  spentAction: boolean;
   command: GameCommand;
   events: GameEvent[];
   snapshot: GameSnapshot;
 }
 
+/** Replay exactly this many old commands before switching to the current workbook and rules. */
+export interface PriorRules {
+  hash: string;
+  count: number;
+}
+
 interface SessionMetadata {
+  prior?: PriorRules;
   engineVersion: string;
   contentPackId: string;
   contentPackSchemaVersion: number;

@@ -685,7 +685,10 @@ function toPixelArt(drawing: ArtDefinition, palette: Map<string, string>): Pixel
       }),
     ),
   );
-  return { size: drawing.size, frameRate: drawing.frameRate, palette: keys.map((key) => palette.get(key) as string), frames };
+  return {
+    size: drawing.size, frameRate: drawing.frameRate, palette: keys.map((key) => palette.get(key) as string), frames,
+    ...(drawing.directions && { directions: drawing.directions }),
+  };
 }
 
 function numberSets(units: Units): Map<ListKind, Set<number>> {

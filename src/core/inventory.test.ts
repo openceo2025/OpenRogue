@@ -58,7 +58,7 @@ describe("bag and floor actions", () => {
     check();
   });
 
-  it("exchanges without a spare slot and uses an item beneath a full bag for exactly one turn each", () => {
+  it("exchanges for free without a spare slot and spends one action using the floor item", () => {
     const { g, check } = room(1);
     g.movePlayer("east");
     g.movePlayer("east");
@@ -67,10 +67,10 @@ describe("bag and floor actions", () => {
     const swapped = g.dispatch({ type: "ExchangeFloor", slot: 0 }).snapshot;
     expect(swapped.inventory[0].name).toBe("Saber");
     expect(underfoot(swapped)?.name).toBe("Life");
-    expect(swapped.turn).toBe(first.turn + 1);
+    expect(swapped.turn).toBe(first.turn);
     const used = g.dispatch({ type: "UseFloor" }).snapshot;
     expect(used.player.stats?.maxHp).toBe(15);
-    expect(used.turn).toBe(first.turn + 2);
+    expect(used.turn).toBe(first.turn + 1);
     expect(underfoot(used)).toBeUndefined();
     expect(used.inventory[0].name).toBe("Saber");
     check();
@@ -85,7 +85,7 @@ describe("bag and floor actions", () => {
     expect(after.equipment.weapon?.name).toBe("Saber");
     expect(underfoot(after)?.id).toBe(before.equipment.weapon?.id);
     expect(after.inventory).toEqual(before.inventory);
-    expect(after.turn).toBe(before.turn + 1);
+    expect(after.turn).toBe(before.turn);
     check();
   });
 

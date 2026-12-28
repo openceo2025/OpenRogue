@@ -41,6 +41,30 @@ describe("field contacts", () => {
     expect(contacts(snapshot)).toEqual([]);
   });
 
+  it("offers a free turn for a clear shot, never through fog, corners or a nearer enemy", () => {
+    const defaults = withChanges(book => {
+      book.items.set(1, { name: "Arrow", category: "ammo", attack: 3, count: 4 });
+      book.grids.set(1, smallGrid({ placements: [["enemy", 1, 3, 1], ["item", 1, 1, 2]] }));
+    });
+    const engine = new GameEngine(loadTestContent({ defaults }).catalog, "scenario-001", { seed: 11 });
+    const snapshot = engine.snapshot();
+    expect(nextTarget(contacts(snapshot))).toBeUndefined();
+    snapshot.inventory = engine.movePlayer("south").snapshot.inventory;
+    const [right] = contacts(snapshot);
+    expect(right).toMatchObject({ distance: 2, direction: "east", reachable: false, aimable: true, inLine: false });
+    expect(nextTarget(contacts(snapshot))?.direction).toBe("east");
+    snapshot.player.facing = "east";
+    expect(contacts(snapshot)[0].inLine).toBe(true);
+    expect(nextTarget(contacts(snapshot))).toBeUndefined();
+    snapshot.player.facing = "south";
+    snapshot.visible[1] = "01010";
+    expect(nextTarget(contacts(snapshot))).toBeUndefined();
+    snapshot.visible[1] = "01110";
+    snapshot.entities.push({ ...right.enemy, id: "nearby", position: { x: 2, y: 1 } });
+    expect(contacts(snapshot).find(e => e.distance === 2)?.aimable).toBe(false);
+    expect(nextTarget(contacts(snapshot))?.enemy.id).toBe("nearby");
+  });
+
   it("does not turn to a lone enemy that is already targeted", () => {
     const snapshot = game().snapshot();
     snapshot.visible[1] = "01000";

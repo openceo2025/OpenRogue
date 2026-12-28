@@ -237,6 +237,9 @@ export function findContentProblems(pack: ContentPack): string[] {
         ["enemy", floor.enemySpawns, floor.enemies],
         ["item", floor.itemSpawns, floor.items],
       ] as const;
+      if (floor.dropRate !== undefined && (!Number.isInteger(floor.dropRate) || floor.dropRate < 0 || floor.dropRate > 100)) {
+        problems.push(`Scenario ${scenario.id} has a floor whose dropRate is outside 0 to 100.`);
+      }
       if (floor.spawnTurns !== undefined) {
         if (!Number.isInteger(floor.spawnTurns) || floor.spawnTurns < 1) problems.push(`Scenario ${scenario.id} has a floor whose spawnTurns is below 1.`);
         if (!Number.isInteger(floor.spawnCap) || (floor.spawnCap ?? -1) < 0) problems.push(`Scenario ${scenario.id} has a floor whose spawnCap is missing or below 0.`);
@@ -260,6 +263,9 @@ export function findContentProblems(pack: ContentPack): string[] {
 
 function pixelArtProblem(art: PixelArt): string | undefined {
   if (art.frames.length === 0) return "has no frames.";
+  if (art.directions !== undefined && (art.directions !== 8 || ![8, 16].includes(art.frames.length))) {
+    return "needs one or two frames for each of eight directions.";
+  }
   if (!Number.isInteger(art.frameRate) || art.frameRate < 1) return "has a frame rate below 1.";
   for (const frame of art.frames) {
     if (frame.length !== art.size || frame.some((row) => row.length !== art.size)) return `has a frame that is not ${art.size}×${art.size}.`;

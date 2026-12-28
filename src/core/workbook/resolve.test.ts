@@ -69,7 +69,20 @@ describe("default and override workbooks", () => {
     expect(shaft).toMatchObject({ name: "果てなき縦穴", listed: true });
     expect(shaft?.floors).toHaveLength(99);
     expect(catalog.sceneArtKeys("scenario-002").filter((key) => !pack.art[key])).toEqual([]);
-    expect(pack.art["player-001"].frames.length).toBeGreaterThan(1);
+    const actors = new Set(["player-001", "player-002", ...Array.from({ length: 29 }, (_, i) =>
+      "enemy-" + String(i + 1).padStart(3, "0"))]);
+    for (const id of actors) {
+      const art = pack.art[id];
+      expect(art.directions, id).toBe(8);
+      expect(art.frames, id).toHaveLength(16);
+      expect(new Set(art.frames.map(frame => JSON.stringify(frame))).size, id).toBe(16);
+    }
+    const practice = new GameEngine(catalog, "scenario-003").snapshot();
+    expect(practice.bagSize).toBe(new GameEngine(catalog, "scenario-001").snapshot().bagSize);
+    expect(practice.bagSize).toBe(20);
+    expect(practice.entities.filter(e => e.item?.effect?.type === "fuse")).toHaveLength(2);
+    expect(practice.entities.some(e => e.item?.effect?.type === "store")).toBe(true);
+    expect(practice.entities.filter(e => e.item?.category === "ammo")).toHaveLength(2);
     expect(pack.entities.filter((entity) => entity.item?.category === "weapon").length).toBeGreaterThanOrEqual(3);
     for (const source of Object.values(pack.audio)) expect(existsSync(resolve("public", source.url.slice(1)))).toBe(true);
   });
@@ -288,6 +301,8 @@ describe("default and override workbooks", () => {
   it("reads natural spawns, with spawnCap as many as enemies when empty, and reports floors where none could appear", () => {
     const floor = (fields: Partial<FloorRow>) => override((book) => book.floors.push({ scenario: 1, floor: 1, map: 1, enemySpawns: [[1, 1]], ...fields }));
     const read = (fields: Partial<FloorRow>) => loadTestContent({ override: floor(fields) });
+    expect(read({ dropRate: 0 }).catalog.scenarios.get("scenario-001")?.floors[0].dropRate).toBe(0);
+    expect(read({ dropRate: 101 }).report.fallbacks[0].issues[0]).toMatchObject({ cell: "D2" });
 
     expect(read({ enemies: 2, spawnTurns: 30 }).catalog.scenarios.get("scenario-001")?.floors[0]).toMatchObject({ spawnTurns: 30, spawnCap: 2 });
     expect(read({ enemies: 0, spawnTurns: 30, spawnCap: 4 }).catalog.scenarios.get("scenario-001")?.floors[0]).toMatchObject({ spawnTurns: 30, spawnCap: 4 });
@@ -458,6 +473,16 @@ describe("default and override workbooks", () => {
 
     expect(catalog.entities.get("item-002")?.item).toEqual({ category: "weapon", attack: 3, critical: 10, description: "A trusty blade." });
     expect(report.fallbacks[0].issues.map((issue) => issue.message)).toEqual(['"effect" is only used by consumable, herb, scroll, or food items.']);
+  });
+
+  it.each([["store", 8], ["fuse", 99]] as const)("checks %s bounds and retains the original item on an invalid override", (effect, max) => {
+    const read = (amount: number) => loadTestContent({ override: override(book => book.items.set(1, herb({ effect, amount }))) });
+    expect(read(max).catalog.entities.get("item-001")?.item?.effect).toEqual({ type: effect, amount: max });
+    for (const bad of [0, max + 1]) {
+      const { report, catalog } = read(bad);
+      expect(report.fallbacks[0].issues[0]).toMatchObject({ cell: "D2" });
+      expect(catalog.entities.get("item-001")?.item?.effect?.type).toBe("heal");
+    }
   });
 
   it("reads optional arrow stacks and new effect categories, with cell-level fallback", () => {

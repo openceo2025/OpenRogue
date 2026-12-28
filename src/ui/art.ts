@@ -1,3 +1,4 @@
+import { framesPerFacing } from "../core/directionalArt";
 import type { ContentPack, PixelArt } from "../core/types";
 
 export type ArtRole = "player" | "enemy" | "item" | "tile";
@@ -81,10 +82,11 @@ export class ArtLibrary {
     const art = this.art(artKey, role);
     let url = this.urls.get(art);
     if (!url) {
-      url = this.strip(art).toDataURL("image/png");
+      const front = art.directions ? { ...art, frames: art.frames.slice(0, framesPerFacing(art)) } : art;
+      url = this.strip(front).toDataURL("image/png");
       this.urls.set(art, url);
     }
-    const frames = art.frames.length;
+    const frames = framesPerFacing(art);
     const style = `--px:${size}px;--frames:${frames};--duration:${(frames / art.frameRate).toFixed(3)}s;background-image:url(${url})`;
     return `<span class="sprite${frames > 1 ? " animated" : ""}" style="${style}" aria-hidden="true"></span>`;
   }

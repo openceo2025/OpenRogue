@@ -135,7 +135,7 @@ describe("thrown items and projectiles", () => {
   it("keeps schema and workbook choices in sync", () => {
     expect(GAME_SAVE_VERSION).toBe(3);
     expect(schema.$defs.itemProperties.properties.category.enum).toEqual(ITEM_CATEGORIES);
-    expect(schema.$defs.inventoryItem.properties.category.enum).toEqual(ITEM_CATEGORIES);
+    expect(schema.$defs.commonItem.properties.category.enum).toEqual(ITEM_CATEGORIES);
     expect(schema.$defs.effect.properties.type.enum).toEqual(ITEM_EFFECTS);
   });
 });

@@ -104,7 +104,7 @@
     <table:content-validation table:name="list_enemies_ai" table:condition="of:cell-content-is-in-list(&quot;chaser&quot;;&quot;wander&quot;;&quot;guard&quot;)" table:allow-empty-cell="true" table:display-list="unsorted" table:base-cell-address="enemies.A1"><table:error-message table:message-type="stop" table:display="true"><text:p>Choose chaser, wander, guard.</text:p></table:error-message></table:content-validation>
     <table:content-validation table:name="list_maps_generator" table:condition="of:cell-content-is-in-list(&quot;fixed&quot;;&quot;rooms&quot;)" table:allow-empty-cell="true" table:display-list="unsorted" table:base-cell-address="maps.A1"><table:error-message table:message-type="stop" table:display="true"><text:p>Choose fixed, rooms.</text:p></table:error-message></table:content-validation>
     <table:content-validation table:name="list_items_category" table:condition="of:cell-content-is-in-list(&quot;consumable&quot;;&quot;herb&quot;;&quot;scroll&quot;;&quot;food&quot;;&quot;ammo&quot;;&quot;weapon&quot;;&quot;armor&quot;)" table:allow-empty-cell="true" table:display-list="unsorted" table:base-cell-address="items.A1"><table:error-message table:message-type="stop" table:display="true"><text:p>Choose consumable, herb, scroll, food, ammo, weapon, armor.</text:p></table:error-message></table:content-validation>
-    <table:content-validation table:name="list_items_effect" table:condition="of:cell-content-is-in-list(&quot;heal&quot;;&quot;attackUp&quot;;&quot;defenseUp&quot;;&quot;maxHpUp&quot;;&quot;weaponUp&quot;;&quot;armorUp&quot;;&quot;teleport&quot;;&quot;blast&quot;;&quot;reveal&quot;;&quot;food&quot;;&quot;sleep&quot;;&quot;confuse&quot;;&quot;slow&quot;;&quot;haste&quot;;&quot;paralyze&quot;)" table:allow-empty-cell="true" table:display-list="unsorted" table:base-cell-address="items.A1"><table:error-message table:message-type="stop" table:display="true"><text:p>Choose heal, attackUp, defenseUp, maxHpUp, weaponUp, armorUp, teleport, blast, reveal, food, sleep, confuse, slow, haste, paralyze.</text:p></table:error-message></table:content-validation>
+    <table:content-validation table:name="list_items_effect" table:condition="of:cell-content-is-in-list(&quot;heal&quot;;&quot;attackUp&quot;;&quot;defenseUp&quot;;&quot;maxHpUp&quot;;&quot;weaponUp&quot;;&quot;armorUp&quot;;&quot;fuse&quot;;&quot;store&quot;;&quot;teleport&quot;;&quot;blast&quot;;&quot;reveal&quot;;&quot;food&quot;;&quot;sleep&quot;;&quot;confuse&quot;;&quot;slow&quot;;&quot;haste&quot;;&quot;paralyze&quot;)" table:allow-empty-cell="true" table:display-list="unsorted" table:base-cell-address="items.A1"><table:error-message table:message-type="stop" table:display="true"><text:p>Choose heal, attackUp, defenseUp, maxHpUp, weaponUp, armorUp, fuse, store, teleport, blast, reveal, food, sleep, confuse, slow, haste, paralyze.</text:p></table:error-message></table:content-validation>
    </table:content-validations>
    <table:table table:name="README">
     <table:table-column table:style-name="co1"/>
@@ -144,6 +144,15 @@
     <table:table-row>
      <table:table-cell office:value-type="string"><text:p>状態異常　effect に sleep（眠り）、confuse（混乱）、slow（鈍足）、haste（倍速）、paralyze（かなしばり）、amount に持続ターン数（1〜99）。草は飲むと自分、投げて当てると敵、巻物は倍速なら自分、それ以外は見える敵全員に効きます。</text:p></table:table-cell>
     </table:table-row>
+    <table:table-row>
+     <table:table-cell office:value-type="string"><text:p>方向別の絵　主人公と敵の絵で directions を 8 にすると、南・南西・西・北西・北・北東・東・南東の順に各1コマか2コマで描けます。空欄なら従来どおりのアニメーションです。</text:p></table:table-cell>
+    </table:table-row>
+    <table:table-row>
+     <table:table-cell office:value-type="string"><text:p>合成と収納　items の effect に fuse（合成）または store（収納）を指定できます。amount は合成時に足す強さ（1〜99）または収納数（1〜8）です。</text:p></table:table-cell>
+    </table:table-row>
+    <table:table-row>
+     <table:table-cell office:value-type="string"><text:p>ドロップ　enemies の drop に道具番号、dropChance に確率（1〜100％）を指定します。floors の dropRate を書いた階ではそちらを優先します（0〜100％）。</text:p></table:table-cell>
+    </table:table-row>
    </table:table>
    <table:table table:name="workbook" table:protected="true">
     <table:table-column table:style-name="co2"/>
@@ -176,15 +185,16 @@
     </table:table-row>
    </table:table>
    <table:table table:name="floors" table:protected="true">
-    <table:table-column table:style-name="co10" table:default-cell-style-name="ceOpen" table:number-columns-repeated="37"/>
+    <table:table-column table:style-name="co10" table:default-cell-style-name="ceOpen" table:number-columns-repeated="38"/>
     <table:table-column table:style-name="co9" table:default-cell-style-name="ceOpen"/>
-    <table:table-column table:style-name="co10" table:default-cell-style-name="ceOpen" table:number-columns-repeated="986"/>
+    <table:table-column table:style-name="co10" table:default-cell-style-name="ceOpen" table:number-columns-repeated="985"/>
     <table:table-row>
      <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>scenario</text:p></table:table-cell>
      <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>floor</text:p></table:table-cell>
      <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>map</text:p></table:table-cell>
      <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>spawnTurns</text:p></table:table-cell>
      <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>spawnCap</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>dropRate</text:p></table:table-cell>
      <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>enemies</text:p></table:table-cell>
      <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>enemy</text:p></table:table-cell>
      <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>weight</text:p></table:table-cell>
