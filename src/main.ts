@@ -167,10 +167,15 @@ class GameApp {
     const life = { signal: this.listeners.signal };
     window.addEventListener("resize", () => this.hud.repaintTitle(), life);
     this.hud.compact.addEventListener("change", () => this.render(), life);
-    window.addEventListener("storage", event => {
-      if (event.key === null || event.key.startsWith("open-rogue.run.")) this.checkStorage();
+    window.addEventListener("storage", ({ key, oldValue, newValue }) => {
+      // Ending a run removes its slot first, then writes the record. Both affect the picker,
+      // even when the player has a different dungeon selected in this tab.
+      const record = key !== null && BestRecords.isStorageKey(key);
+      if (key === null || record || key.startsWith("open-rogue.run.")) {
+        this.checkStorage(record || oldValue === null || newValue === null);
+      }
     }, life);
-    window.addEventListener("pageshow", () => this.checkStorage(), life);
+    window.addEventListener("pageshow", event => this.checkStorage(event.persisted), life);
     document.addEventListener("visibilitychange", () => {
       if (document.hidden) this.cancelInput();
       else this.checkStorage();
@@ -394,17 +399,18 @@ class GameApp {
     this.hud.showTitleNotice("別の画面で冒険が更新されました。最新の記録を読み直しました。");
   }
 
-  private checkStorage(): void {
+  private checkStorage(refreshList = false): void {
     if ("trial" in this.mode || ("studioOpen" in this.mode && this.mode.studioOpen())) return;
     if (this.phase === "playing" && this.saving && this.suspends.check(this.scenarioId, this.saving) === "conflict") {
       this.staleTab();
     } else if (this.phase === "title") {
       const next = this.suspends.load(this.scenarioId);
-      if (next?.raw !== this.stored?.raw || next?.legacyTail !== this.stored?.legacyTail) {
+      const changed = next?.raw !== this.stored?.raw || next?.legacyTail !== this.stored?.legacyTail;
+      if (changed) {
         this.stored = next;
         this.confirmingDiscard = false;
-        this.showTitle();
       }
+      if (changed || refreshList) this.showTitle();
     }
   }
 

@@ -5,6 +5,19 @@ import { MemoryStorage } from "./memoryStorage";
 const ended = (status: "won" | "lost", floor: number, level: number, turn: number): EndedRun => ({ status, floor, turn, progress: { level } });
 
 describe("best records", () => {
+  it("recognizes record changes from another tab separately from updates to a suspended run", () => {
+    const storage = new MemoryStorage();
+    const title = new BestRecords("scenario-001", storage);
+    const play = new BestRecords("scenario-001", storage);
+    play.update("scenario-003", ended("won", 2, 2, 27));
+    expect(BestRecords.isStorageKey(storage.key(0)!)).toBe(true);
+    expect(BestRecords.isStorageKey("open-rogue.best-record")).toBe(true);
+    expect(BestRecords.isStorageKey("open-rogue.run.scenario-003.meta")).toBe(false);
+    expect(title.read("scenario-003")?.clears).toBe(1);
+    play.update("scenario-003", ended("won", 2, 2, 38));
+    expect(title.read("scenario-003")).toMatchObject({ clears: 2, fastestClear: 27 });
+  });
+
   it("keeps a record for each scenario", () => {
     const records = new BestRecords("scenario-001", new MemoryStorage());
     records.update("scenario-002", ended("lost", 3, 4, 200));

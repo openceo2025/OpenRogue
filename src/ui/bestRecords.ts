@@ -26,6 +26,10 @@ export class BestRecords {
     private readonly storage: Storage | undefined | null = browserStorage(),
   ) {}
 
+  static isStorageKey(key: string): boolean {
+    return key === LEGACY_KEY || key.startsWith(LEGACY_KEY + ".");
+  }
+
   /** A scenario's record. The start scenario also reads the record kept before scenarios could be chosen. */
   read(scenarioId: string): BestRecord | undefined {
     try {
