@@ -1,3 +1,4 @@
+import { GROUPS, HAZARDS, ROLES, TRAITS, ABILITIES, keysOf } from "../adventure";
 import { escapeXml, type CellValue, type FodsWriteOptions, type Sheet } from "./fods";
 import {
   ART_KINDS,
@@ -41,9 +42,12 @@ interface SheetLayout {
 const COLUMN_COUNT = 1024;
 const LIST_WIDTHS: Record<string, string> = { no: "1.2cm", name: "3.8cm", objective: "9cm", description: "9cm", note: "7cm" };
 const LISTED_VALUES: Record<string, Record<string, readonly string[]>> = {
-  [LIST_SHEETS.enemy]: { ai: ENEMY_AI },
+  [LIST_SHEETS.enemy]: { ai: ENEMY_AI, ability: keysOf(ABILITIES), lineage: ["line","single","unique"] },
+  [LIST_SHEETS.player]: { role: keysOf(ROLES), sex: ["male","female"], trait: keysOf(TRAITS) },
+  [LIST_SHEETS.trap]: { hazard: keysOf(HAZARDS) },
+  [LIST_SHEETS.sound]: { wave: ["sine","triangle","square","sawtooth"] },
   [LIST_SHEETS.map]: { generator: MAP_GENERATORS },
-  [LIST_SHEETS.item]: { category: ITEM_CATEGORIES, effect: ITEM_EFFECTS },
+  [LIST_SHEETS.item]: { category: ITEM_CATEGORIES, effect: ITEM_EFFECTS, group: keysOf(GROUPS) },
 };
 
 /**

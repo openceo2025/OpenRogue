@@ -1,3 +1,8 @@
+import { escapeHtml } from "./html";
+import { bindGuide, guideHtml } from "./guide";
+import { actorAction, areaName, careerHtml, homecoming, journalHtml, nearCache, neighbors, visitHtml, type KingdomModal } from "./kingdom";
+import { GROUPS } from "../core/adventure";
+import type { ContentCatalog } from "../core/content";
 import { describeItem, itemCategoryLabel, itemDisplayName, itemSummary, throwSummary } from "../core/itemText";
 import { bagItem, capacity, stackIndex, underfoot, upgradedPlus } from "../core/inventory";
 import { STATUS_TYPES, actionCount, isStatus } from "../core/status";
@@ -5,10 +10,11 @@ import { EFFECT_RULES, ITEM_KINDS } from "../core/itemRules";
 import { visibleFlight } from "../core/throwing";
 import { playerHitChance } from "../core/melee";
 import {
-  canTarget, quickShot, readSource, sourceItem, targeted, type Fusion, type ItemSource, type Targeting, type ThrowAim,
+  aimedEffect, aimGuide, canTarget, quickShot, readSource, sourceItem, targeted, type Fusion, type ItemSource, type Targeting, type ThrowAim,
 } from "./bagActions";
 import type { EquipmentSlot, GameMessage, GameSnapshot, InventoryItem, Position } from "../core/types";
-import { formatWorkbookIssue, type WorkbookReport } from "../core/workbook/resolve";
+import { problemHtml } from "./workbookHelp";
+import type { WorkbookReport } from "../core/workbook/resolve";
 import { positionsEqual } from "../core/geometry";
 import { drawChart } from "./chart";
 import { ARROWS, contacts, nextTarget, type EnemyRows } from "./field";
@@ -20,6 +26,8 @@ import { ANIMATION_SPEED_CHOICES, KEY_CHORD_CHOICES, type Settings } from "./set
 import type { RunSummary } from "./suspend";
 
 export type ModalState =
+  | KingdomModal
+  | { view:"guide"; fromTitle?:boolean }
   | { view: "item"; source: ItemSource; returnTo?: "bag"; page?: number }
   | { view: "bag"; page?: number; exchange?: boolean; selection?: Targeting }
   | { view: "fusion"; page?: number; recipe: Fusion }
@@ -54,10 +62,13 @@ export interface TitleView {
   resume?: TitleResume;
   /** Every scenario offered; the picker is shown only when there is more than one. */
   scenarios: TitleScenario[];
+  extras?: import("../core/types").ScenarioDefinition[];
+  storedExtras?:Set<string>;
   selectedId: string;
 }
 
 export interface HudView {
+  scenarioId?: string;
   snapshot: GameSnapshot;
   seed: number;
   modal: ModalState | null;
@@ -74,6 +85,7 @@ export interface HudView {
 }
 
 interface HudOptions {
+  catalog: ContentCatalog;
   library: ArtLibrary;
   /** Enemy rows for the hit chances in the battle panel. */
   enemies: EnemyRows;
@@ -137,6 +149,7 @@ export class Hud {
       <header id="status-bar"></header>
       <main id="stage">
         <div id="game-root"></div>
+        <button id="travel-book" type="button" data-action="journal" aria-label="旅の記録を開く" hidden></button>
         <div id="banner" aria-live="polite"></div>
         ${this.options.trial ? `<button type="button" id="studio-return" data-action="to-title">
           <span>試遊中</span> 工房へ戻る
@@ -196,23 +209,33 @@ export class Hud {
   setWorkbook(report: WorkbookReport, assetNotes: string[]): void {
     const problems = [
       ...report.fallbacks.flatMap((fallback) =>
-        fallback.issues.map((issue) => ({ label: `${fallback.id}：初期データを使用`, text: formatWorkbookIssue(issue) })),
+        fallback.issues.map((issue) => problemHtml(`${fallback.id} は初期データを使用`,issue)),
       ),
-      ...report.warnings.map((issue) => ({ label: "無視", text: formatWorkbookIssue(issue) })),
-      ...assetNotes.map((text) => ({ label: "ファイル", text })),
+      ...report.warnings.map((issue) => problemHtml("上書きを見送りました",issue)),
+      ...assetNotes.map((text) => `<li><strong>ファイル</strong> ${escapeHtml(text)}</li>`),
     ];
     this.workbookProblems = problems.length;
     const overrides = report.overrides.length;
     this.workbookHtml = `
       <p>上書き ${overrides}件を使用中 · ${problems.length === 0 ? "問題なし" : `問題 ${problems.length}件`}</p>
       ${overrides > 0 ? `<p class="hint">上書き：${escapeHtml(report.overrides.join(", "))}</p>` : ""}
-      ${problems.length > 0 ? `<ul class="problems">${problems.map((problem) => `<li><strong>${escapeHtml(problem.label)}</strong> ${escapeHtml(problem.text)}</li>`).join("")}</ul>` : ""}
+      ${problems.length > 0 ? `<ul class="problems">${problems.join("")}</ul>` : ""}
     `;
   }
 
   render(view: HudView): void {
     const { snapshot, settings } = view;
     this.elements.field.innerHTML = this.fieldHtml(view);
+    const book=this.root.querySelector<HTMLButtonElement>("#travel-book")!;
+    const j=snapshot.journey;
+    book.hidden=!j || !!view.aim;
+    if (j) {
+      const label=j.wanted?"追跡中":j.debt?"未払い "+j.debt+" G":j.form?j.formName+"　"+Math.max(0,(j.formUntil??0)-snapshot.turn+1)+"T":
+        j.area.boss && j.bossId?"主を倒せ":j.gold+" G";
+      book.classList.toggle("warning",!!(j.wanted||j.debt));
+      const content=`<span>${escapeHtml(areaName(snapshot))}</span><b>${escapeHtml(label)}</b>`;
+      if (book.innerHTML!==content) book.innerHTML=content;
+    }
     // Avoid rebuilding a hidden 20-slot sidebar and a second minimap for every step on a phone.
     if (this.compact.matches) {
       this.elements.statusBar.innerHTML = this.statusBarHtml(view);
@@ -230,7 +253,7 @@ export class Hud {
     this.elements.dashButton.setAttribute("aria-pressed", String(view.dashArmed));
     const { aim, ammo } = view;
     this.root.classList.toggle("aiming", !!aim);
-    this.elements.attackButton.textContent = aim ? (aim.item.category === "ammo" ? "撃つ" : "投げる") : "攻撃";
+    this.elements.attackButton.textContent = aim ? (aim.effect ? "使う" : aim.item.category === "ammo" ? "撃つ" : "投げる") : "攻撃";
     this.elements.bagButton.textContent = aim ? "やめる" : "バッグ";
     this.elements.dashButton.innerHTML = `走る <small>${view.dashArmed ? "ON" : "OFF"}</small>`;
     this.elements.shootButton.hidden = !ammo || !!aim;
@@ -274,21 +297,22 @@ export class Hud {
     overlay.hidden = false;
     this.syncLayers();
     overlay.className = "title";
+    overlay.toggleAttribute("data-kingdom",!!snapshot.journey?.area.court);
     overlay.innerHTML = `
       <canvas class="entrance" width="512" height="286" aria-hidden="true"></canvas>
       <div class="overlay-card${again ? " settled" : ""}">
         <div class="title-choice">
           <div class="title-hero">${this.options.library.spriteHtml(snapshot.player.artKey, "player", 72)}</div>
-          <p class="eyebrow">Open Rogue</p>
+          <p class="eyebrow">Open Rogue${snapshot.journey?.area.court?"　◆　本編":""}</p>
           <h1>${escapeHtml(snapshot.scenarioName)}</h1>
           <p class="objective">${escapeHtml(snapshot.objective)}</p>
           ${scenarioPicker(view)}
         </div>
         <div class="title-play">
           ${titleActions(resume)}
-          <button type="button" class="studio-entry" data-action="studio">
-            <span aria-hidden="true">◇</span> エディット工房 <small>主人公・敵・道具</small>
-          </button>
+          <div class="title-library"><button type="button" class="studio-entry" data-action="studio">
+            <span aria-hidden="true">◇</span> エディット工房
+          </button><button type="button" class="studio-entry" data-action="guide">王国図鑑</button></div>
           <p class="first-move">行動ごとにオートセーブ · 同じブラウザで再開</p>
           ${best ? `<p class="best">これまでの最高：${best.deepestFloor}階 · レベル${best.highestLevel}${best.clears > 0 ? ` · 脱出${best.clears}回` : ""}</p>` : ""}
         </div>
@@ -335,7 +359,7 @@ export class Hud {
         </div></div>`;
   }
 
-  showResult(snapshot: GameSnapshot, record: BestRecord): void {
+  showResult(snapshot: GameSnapshot, record: BestRecord, scenarioId=""): void {
     const { overlay } = this.elements;
     const won = snapshot.status === "won";
     overlay.hidden = false;
@@ -343,8 +367,8 @@ export class Hud {
     overlay.className = won ? "result won" : "result lost";
     overlay.innerHTML = `
       <div class="overlay-card">
-        <p class="eyebrow">${won ? "勝利" : "ゲームオーバー"}</p>
-        <h1>${won ? "脱出成功！" : "力尽きた…"}</h1>
+        ${homecoming(snapshot,this.options.catalog,this.options.library,scenarioId) || `<p class="eyebrow">${won ? "勝利" : "ゲームオーバー"}</p>`}
+        <h1>${won ? (snapshot.journey?.area.ending ? "冒険完結！" : "脱出成功！") : "力尽きた…"}</h1>
         <p class="objective">${escapeHtml(snapshot.latestMessage.text)}</p>
         <dl class="result-stats">
           <div><dt>階層</dt><dd>${snapshot.floor} / ${snapshot.floorCount}</dd></div>
@@ -356,6 +380,7 @@ export class Hud {
           `<p class="best">最高記録：${record.deepestFloor}階 · レベル${record.highestLevel}${record.fastestClear ? ` · 最速脱出 ${record.fastestClear}ターン` : ""}</p>`}
         <div class="title-actions">
           <button type="button" class="primary-button" data-action="restart">もう一度挑む <kbd>Enter</kbd></button>
+          ${this.options.trial ? "" : '<button type="button" class="secondary-button" data-action="export-run">リプレイを書き出す</button>'}
           <button type="button" class="secondary-button" data-action="to-title">${this.options.trial ? "工房へ戻る" : "タイトルへ"} <kbd>Esc</kbd></button>
         </div>
       </div>`;
@@ -369,6 +394,7 @@ export class Hud {
 
   banner(title: string, subtitle: string): void {
     const { banner } = this.elements;
+    banner.classList.toggle("story",subtitle.length>14);
     banner.innerHTML = `<strong>${escapeHtml(title)}</strong><span>${escapeHtml(subtitle)}</span>`;
     banner.classList.remove("show");
     void banner.offsetWidth;
@@ -485,9 +511,9 @@ export class Hud {
     const selected = quickShot(snapshot)?.item.id;
     const cell = (source: string, label: string, item: InventoryItem | undefined) => {
       const name = item ? itemDisplayName(item) : "なし";
-      const equipped = item && item.id === selected;
+      const equipped = item && (item.id === selected || item.id===snapshot.journey?.accessory);
       const count = item && capacity(item) ? `${item.contents?.length ?? 0}/${capacity(item)}`
-        : item?.count ? `×${item.count}` : item?.plus ? `+${item.plus}` : "";
+        : item?.charges ? `残${item.charges}` : item?.count ? `×${item.count}` : item?.plus ? `+${item.plus}` : "";
       return `<button type="button" class="pocket${item ? "" : " empty"}" data-source="${source}"
           ${item ? `data-drag="${escapeHtml(name)}"` : ""}
           data-action="${item ? "inspect-slot" : "bag"}" aria-label="${label} ${escapeHtml(name)}${item ? equipped ? " セット中" : "" : " バッグを開く"}">
@@ -535,8 +561,8 @@ export class Hud {
       const keyHtml = key ? `<kbd>${key}</kbd>` : "";
       if (!item) return `<div class="bag-slot empty" data-source="${slot}" aria-label="空き枠 ${slot + 1}">${keyHtml}</div>`;
       const name = escapeHtml(itemDisplayName(item));
-      const equipped = selected === item.id;
-      const amount = capacity(item) ? `${item.contents?.length ?? 0}/${capacity(item)}` : item.count ? `×${item.count}` : withNames && item.category === "weapon"
+      const equipped = selected === item.id || item.id===snapshot.journey?.accessory;
+      const amount = capacity(item) ? `${item.contents?.length ?? 0}/${capacity(item)}` : item.charges ? `残${item.charges}` : item.count ? `×${item.count}` : withNames && item.category === "weapon"
         ? `攻${(item.attack ?? 0) + item.plus}` : withNames && item.category === "armor"
         ? `守${(item.defense ?? 0) + item.plus}` : item.plus ? `+${item.plus}` : "";
       return `<button type="button" class="bag-slot ${item.category}" data-action="inspect-slot" data-source="${slot}"
@@ -602,6 +628,8 @@ export class Hud {
 
   private renderModal(view: HudView): void {
     const { modal } = this.elements;
+    if (view.modal?.view === "guide" && this.renderedModal === "guide") return;
+    if (this.renderedModal === "guide") modal.querySelector("audio")?.pause();
     if (!view.modal) {
       modal.hidden = true;
       modal.innerHTML = "";
@@ -617,6 +645,16 @@ export class Hud {
     let body: string;
     let path: Position[] | undefined;
     switch (view.modal.view) {
+      case "guide": body=guideHtml(); break;
+      case "career":
+        body = careerHtml(this.options.catalog,this.options.library,view.modal.no);
+        break;
+      case "visit":
+        body = visitHtml(view.snapshot,this.options.catalog,this.options.library,view.modal);
+        break;
+      case "journal":
+        body = journalHtml(view.snapshot,this.options.catalog,this.options.library,view.scenarioId);
+        break;
       case "route":
         path = knownRoute(view.snapshot, view.modal.cursor, this.goalTileId);
         body = this.routeHtml(view.snapshot, view.modal.cursor, path);
@@ -643,8 +681,9 @@ export class Hud {
         body = settingsHtml(view.settings);
         break;
     }
-    const title = { bag: "バッグ", fusion: "合成の確認", item: "道具の詳細", stairs: "階段", menu: "メニュー", help: "操作方法", settings: "設定", route: "探索地図" };
+    const title = { guide:"王国図鑑", career:"冒険者を選ぶ", visit:"会話と取引", journal:"旅の記録", bag: "バッグ", fusion: "合成の確認", item: "道具の詳細", stairs: "階段", menu: "メニュー", help: "操作方法", settings: "設定", route: "探索地図" };
     modal.innerHTML = `<div class="modal-backdrop" data-action="modal-backdrop"><div class="modal-card ${view.modal.view}-card" role="dialog" aria-label="${title[view.modal.view]}" aria-modal="true">${body}</div></div>`;
+    if (view.modal.view === "guide") bindGuide(modal,this.options.catalog,this.options.library,view.modal.fromTitle);
     if (view.modal.view === "bag" && (view.modal.selection || view.modal.exchange)) {
       const { selection } = view.modal;
       let choices = 0;
@@ -705,9 +744,9 @@ export class Hud {
     const floor = underfoot(snapshot);
     const storage = capacity(item);
     const loaded = !!item.contents?.length;
-    const primary = equipped ? "外す" : storage ? "入れる" : item.effect?.type === "fuse" ? "合成する"
+    const primary = item.group==="accessory" ? (snapshot.journey?.accessory===item.id?"外す":"身につける") : item.group==="key" ? "宝箱を開く" : aimedEffect(item) ? (item.group==="staff" ? "杖を構える" : "方向を選ぶ") : equipped ? "外す" : storage ? "入れる" : item.effect?.type === "fuse" ? "合成する"
       : targeted(item) ? "対象を選ぶ" : ITEM_KINDS[item.category].action;
-    const lines = describeItem(item).map(line => `<li>${escapeHtml(line)}</li>`).join("");
+    const lines = describeItem(item,snapshot.journey).map(line => `<li>${escapeHtml(line)}</li>`).join("");
     const comparison = equipped ? undefined : compareEquipment(item, snapshot);
     const warning = equipped ? undefined : useWarning(item, snapshot);
     const shot = item.category === "ammo";
@@ -725,9 +764,9 @@ export class Hud {
           <div class="item-icon">${this.options.library.spriteHtml(item.artKey, "item", 64)}</div>
           <div>
             <h2>${escapeHtml(itemDisplayName(item))}</h2>
-            <p class="badges"><span class="badge ${item.category}">${itemCategoryLabel(item.category)}</span>
+            <p class="badges"><span class="badge ${item.category}">${item.group?GROUPS[item.group]:itemCategoryLabel(item.category)}</span>
               ${equipped || ground ? `<span class="badge equipped">${ground ? "足元" : "装備中"}</span>` : ""}</p>
-            <p class="summary">${escapeHtml(itemSummary(item))}</p>
+            <p class="summary">${escapeHtml(itemSummary(item,snapshot.journey))}</p>
           </div>
         </div>
         ${loaded ? `<div class="stored-items">${item.contents!.map((entry, index) =>
@@ -738,7 +777,7 @@ export class Hud {
         <ul class="effects">${lines}</ul>
         ${comparison ? `<p class="compare">${comparison}</p>` : ""}
         ${warning ? `<p class="warning">${escapeHtml(warning)}</p>` : ""}
-        ${!equipped && !shot && !loaded ? `<p class="throw-summary">投げると${escapeHtml(throwSummary(item))}</p>` : ""}
+        ${!equipped && !shot && !loaded ? `<p class="throw-summary">投げると${escapeHtml(throwSummary(item,snapshot.journey))}</p>` : ""}
         <p class="hint bag-hint" role="status">${hint}</p>
       </div>
       <div class="modal-actions">
@@ -770,15 +809,17 @@ export class Hud {
         </section>`
         : '<p class="save-notice">保存なしでプレイ中です。この画面を閉じると冒険が消えます。</p>'}
       <div class="menu-buttons">
+        ${snapshot.journey ? '<button type="button" class="secondary-button" data-action="journal">旅の記録・会話・特技</button>' : ""}
         <button type="button" class="secondary-button" data-action="settings">${GEAR} 設定</button>
+        <button type="button" class="secondary-button" data-action="guide">王国図鑑</button>
         <button type="button" class="secondary-button" data-action="help">操作方法</button>
         ${this.options.trial ? `<button type="button" class="secondary-button" data-action="to-title">工房へ戻る</button>
         <button type="button" class="danger-button" data-action="restart">もう一度試す</button>` : ""}
       </div>
+      ${this.workbookProblems ? `<h3>ワークブックの確認</h3><div class="workbook">${this.workbookHtml}</div>` : ""}
       <h3>ログ</h3>
       <ol class="log-list">${[...snapshot.messages].reverse().map(messageItem).join("")}</ol>
-      <h3>ワークブック</h3>
-      <div class="workbook">${this.workbookHtml}</div>`;
+      ${this.workbookProblems ? "" : `<h3>ワークブック</h3><div class="workbook">${this.workbookHtml}</div>`}`;
   }
 
   /** A short prompt at the decision point, not a second combat log. */
@@ -787,6 +828,19 @@ export class Hud {
     const { player } = snapshot;
     if (view.aim) {
       const { item, direction } = view.aim;
+      if (view.aim.effect) {
+        const { name, path } = aimGuide(snapshot,view.aim);
+        const detail = player.statuses?.confuse ? "混乱で方向が変わる" :
+          name ? name+" に使用" : !direction ? "方向を選んでください" :
+          !path.length ? "正面は壁 · 使用すると消費" :
+          view.aim.effect==="friend" ? "正面に味方がいません" : "正面に敵が見えません";
+        const label = item.group==="staff" ? "振る" : "使う";
+        return `<span class="field-icon">${this.options.library.spriteHtml(item.artKey,"item",36)}</span>
+          <div class="field-text"><strong><b>${direction ? ARROWS[direction]+" " : ""}${escapeHtml(itemDisplayName(item))}</b></strong>
+          <span>${escapeHtml(detail)}</span></div>
+          <button data-action="confirm-aim" type="button" ${direction ? "" : "disabled"}>${label}</button>
+          <button data-action="cancel-aim" type="button">やめる</button>`;
+      }
       const flight = direction && visibleFlight(snapshot, direction);
       const target = flight?.target;
       const chance = target && playerHitChance(this.options.enemies.get(target.definitionId));
@@ -796,7 +850,7 @@ export class Hud {
         : flight?.path.length === 0 ? "すぐ前に壁" : direction ? `この方向に${verb}` : "なぞるか方向をタップ";
       return `<span class="field-icon">${this.options.library.spriteHtml(item.artKey, "item", 36)}</span>
         <div class="field-text"><strong><b>${arrow}${escapeHtml(itemDisplayName(item))}</b></strong>
-        <span>${escapeHtml(info)} · ${escapeHtml(throwSummary(item))}</span></div>
+        <span>${escapeHtml(info)} · ${escapeHtml(throwSummary(item,snapshot.journey))}</span></div>
         <button data-action="confirm-aim" type="button" ${direction ? "" : "disabled"}>${verb}</button>
         <button data-action="cancel-aim" type="button">やめる</button>`;
     }
@@ -806,7 +860,7 @@ export class Hud {
       ?? visible.find(entry => entry.aimable && entry.inLine) ?? visible.find(entry => entry.aimable) ?? visible[0];
     const arrows = ARROWS[player.facing];
     const picture = focus?.enemy ?? player;
-    let title = `${snapshot.map.name} · ${snapshot.floor}階`;
+    let title = snapshot.journey ? areaName(snapshot) : `${snapshot.map.name} · ${snapshot.floor}階`;
     let health = "";
     let note: string;
     let action = "";
@@ -825,7 +879,7 @@ export class Hud {
         const retaliation = !actions ? "休み" : `被${range(incoming)}${chance(incomingChance)}${actions > 1 ? ` ×${actions}` : ""}`;
         note = `与${range(outgoing)}${chance(outgoingChance)}・${retaliation}`;
       } else if (focus.inLine && view.ammo) {
-        note = `射線上 · ${view.ammo.attack}ダメージ · 命中${outgoingChance}%`;
+        note = `射線上 · ${(view.ammo.attack??0)+(snapshot.journey?.trait==="bow"?snapshot.journey.bonus??1:0)}ダメージ · 命中${outgoingChance}%`;
       } else if (reachable) {
         note = "今は空振り。「向く」で照準";
       } else if (distance === 1) {
@@ -838,7 +892,7 @@ export class Hud {
         action = `<button data-action="target" type="button">${targeted || (focus.aimable && focus.inLine) ? "切替" : "向く"} <kbd>X</kbd></button>`;
       }
     } else if (snapshot.onStairs) {
-      note = snapshot.floor === snapshot.floorCount ? "出口に到着" : "次の階へ進めます";
+      note = snapshot.journey?.bossId ? "封印中 · ここで待つと主が来る" : snapshot.floor === snapshot.floorCount ? "出口に到着" : "次の階へ進めます";
     } else if (snapshot.fullness && snapshot.fullness.value <= snapshot.fullness.max / 5) {
       note = "空腹です。バッグに食料は？";
     } else if (snapshot.turn <= 5 && view.settings.tapToMove) {
@@ -861,6 +915,17 @@ export class Hud {
       title = dashArmed ? "高速で足踏み中" : "足踏み中";
       note = `HP +${player.stats.hp - view.restingFrom}　離すと止まります`;
     }
+    const j = snapshot.journey;
+    const interact = j && !view.walking && !view.restingFrom && !turnMode ? actorAction(snapshot) : "";
+    if (!focus && interact && j) {
+      const contact = neighbors(snapshot)[0];
+      if (nearCache(snapshot)) { title="宝箱"; note=(j.cacheKey??"鍵")+"で開く · 任意"; }
+      else if (contact) {
+        title=j.local[contact.index].name;
+        note=neighbors(snapshot).length>1 ? "相手をタップして話す" : "人物をタップしても話せます";
+      } else if (j.form) note="特技を使えます · 旅の記録で解除";
+    }
+    if (!focus && j?.debt) note="未払い "+j.debt+" G · 店から3マスで盗み";
     const lethal = visible.some((entry) => entry.danger);
     return `<span class="field-icon">${this.options.library.spriteHtml(picture.artKey, picture.kind, 40)}</span>
       <div class="field-text">
@@ -868,7 +933,7 @@ export class Hud {
         <span>${escapeHtml(note)}</span>
       </div>
       ${lethal || focus?.targeted ? `<span class="in-range${lethal ? " danger" : ""}">${lethal ? "致死注意" : "射程内"}${focus?.targeted ? " <kbd>F</kbd>" : ""}</span>` : ""}
-      ${action}${snapshot.onStairs && !view.modal ? `<button id="stairs-button" type="button" data-action="descend">${snapshot.floor >= snapshot.floorCount ? "出る" : "降りる"}</button>` :
+      ${interact && !snapshot.onStairs ? interact : action}${snapshot.onStairs && !view.modal ? `<button id="stairs-button" type="button" data-action="${snapshot.journey?.bossId?"journal":"descend"}">${snapshot.journey?.bossId ? "封印中" : snapshot.floor >= snapshot.floorCount ? "出る" : "降りる"}</button>` :
         foot ? '<button type="button" data-action="inspect-floor">足元</button>' :
         '<button data-action="route" type="button" aria-label="探索地図を開く">地図 <kbd>L</kbd></button>'}`;
   }
@@ -924,8 +989,15 @@ function scenarioPicker(view: TitleView): string {
       <span class="scenario-notes">${notes.join(" · ")}${scenario.suspended ? ` <b class="scenario-suspended">中断中</b>` : ""}</span>
     </button>`;
   });
+  const saved = view.storedExtras ?? new Set<string>();
+  const sorted = [...(view.extras ?? [])].sort((a,b)=>Number(saved.has(b.id))-Number(saved.has(a.id)));
+  const short=view.extras?.length?`<label class="anthology-label">
+    <select id="anthology" aria-label="短編を選ぶ">
+      <option value="">職業別の短編　全${view.extras.length}編${saved.size?" · 保存 "+saved.size+"件":""}</option>
+      ${sorted.map(s=>`<option value="${escapeHtml(s.id)}"${view.selectedId===s.id?" selected":""}>${saved.has(s.id)?"保存あり　":""}#${escapeHtml(s.id.slice(-3))}　${escapeHtml(s.name)}（${s.floors.length}階）</option>`).join("")}
+    </select></label>`:"";
   return `<div class="scenario-picker" role="radiogroup" aria-label="シナリオ">${choices.join("")}</div>
-    <p class="picker-hint"><kbd>↑</kbd><kbd>↓</kbd> でシナリオを選ぶ</p>`;
+    ${short || '<p class="picker-hint"><kbd>↑</kbd><kbd>↓</kbd> でシナリオを選ぶ</p>'}`;
 }
 
 /** The buttons of the title screen, with a suspended run to continue when there is one. */
@@ -1071,6 +1143,13 @@ function helpHtml(): string {
       <li><b>走る</b>　タップした場所まで最短経路で移動。壁や暗い場所なら、到達できる近くの床まで。もう一度触れると停止。途中の道具は拾い、敵が見えたときやバッグに入りきらないときに止まります。戦闘中は一歩だけ進み、敵をタップするとそちらを向きます。</li>
       <li>「走る」をオンにすると下の矢印でもダッシュ。切るまで続きます。画面上部の地図を開くと、離れた場所も選べます。</li>
     </ul>
+    <h3>王国の歩き方</h3>
+    <ul class="effects">
+      <li>人物に隣接して「話す」「取引」「休む」を選びます。接している人が複数なら、地図の右上にある地名をタップして「旅の記録」から相手を選べます。</li>
+      <li>店の品名に触れると、値段と効果が分かります。後払いで店主から3マス離れるか、そのまま階段で出ると盗みになります。</li>
+      <li>限定品は鍵を見せるだけ。宝箱は対応する鍵を1個使います。鍵をなくしても進めます。階段が封印中なら、その階の主を倒しましょう。</li>
+      <li>杖を選ぶと方向を指定できます。素振りで正面の罠を発見。肉で変身すると「旅の記録」から特技を使ったり、元の姿に戻ったりできます。</li>
+    </ul>
     <h3>道具と装備</h3>
     <ul class="effects">
       <li>バッグで道具をタップして詳細を確認。冒険画面に並ぶ小さな枠でも道具を移せます。ドラッグで並べ替え、武器・防具の枠に運ぶと装備します。並べ替えとソートは行動を使いません。</li>
@@ -1093,6 +1172,7 @@ function helpHtml(): string {
       <tr><th>移動</th><td><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>、矢印キー、テンキー</td></tr>
       <tr><th>斜め移動</th><td>方向キーを2つ同時に（<kbd>↑</kbd>+<kbd>→</kbd>など）、または片方を押したままもう片方 · <kbd>Q</kbd><kbd>E</kbd><kbd>Z</kbd><kbd>C</kbd>、テンキー</td></tr>
       <tr><th>向きだけ</th><td><kbd>Shift</kbd>+方向、または<kbd>T</kbd>で次の1回だけ方向を選択</td></tr>
+      <tr><th>旅の記録</th><td><kbd>P</kbd> で開きます。<kbd>U</kbd> で隣の人に話す・宝箱を開ける・魔物の特技を使う</td></tr>
       <tr><th>敵を向く</th><td><kbd>X</kbd>で隣接する敵の方を向く・切り替える</td></tr>
       <tr><th>探索地図</th><td><kbd>L</kbd>で開閉 · 矢印で選択 · <kbd>G</kbd> 階段 · <kbd>I</kbd> 道具 · <kbd>Enter</kbd> で移動</td></tr>
       <tr><th>攻撃</th><td><kbd>F</kbd>または<kbd>Enter</kbd></td></tr>
@@ -1132,6 +1212,4 @@ function hpClass(hp: number): string {
   return hp > 50 ? "good" : hp > 25 ? "warn" : "bad";
 }
 
-export function escapeHtml(value: string): string {
-  return value.replace(/[&<>"']/g, (character) => `&${{ "&": "amp", "<": "lt", ">": "gt", '"': "quot", "'": "#039" }[character]};`);
-}
+export { escapeHtml } from "./html";

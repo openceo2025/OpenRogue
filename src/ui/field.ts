@@ -31,7 +31,7 @@ export interface Contact {
 }
 
 /** Enemy rows by definition id, for the hit chances the snapshot does not carry. */
-export type EnemyRows = ReadonlyMap<string, { accuracy?: number; evasion?: number }>;
+export type EnemyRows = ReadonlyMap<string, { accuracy?: number; evasion?: number; monster?: { ability?:string; power:number } }>;
 
 /**
  * Never inspect an enemy outside current sight or use its hidden AI target. Pass the enemy rows wherever hit chances
@@ -63,10 +63,10 @@ export function contacts(snapshot: GameSnapshot, enemies: EnemyRows = new Map())
       targeted: reachable && direction === player.facing,
       inLine: enemy.id === firstOnLine(player.facing),
       aimable: hasAmmo && enemy.id === firstOnLine(direction),
-      outgoing: strikeRange(combat.attack, enemy.stats.defense),
+      outgoing: strikeRange(combat.attack, enemy.stats.defense+(snapshot.journey && row?.monster?.ability==="guard"?row.monster.power:0)),
       incoming,
       outgoingChance: playerHitChance(row),
-      incomingChance: enemyHitChance(row),
+      incomingChance: Math.max(0,enemyHitChance(row)-(snapshot.journey?.trait==="dance" ? snapshot.journey.bonus??1 : 0)),
       actions,
       danger: reachable && criticalDamage(incoming.max) * actions >= (player.stats?.hp ?? Infinity),
     });

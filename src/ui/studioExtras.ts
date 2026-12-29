@@ -1,5 +1,5 @@
 import {GameEngine} from "../core/GameEngine";
-import {commitEncounters,commitTile,editableDrawing,numberOf,trialContent,type Project,type Trial} from "../core/studio";
+import {commitEncounters,commitScore,commitTile,editableDrawing,numberOf,trialContent,type Project,type Trial} from "../core/studio";
 import type {FloorDefinition,SpawnEntry} from "../core/types";
 import type {Drawing} from "../core/workbook/edit";
 import {MAX_BARS,PITCHES,VOICES,emptyScore,resizeScore,scoreURL,scoreWav,starterScore,type Score,type Voice} from "../core/score";
@@ -26,6 +26,9 @@ export class StudioExtras {
   private last=1;
   private table?:Tables;
   private music?:Score;
+  private musicNo = 0;
+  private musicName = "";
+  private readonly scoreDrafts = new Map<number, {score:Score; name:string}>();
   private undo:Score[]=[];
   private voice:Voice="pulse";
   private bar=0;
@@ -37,7 +40,7 @@ export class StudioExtras {
   constructor(private readonly studio:HTMLElement,private readonly hooks:Hooks) {}
   get host(){return this.studio.querySelector<HTMLElement>("#studio-extra");}
 
-  reset():void{this.close();this.music=undefined;this.undo=[];this.table=undefined;this.tileDrawing=undefined;this.bar=0;}
+  reset():void{this.close();this.music=undefined;this.musicNo=0;this.musicName="";this.scoreDrafts.clear();this.undo=[];this.table=undefined;this.tileDrawing=undefined;this.bar=0;}
   close():void{this.stopAudio();this.grid=false;this.art=undefined;this.pane=undefined;}
   refresh(pane:ExtraPane):void{
     if(this.pane!==pane)this.close();
@@ -231,7 +234,31 @@ export class StudioExtras {
     const k=this.bar*16+i,notes=this.song.tracks[this.voice];
     notes[k]=notes[k]===this.pitch?null:this.pitch;
   }
-  private saveSong(){this.hooks.saveScore(structuredClone(this.song));}
+  switchSong(no:number) {
+    const row = this.hooks.project().content.catalog.pack.music?.find(t => numberOf(t.id) === no);
+    if (no && !row) return;
+    this.stopAudio();
+    this.scoreDrafts.set(this.musicNo, {score:this.song, name:this.musicName});
+    const draft = this.scoreDrafts.get(no);
+    this.musicNo = no;
+    this.musicName = draft?.name ?? row?.name ?? "";
+    this.music = draft?.score ?? structuredClone(row?.score ?? this.hooks.score());
+    this.undo = [];
+    this.bar = 0;
+    this.step = 0;
+    this.grid = false;
+  }
+
+  private saveSong(){
+    if (!this.musicNo) return this.hooks.saveScore(structuredClone(this.song));
+    try {
+      const project = commitScore(this.hooks.project(),this.musicNo,this.musicName,this.song);
+      this.hooks.commit(project);
+      this.hooks.notice("曲 #"+this.musicNo+"「"+this.musicName+"」を工房の music シートに保存しました。");
+    } catch (error) {
+      this.hooks.notice(error instanceof Error ? error.message : "曲を保存できませんでした。",true);
+    }
+  }
   private stopAudio(){if(this.player){this.player.pause();this.player.removeAttribute("src");this.player=undefined;}window.clearInterval(this.timer);this.timer=undefined;}
   private playAudio(){
     if(this.player){this.stopAudio();this.compose();return;}
@@ -254,7 +281,16 @@ export class StudioExtras {
     const host=this.host;
     if(!host)return;
     const {song,pitchLabels}=this;
-    host.innerHTML=`<section class="st-feature-title"><small>CHIP MUSIC LAB</small><h2>BGM作曲</h2><p>3トラック・最大4小節。保存すると試遊中のBGMになります。</p></section>
+    const scores = this.hooks.project().content.catalog.pack.music ?? [];
+    const selected = this.musicNo;
+    const options: Array<readonly [number,string]> = [[0,"試遊専用の曲"], ...scores.map(row =>
+      [numberOf(row.id), "#"+row.id.slice(-3)+" "+row.name] as const)];
+    host.innerHTML=`<section class="st-feature-title"><small>音楽工房</small><h2>BGM作曲</h2>
+      <p>${selected?"保存すると、この番号を使う階の音楽が変わります。上書き用 .fods に含まれます。":"試遊専用は作品ファイルに保存します。番号を選ぶとその曲の楽譜が開きます。"}</p></section>
+      <div class="st-song-row">
+        <label class="st-field">編集する曲<select id="st-music-slot">${optionList(options,selected)}</select></label>
+        ${selected?`<label class="st-field">曲名<input type="text" id="st-music-name" maxlength="60" value="${h(this.musicName)}"></label>`:""}
+      </div>
       <div class="st-music-settings"><label class="st-field">テンポ (BPM)<input id="st-bpm" type="number" required min="50" max="220" value="${song.bpm}"></label>
         <label class="st-field">小節数<select id="st-song-bars">${optionList(Array.from({length:MAX_BARS},(_,i)=>[i+1,`${i+1}小節`]),song.bars)}</select></label>
         <label class="st-field">編集する小節<select id="st-song-bar">${optionList(Array.from({length:song.bars},(_,i)=>[i,`${i+1} / ${song.bars}`]),this.bar)}</select></label>
@@ -271,10 +307,16 @@ export class StudioExtras {
         <button type="button" data-music="wav">WAV 書出</button>
         <button type="button" class="st-primary" data-music="save">BGMを保存</button></div>`;
     const rerender=(sel:string)=>{this.compose();const el=host.querySelector<HTMLElement>(sel);if(el)padFocus(this.studio,el);};
+    host.querySelector<HTMLSelectElement>("#st-music-slot")!.onchange=ev=>{
+      this.switchSong(Number((ev.target as HTMLSelectElement).value));
+      rerender("#st-music-slot");
+    };
+    const title = host.querySelector<HTMLInputElement>("#st-music-name");
+    if (title) title.oninput=()=>{this.musicName=title.value;};
     host.querySelector<HTMLInputElement>("#st-bpm")!.onchange=(ev)=>{
       const value=(ev.target as HTMLInputElement).valueAsNumber;
       if(!Number.isFinite(value))return;
-      this.checkpoint();this.stopAudio();song.bpm=tempo(value);(ev.target as HTMLInputElement).value=String(song.bpm);
+      this.checkpoint();this.stopAudio();song.bpm=tempo(Math.round(value));(ev.target as HTMLInputElement).value=String(song.bpm);
     };
     host.querySelector<HTMLSelectElement>("#st-song-bars")!.onchange=(ev)=>{this.checkpoint();this.stopAudio();resizeScore(song,+(ev.target as HTMLSelectElement).value);this.selectBar(this.bar);rerender("#st-song-bars");};
     host.querySelector<HTMLSelectElement>("#st-song-bar")!.onchange=(ev)=>{this.selectBar(+(ev.target as HTMLSelectElement).value);rerender("#st-song-bar");};

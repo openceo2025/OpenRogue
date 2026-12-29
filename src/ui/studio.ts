@@ -1,5 +1,8 @@
 import type { LoadedGameContent } from "../core/content";
-import { commitRecord, editableDrawing, entityCells, exportProject, nextFree, numberOf, startProject, STUDIO_MAX_BYTES, StudioIssue, trialContent, type Project, type RecordEdit, type StudioSources, type Trial } from "../core/studio";
+import { describeClause, GROUPS, readProgram, ROLES } from "../core/adventure";
+import { resolveName } from "../core/expedition";
+import { blockAction, blockChange } from "./studioBlocks";
+import { commitRecord, copyTargets, editableDrawing, entityCells, exportProject, nextFree, numberOf, startProject, STUDIO_MAX_BYTES, StudioIssue, trialContent, type Project, type RecordEdit, type StudioSources, type Trial } from "../core/studio";
 import type { EntityDefinition, EntityKind } from "../core/types";
 import type { Drawing } from "../core/workbook/edit";
 import { recordId } from "../core/workbook/records";
@@ -117,10 +120,25 @@ export class Studio {
 
   get isOpen(): boolean { return this.dialog.open; }
 
-  open(): void {
+  open(id?:string): void {
     if (this.dialog.open) return;
+    // A title-screen shortcut must never replace an unfinished record or a draft drawing.
+    if(id && !this.dirty) {
+      const e=this.project.content.catalog.entities.get(id);
+      if(e) {
+        this.extras.close();
+        this.pane="records";
+        this.current=this.editing(id);
+        this.trial[e.kind]=id;
+        this.search=this.numberLabel(numberOf(id));
+      } else if(this.project.content.catalog.pack.music?.some(t=>t.id===id)) {
+        this.pane="music";
+        this.extras.switchSong(numberOf(id));
+      }
+    }
     this.render();
     this.dialog.showModal();
+    if (id && this.dirty) this.announce({text:"未保存の編集を開きました。別の番号に移る前に、保存するか変更を戻してください。"});
     this.dialog.querySelector<HTMLElement>("#creator-title")?.focus();
   }
 
@@ -252,7 +270,16 @@ export class Studio {
     }
   }
 
+  private recordLabel(entity: EntityDefinition): string {
+    const { person } = entity;
+    const form = person?.sex ? `（${person.sex === "male" ? "男" : "女"}・形態${person.rank}）` : "";
+    return `${this.numberLabel(numberOf(entity.id))} ${resolveName(this.project.content.catalog, entity)}${form}`;
+  }
+
   private recordsHtml(): string {
+    const { kind, number } = this.current;
+    const to = nextFree(this.project,kind,number);
+    const options = copyTargets(this.project,kind,number).map(e=> [numberOf(e.id),this.recordLabel(e)] as const);
     return `<div class="st-workspace">
       <aside class="st-library" aria-label="レコード一覧">
         <div class="st-kinds" aria-label="レコードの種類">
@@ -261,8 +288,11 @@ export class Studio {
         </div>
         <label class="st-search"><span>名前・番号から探す</span><input aria-label="名前・番号から探す" id="studio-search" type="search" value="${h(this.search)}" autocomplete="off" placeholder="例：スライム"></label>
         <div class="st-list" id="studio-list"></div>
-        <button type="button" class="st-copy" data-studio="clone"${nextFree(this.project, this.current.kind) === undefined ? " disabled" : ""}>
-          ＋ 選んだ${KINDS[this.current.kind]}を複製して追加
+        <label class="st-field st-destination"><span>複製先（未編集の基本データ）</span>
+          <select id="studio-copy-to">${optionList(options,to)}</select>
+        </label>
+        <button type="button" class="st-copy" data-studio="clone"${to === undefined ? " disabled" : ""}>
+          選んだ番号へ複製
         </button>
       </aside>
       <div class="st-record" id="studio-record"></div>
@@ -273,18 +303,22 @@ export class Studio {
     const slot = this.dialog.querySelector("#studio-list");
     if (!slot) return;
     const current = this.current;
-    const filter = this.search.trim().toLocaleLowerCase("ja");
+    const normal = (text: string) => text.normalize("NFKC").toLocaleLowerCase("ja");
+    const filter = normal(this.search.trim());
     const ids = new Set(this.project.content.report.overrides);
     const list = this.entities(current.kind).filter((entity) => {
-      const n = numberOf(entity.id);
-      return !filter || `${this.numberLabel(n)} ${n} ${entity.name.toLocaleLowerCase("ja")}`.includes(filter);
+      if (!filter) return true;
+      const { person, item, monster } = entity;
+      const terms = [this.recordLabel(entity), numberOf(entity.id), entity.name, person?.job, person?.role,
+        person?.role && ROLES[person.role], monster?.family, item?.group && GROUPS[item.group]];
+      return normal(terms.join(" ")).includes(filter);
     });
     slot.innerHTML = list.length ? list.map((e) => {
       const n = numberOf(e.id);
       const active = !current.added && current.number === n;
       return `<button type="button" data-studio="record" data-id="${e.id}" aria-pressed="${active}" class="st-row">
         <span class="st-icon">${this.library.spriteHtml(e.artKey, e.kind, 36)}</span>
-        <span class="st-row-text"><small>${this.numberLabel(n)}${ids.has(e.id) ? " · 編集済み" : ""}</small><strong>${h(e.name)}</strong></span>
+        <span class="st-row-text"><small>${this.numberLabel(n)}${e.person?.sex ? (e.person.sex==="male"?" 男":" 女")+" 形態"+e.person.rank:""}${ids.has(e.id) ? " · 編集済み" : ""}</small><strong>${h(resolveName(this.project.content.catalog, e))}</strong></span>
       </button>`;
     }).join("") : "<p class=\"st-empty\">一致するものがありません。</p>";
   }
@@ -355,12 +389,14 @@ export class Studio {
     node.replaceChildren(canvas);
   }
 
+  private useFloorScore = true;
+
   private trialHtml(): string {
     const { trial } = this;
     const selected = (kind: EntityKind) => this.project.content.catalog.entities.get(trial[kind]);
     const { pack } = this.project.content.catalog;
     const options: Array<readonly [string, string]> = [["", "試遊室（選んだ敵と道具を固定配置）"],
-      ...pack.scenarios.filter((s) => s.listed || s.id === pack.entryScenarioId).map((s) => [s.id, `${s.name}（既存の配置）`] as const)];
+      ...pack.scenarios.map((s) => [s.id, `${s.name}（既存の配置）`] as const)];
     return `<form id="studio-trial-form" class="st-trial">
       <div class="st-trial-intro">
         <p class="st-kicker">PLAYTEST / LOCAL ONLY</p><h2>作った中身を遊んで確かめる</h2>
@@ -372,7 +408,7 @@ export class Studio {
         return `<label class="st-trial-card"${trial.scenario && kind !== "player" ? " hidden" : ""}>
           <span class="st-icon">${e ? this.library.spriteHtml(e.artKey, kind, 52) : ""}</span><b>${KINDS[kind]}</b>
           <select aria-label="試遊する${KINDS[kind]}" data-trial="${kind}">
-            ${optionList(this.entities(kind).map((entry) => [entry.id, `${this.numberLabel(numberOf(entry.id))} ${entry.name}`]), trial[kind])}
+            ${optionList(this.entities(kind).map((entry) => [entry.id, this.recordLabel(entry)]), trial[kind])}
           </select>
         </label>`;
       }).join("")}
@@ -381,8 +417,13 @@ export class Studio {
         <select data-trial="scenario">${optionList(options, trial.scenario)}</select>
       </label>
       <p class="st-help">${trial.scenario
-        ? "既存の配置で試遊します。追加した敵・道具を選んで出すには試遊室を使ってください。"
+        ? "既存の配置で試遊します。階を指定すると、その階だけを切り出して試せます。"
         : "上に敵1体、左下に道具1つ。いつでも同じ位置から始まります。"}</p>
+      ${trial.scenario?`<label class="st-trial-field">試す階（空欄で全階）
+        <input data-trial="floor" type="number" inputmode="numeric" placeholder="全階" value="${trial.floor ?? ""}" min="1" max="${this.project.content.catalog.scenarios.get(trial.scenario)?.floors.length ?? 1}">
+      </label><label class="st-trial-field">音楽
+        <select data-trial="music">${optionList([["floor","階ごとのBGM"],["practice","試遊専用の曲"]],this.useFloorScore?"floor":"practice")}</select>
+      </label>`:""}
       <label class="st-trial-field">シード（同じ数字なら同じ試遊）
         <input data-trial="seed" type="number" inputmode="numeric" value="${trial.seed}" min="0" max="${SEED_MAX}" required>
       </label>
@@ -394,6 +435,16 @@ export class Studio {
     const button = (event.target as HTMLElement).closest<HTMLButtonElement>("button[data-studio]");
     if (!button || button.disabled || this.importing) return;
     const action = button.dataset.studio;
+    if (action==="block") {
+      const op=button.dataset.blockAction;
+      if (!op) return;
+      blockAction(this.current.cells,op,Number(button.dataset.index));
+      this.markDirty();
+      this.drawFields();
+      const target = this.dialog.querySelector<HTMLElement>(op==="meat" ? "#studio-field-sourceNo" : '[data-block-action="add"]');
+      target?.focus({preventScroll:true});
+      return;
+    }
     if (action === "close") this.close();
     else if(action&&Object.hasOwn(PAGES,action)) {
       if (!this.dirty || this.save()) this.changePane(action as Pane);
@@ -414,8 +465,9 @@ export class Studio {
       if (!id || id === recordId(this.current.kind, this.current.number) || !this.allowDiscard()) return;
       this.select(id, false);
       this.dialog.querySelector<HTMLElement>(`[data-id="${id}"]`)?.focus();
-    } else if (action === "clone" && (!this.dirty || this.save())) {
-      this.clone();
+    } else if (action === "clone") {
+      const no = Number(this.dialog.querySelector<HTMLSelectElement>("#studio-copy-to")?.value);
+      if (!this.dirty || this.save()) this.clone(no);
     } else if (action === "undo" && (this.padMode||this.allowDiscard())) {
       this.undoRecord();
     } else if (action === "art") {
@@ -458,15 +510,16 @@ export class Studio {
       id = this.entities(this.current.kind)[0]?.id ?? recordId(this.current.kind, 1);
     }
     this.current = this.editing(id);
+    this.trial[this.current.kind] = id;
     this.dirty = false;
     if (resetSearch) this.search = "";
     this.render();
   }
 
-  private clone(): void {
+  private clone(no:number): void {
     const source = this.current;
-    const no = nextFree(this.project, source.kind);
-    if (no === undefined) return;
+    const destination = copyTargets(this.project,source.kind,source.number).find(e=>numberOf(e.id)===no);
+    if (!destination) return;
     const entity = this.project.content.catalog.entities.get(source.artSource);
     const art = entity && this.project.content.catalog.pack.art[entity.artKey];
     this.current = {
@@ -476,7 +529,7 @@ export class Studio {
     };
     this.dirty = true;
     this.render();
-    this.announce({ text: `${this.numberLabel(no)} に複製しました。名前や能力を変えて保存できます。` });
+    this.announce({ text: `${this.recordLabel(destination)} の上書き案です。保存すると、この番号を使う場面にも反映されます。` });
     this.dialog.querySelector<HTMLInputElement>("#studio-field-name")?.select();
   }
 
@@ -500,6 +553,15 @@ export class Studio {
       return;
     }
     if (!(control instanceof HTMLInputElement || control instanceof HTMLTextAreaElement)) return;
+    if (control.dataset.blockField && control instanceof HTMLInputElement) {
+      if (control.checkValidity()) blockChange(this.current.cells,Number(control.dataset.index),control.dataset.blockField,control.value);
+      this.markDirty();
+      return;
+    }
+    if (control instanceof HTMLInputElement && control.dataset.trial === "floor") {
+      this.trial.floor = control.value ? control.valueAsNumber : undefined;
+      return;
+    }
     if (control instanceof HTMLInputElement && control.dataset.trial === "seed") {
       this.trial.seed = control.valueAsNumber;
       return;
@@ -513,6 +575,14 @@ export class Studio {
     }
   }
 
+  private drawFields() {
+    const host=this.dialog.querySelector<HTMLElement>("#studio-fields");
+    if (!host) return;
+    const keep = host.querySelector(".st-details")?.hasAttribute("open");
+    host.innerHTML = recordForm(this.project,this.current.kind,this.current.cells);
+    if (keep) host.querySelector(".st-details")?.setAttribute("open","");
+  }
+
   private change(event: Event): void {
     const control = event.target;
     if (control instanceof HTMLInputElement && control.id === "studio-import") {
@@ -522,10 +592,31 @@ export class Studio {
       return;
     }
     if (!(control instanceof HTMLInputElement || control instanceof HTMLSelectElement)) return;
+    if (control.dataset.blockField) {
+      if (control instanceof HTMLInputElement) {
+        const label=this.dialog.querySelector(`[data-description="${control.dataset.index}"]`);
+        const itemCode = this.current.cells.program;
+        if (label && itemCode) label.textContent=describeClause(readProgram(String(itemCode))[Number(control.dataset.index)]);
+        const code=this.dialog.querySelector(".st-program-code code");
+        if (code) code.textContent=String(this.current.cells.program ?? "");
+        return;
+      }
+      blockChange(this.current.cells,Number(control.dataset.index),control.dataset.blockField,control.value);
+      this.markDirty();
+      this.drawFields();
+      if (control instanceof HTMLSelectElement) this.dialog.querySelector<HTMLElement>("#"+control.id)?.focus({preventScroll:true});
+      return;
+    }
     if (control instanceof HTMLSelectElement && control.dataset.trial) {
       const value = control.value;
       const prop = control.dataset.trial;
-      if (prop === "scenario") this.trial.scenario = value || undefined;
+      if (prop === "scenario") {
+        this.trial.scenario = value || undefined;
+        this.trial.floor = undefined;
+      } else if (prop === "music") {
+        this.useFloorScore = value === "floor";
+        return;
+      }
       else if (prop === "player" || prop === "enemy" || prop === "item") this.trial[prop] = value;
       this.render();
       this.dialog.querySelector<HTMLElement>(`[data-trial="${prop}"]`)?.focus();
@@ -644,7 +735,7 @@ export class Studio {
     link.download = bundle?"open-rogue-studio.json":"open-rogue-override.fods";
     link.click();
     window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
-    this.announce({ text: bundle?"BGMも入った作品ファイルを書き出しました。":"上書き用 .fods を書き出しました。BGMも残すには「作品 保存」を使います。" });
+    this.announce({ text: bundle?"BGMも入った作品ファイルを書き出しました。":"上書き用 .fods を書き出しました。番号付きの曲も含みます。試遊専用の曲は「作品 保存」で残せます。" });
   }
 
   private submit(event: SubmitEvent): void {
@@ -657,7 +748,7 @@ export class Studio {
 
   private launchTrial(request:Trial):void{
     try{
-      const trial={...request,score:this.score};
+      const trial={...request,score:request.scenario && this.useFloorScore ? undefined : this.score};
       const content=trialContent(this.project,trial);
       this.extras.close();
       this.dialog.close();

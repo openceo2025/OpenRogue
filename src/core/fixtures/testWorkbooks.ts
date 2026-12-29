@@ -187,6 +187,7 @@ function listOf(book: TestBook, kind: ListKind): Map<number, Fields> {
     enemy: book.enemies,
     item: book.items,
     tile: book.tiles,
+    trap: new Map(), music: new Map(), sound: new Map(),
   };
   return lists[kind];
 }

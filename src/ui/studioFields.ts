@@ -1,3 +1,5 @@
+import { ABILITIES, GROUPS, ROLES, TRAITS } from "../core/adventure";
+import { blockAction, blockForm } from "./studioBlocks";
 import { isStatus } from "../core/status";
 import { EFFECT_RULES, ITEM_KINDS } from "../core/itemRules";
 import type { Project } from "../core/studio";
@@ -5,9 +7,9 @@ import { effectAmount, numberOf } from "../core/studio";
 import type { EntityKind, ItemCategory, ItemEffectType } from "../core/types";
 import type { CellUpdates } from "../core/workbook/edit";
 import { ENEMY_AI, ITEM_CATEGORIES, ITEM_EFFECTS } from "../core/workbook/records";
-import { escapeHtml as h } from "./hud";
+import { escapeHtml as h } from "./html";
 
-export const KINDS: Record<EntityKind, string> = { player: "主人公", enemy: "敵", item: "道具" };
+export const KINDS: Record<EntityKind, string> = { player: "人物", enemy: "敵", item: "道具" };
 
 const AI = { chaser: "追跡する", wander: "うろつく", guard: "その場を守る" };
 type Option = readonly [string | number, string];
@@ -49,7 +51,22 @@ export function recordForm(project: Project, kind: EntityKind, cells: CellUpdate
     return typeof current === "number" && !options.some(([value]) => value === current)
       ? [...options, [current, `#${current}（既存の設定）`]] : [...options];
   };
+  const textField = (key:string,label:string,max:number,wide=false)=>field(key,label,`<input id="${idFor(key)}" name="${key}" type="text" maxlength="${max}" value="${fill(cells,key)}">`,wide);
   if (kind === "player") return statGroup +
+    group("職業・友好人物",
+      select(cells,"role","役割",Object.entries(ROLES),true) +
+      textField("job","職業",32) +
+      select(cells,"sex","性別",[["male","男"],["female","女"]],true) +
+      num(cells,"rank","形態",1,4,true) + num(cells,"next","上位形態の番号",1,255,true) +
+      select(cells,"trait","得意分野",Object.entries(TRAITS),true) +
+      num(cells,"promoteAt","次の形態になるLv",2,999,true) +
+      num(cells,"bonus","特技の強さ",1,99,true) +
+      select(cells,"gift","携行品・贈り物",itemRefs(),true) +
+      textField("speech","話しかけた時の台詞",240,true) +
+      num(cells,"gold","王様・迷子の報酬（G）",0,99999,true) +
+      textField("stock","店の品番（半角カンマ区切り、限定品と合わせて8個まで）",64,true) +
+      select(cells,"pass","限定品に必要な道具",itemRefs(),true) +
+      select(cells,"special","店の限定品",itemRefs(),true)) +
     group("初期装備", select(cells, "weapon", "武器", withCurrent(itemRefs("weapon"), "weapon"), true) +
       select(cells, "armor", "防具", withCurrent(itemRefs("armor"), "armor"), true)) +
     `<details class="st-details"><summary>成長・回復・満腹度</summary>${
@@ -61,6 +78,12 @@ export function recordForm(project: Project, kind: EntityKind, cells: CellUpdate
       "回復間隔が0なら自然回復なし。満腹度が空欄なら空腹なし。数値の間隔はターン数です。")
     }</details>`;
   if (kind === "enemy") return statGroup +
+    group("系統・特技", textField("family","系統名",48) +
+      select(cells,"lineage","種類",[["line","系列"],["single","単独"],["unique","固有"]],true) +
+      num(cells,"rank","形態",1,4,true) +
+      select(cells,"ability","特技",Object.entries(ABILITIES),true) +
+      num(cells,"power","特技の強さ",1,999,true)+num(cells,"chance","発動率（%）",1,100,true)+
+      num(cells,"trap","仕掛ける罠の番号",1,255,true) + select(cells,"flesh","肉の元になる品",itemRefs(),true)) +
     group("行動と戦利品", select(cells, "ai", "行動パターン", ENEMY_AI.map((ai) => [ai, AI[ai]])) +
       select(cells, "speed", "1ターンの行動回数", [[1, "1回"], [2, "2回"]]) +
       num(cells, "accuracy", "攻撃が当たる確率（%）", 1, 100, true) +
@@ -78,15 +101,17 @@ export function recordForm(project: Project, kind: EntityKind, cells: CellUpdate
     : category === "weapon"
       ? num(cells, "attack", "装備中の攻撃力 +", 0, 99) + num(cells, "critical", "会心率 +（%）", 0, 50, true)
       : num(cells, "defense", "装備中の防御力 +", 0, 99);
-  return group("道具の設定", name + select(cells, "category", "分類", ITEM_CATEGORIES.map((c) => [c, ITEM_KINDS[c].label])) + details +
+  return group("道具の設定", name + select(cells,"group","品目",Object.entries(GROUPS),true) + select(cells, "category", "基本動作", ITEM_CATEGORIES.map((c) => [c, ITEM_KINDS[c].label])) + details +
+    num(cells,"price","店の価格",1,99999,true) + num(cells,"sound","効果音番号",1,255,true) +
+    (cells.effect==="invoke" && cells.group!=="accessory" && cells.group!=="key" ? num(cells,"charges","使用回数",1,99,true):"") +
     field("description", "調べたときの説明（任意）",
-      `<textarea id="${idFor("description")}" name="description" maxlength="200" rows="2">${fill(cells, "description")}</textarea>`, true));
+      `<textarea id="${idFor("description")}" name="description" maxlength="200" rows="2">${fill(cells, "description")}</textarea>`, true)) + blockForm(project,cells);
 }
 
 export function fieldValue(control: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement): string | number | undefined {
   if (control.value === "") return undefined;
   if (control instanceof HTMLInputElement && control.type === "number") return control.valueAsNumber;
-  if (["weapon", "armor", "drop", "speed"].includes(control.name)) return Number(control.value);
+  if (["weapon", "armor", "drop", "speed", "sourceNo", "trapNo", "gift", "flesh", "special", "pass"].includes(control.name)) return Number(control.value);
   return control.value;
 }
 
@@ -94,22 +119,57 @@ export function fieldValue(control: HTMLInputElement | HTMLSelectElement | HTMLT
 export function updateField(cells: CellUpdates, field: string, value: ReturnType<typeof fieldValue>): boolean {
   const previous = cells.category ?? "consumable";
   cells[field] = value;
+  if (field==="group") {
+    if (value==="key") blockAction(cells,"key");
+    else if (value==="accessory") {
+      for(const k of ["attack","defense","amount","critical","count","charges"]) delete cells[k];
+      Object.assign(cells,{category:"consumable",effect:"invoke",program:"guard/attacker/damage/5/40"});
+    } else if (value==="staff") {
+      for(const k of ["attack","defense","amount","critical","count"]) delete cells[k];
+      Object.assign(cells,{category:"consumable",effect:"invoke",program:"use/line/damage/20/100",charges:4});
+    } else {
+      const base:Record<string,string>={weapon:"weapon",armor:"armor",medicine:"herb",missile:"ammo",food:"food",scroll:"scroll",storage:"consumable",craft:"consumable",device:"consumable"};
+      if (value && base[value] && base[value]!==cells.category) updateField(cells,"category",base[value]);
+      if (cells.effect==="invoke" && (!String(cells.program).includes("use/") || String(cells.program).includes("/unlock/"))) {
+        delete cells.program;
+        cells.effect="heal";
+        cells.amount=8;
+      }
+      if (value==="storage" || value==="device" || value==="craft") {
+        for (const k of ["program","charges","amount"]) delete cells[k];
+        Object.assign(cells,value==="storage"?{effect:"store",amount:4}:value==="device"?{effect:"invoke",program:"use/floor/trap/1",trapNo:1}:{effect:"fuse",amount:1});
+      }
+      if (value==="food" && cells.effect!=="invoke") Object.assign(cells,{effect:"food",amount:40});
+    }
+    return true;
+  }
   if (field === "category") {
     const acceptsEffect = ITEM_KINDS[value as ItemCategory]?.effect;
     if (acceptsEffect && ITEM_KINDS[previous as ItemCategory]?.effect) return true;
-    for (const key of ["effect", "amount", "attack", "critical", "defense", "count"]) delete cells[key];
+    if (!acceptsEffect) cells.group = value==="ammo" ? "missile" : value;
+    else if (["weapon","armor","missile"].includes(String(cells.group))) cells.group="medicine";
+    for (const key of ["effect", "amount", "attack", "critical", "defense", "count","program","charges","trapNo"]) delete cells[key];
     if (acceptsEffect) Object.assign(cells, { effect: "heal", amount: 8 });
     else if (value === "ammo") Object.assign(cells, { attack: 6, count: 5 });
     else if (value === "weapon") Object.assign(cells, { attack: 2, critical: 0 });
     else Object.assign(cells, { defense: 2 });
   } else if (field === "effect") {
+    if (value==="invoke" && !cells.program) blockAction(cells,"add");
+    if (value!=="invoke") {
+      delete cells.program;
+      delete cells.charges;
+      if (["accessory","key","staff"].includes(String(cells.group))) cells.group="medicine";
+    }
     if (!effectAmount(typeof value === "string" ? value : undefined)) delete cells.amount;
     else if (value === "store") cells.amount = 4;
     else if (value === "fuse") cells.amount = 1;
     else cells.amount ??= 8;
+  } else if (field==="ability" && value==="snare") {
+    cells.trap ??= 1;
+    return true;
   } else if (field === "drop") {
     if (value === undefined) delete cells.dropChance;
     else cells.dropChance ??= 100;
   } else if (field === "fullness" && value === undefined) delete cells.hungerTurns;
-  return ["category", "effect", "drop", "fullness"].includes(field);
+  return ["category", "effect", "drop", "fullness", "sourceNo"].includes(field);
 }

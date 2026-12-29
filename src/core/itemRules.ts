@@ -22,6 +22,7 @@ export interface EffectRule {
 }
 
 export const EFFECT_RULES: Record<ItemEffectType, EffectRule> = {
+  invoke: { label: "効果ブロックを実行", maxAmount: 0, thrown: "damage" },
   heal: { label: "HPを回復", maxAmount: 999, thrown: "effect" },
   attackUp: { label: "攻撃力を上げる", maxAmount: 999, thrown: "effect" },
   defenseUp: { label: "防御力を上げる", maxAmount: 999, thrown: "effect" },

@@ -27,6 +27,22 @@ function shippedContent() {
 }
 
 describe("suspend saves", () => {
+  it("indexes only requested short adventures without reading or rewriting their command streams", () => {
+    const storage = new MemoryStorage();
+    const store = new SuspendStore(storage);
+    const entry = { ...identity, scenarioId: "scenario-255" };
+    const run = saved(store.save(entry, "w", { ...summary, floor: 255, floorCount: 255 }));
+    storage.setItem("open-rogue.run.scenario-005.tail", "w");
+    storage.setItem("another-app", "unrelated");
+    const read = vi.spyOn(storage, "getItem");
+    expect(store.storedScenarios(["scenario-005", "scenario-255"])).toEqual(new Set(["scenario-255"]));
+    expect(read).not.toHaveBeenCalled();
+    expect(store.load(entry.scenarioId)?.summary?.floor).toBe(255);
+    expect(store.finish(run)).toBe("cleared");
+    expect(store.storedScenarios(["scenario-255"])).toEqual(new Set());
+    expect(new SuspendStore(null).storedScenarios(["scenario-001"])).toEqual(new Set());
+  });
+
   it("keeps the old equipment cost only up to the 0.15.0 save, even after another save and reload", async () => {
     const catalog = shippedContent();
     const catalogs = new RunCatalogs(catalog);
@@ -60,7 +76,7 @@ describe("suspend saves", () => {
     expect(catalogs.forSave({ ...current, prior: { hash: "12345678", count: 4 } })).toBeUndefined();
     await expect(restoreRun(catalog, { ...current, prior: { hash: old.contentHash, count: 99 } }, vi.fn())).rejects.toThrow(/boundary/);
     await expect(restoreRun(catalog, { ...current, prior: { hash: old.contentHash, count: 0 } }, vi.fn())).rejects.toThrow(/history/);
-  });
+  }, 30_000); // Cold load of the full workbook plus both historical reconstructions.
 
   it("migrates the published 0.12.0 scroll pickup without changing loot or replacing a different scenario", async () => {
     const catalog = shippedContent();

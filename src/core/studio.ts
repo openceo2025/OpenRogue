@@ -1,11 +1,11 @@
 import { EFFECT_RULES } from "./itemRules";
-import { scoreURL, type Score } from "./score";
+import { readScore, scoreURL, type Score } from "./score";
 import { ContentCatalog, loadGameContent, type LoadedGameContent } from "./content";
 import type { AssetSource, EntityDefinition, EntityKind, FixedMapDefinition, FloorDefinition, PixelArt, SpawnEntry } from "./types";
 import { addColumn, paletteColors, setDrawing, setRow, setFloor, tileColorsFromArt, writeWorkbook, type CellUpdates, type Drawing } from "./workbook/edit";
 import { parseFods, writeFods, type Workbook } from "./workbook/fods";
 import { ART_KINDS, FLOOR_OPTIONAL_COLUMNS, GAME_ID, LIST_COLUMNS, LIST_SHEETS, MAX_RECORD_NUMBER, WORKBOOK_FORMAT, WORKBOOK_FORMAT_VERSION, artId, parseWorkbook, recordId } from "./workbook/records";
-import { formatWorkbookIssue, type WorkbookSource } from "./workbook/resolve";
+import { defaultDrawingRule, defaultPaletteFor, formatWorkbookIssue, type WorkbookSource } from "./workbook/resolve";
 
 /** Local, data-only projects. Normal play never reads this storage key. */
 export const STUDIO_MAX_BYTES = 2_000_000;
@@ -57,12 +57,11 @@ function toLocalAudio(asset: AssetSource, map: (url: string) => string): void {
 }
 
 export function startProject(sources: StudioSources, incoming?: string): Project {
-  const base = parseFods(sources.defaults.text, sources.defaults.source);
   const text = incoming ?? sources.override?.text;
   const book = text === undefined ? {
     sheets: [{ name: "workbook", rows: [["format", WORKBOOK_FORMAT], ["version", WORKBOOK_FORMAT_VERSION]] }],
   } : readStudioBook(text);
-  return checkedProject(sources, base, book);
+  return checkedProject(sources, book);
 }
 
 function readStudioBook(text: string): Workbook {
@@ -80,7 +79,7 @@ function readStudioBook(text: string): Workbook {
   return book;
 }
 
-function checkedProject(sources: StudioSources, base: Workbook, book: Workbook): Project {
+function checkedProject(sources: StudioSources, book: Workbook): Project {
   const text = writeFods(book);
   // Check the *serialized* workbook, which is what subsequent browsers and the normal game will read.
   readStudioBook(text);
@@ -118,7 +117,7 @@ function checkedProject(sources: StudioSources, base: Workbook, book: Workbook):
     // Built-in reserved names have exact standard forms. Custom-named rows are never overwritten by cloning.
     if (!reservedName(entity)) use(entity.id);
   }
-  return { sources, book, text, content: active, palette: new Map([...paletteColors(base), ...paletteColors(book)]), occupied };
+  return { sources, book, text, content: active, palette: new Map([...defaultPaletteFor(sources.defaults), ...paletteColors(book)]), occupied };
 }
 
 function isEditable(kind: string): kind is EntityKind {
@@ -133,11 +132,19 @@ function reservedName(entity: EntityDefinition): boolean {
   return entity.name === (entity.kind === "player" ? "冒険者" : (entity.kind === "enemy" ? "敵" : "道具") + numberOf(entity.id));
 }
 
-export function nextFree(project: Project, kind: EntityKind): number | undefined {
-  for (let n = 1; n <= MAX_RECORD_NUMBER; n++) {
-    if (!project.occupied[kind].has(n) && project.content.catalog.entities.has(recordId(kind, n))) return n;
-  }
-  return undefined;
+/** No shipped record is blank. Copies replace a named default row in the local layer only. */
+export function copyTargets(project: Project, kind: EntityKind, exclude?:number): EntityDefinition[] {
+  const ids = new Set(project.content.report.overrides);
+  return project.content.catalog.pack.entities.filter(e=>e.kind===kind && numberOf(e.id)!==exclude &&
+    !ids.has(e.id) && !ids.has(e.id+"-art") && !ids.has(kind+"-art-"+e.id.slice(-3)));
+}
+
+export function nextFree(project: Project, kind: EntityKind, exclude?:number): number | undefined {
+  const options = copyTargets(project,kind,exclude);
+  // Prefer an unmodified independent borrower, avoiding shared artwork and starting gear.
+  const row = options.find(e=>!project.occupied[kind].has(numberOf(e.id))) ??
+    options.find(e=>kind==="enemy"?e.monster?.type==="single":kind==="item"?e.item?.group==="device":e.person?.role==="villager") ?? options.at(-1);
+  return row && numberOf(row.id);
 }
 
 export function entityCells(entity: EntityDefinition): CellUpdates {
@@ -154,7 +161,14 @@ export function entityCells(entity: EntityDefinition): CellUpdates {
     ai: entity.ai, speed: entity.speed, accuracy: entity.accuracy, evasion: entity.evasion, exp: entity.exp,
     drop: drop ? numberOf(drop.itemId) : undefined, dropChance: drop?.chance,
   });
+  if (entity.person) Object.assign(cells,{...entity.person,stock:entity.person.stock?.join(",")});
+  if (entity.monster) {
+    const {type,...rest} = entity.monster;
+    Object.assign(cells,{...rest,lineage:type});
+  }
   if (item) Object.assign(cells, {
+    group:item.group, program:item.program, charges:item.charges, sourceNo:item.sourceNo, trapNo:item.trapNo,
+    price:item.price, sound:item.sound,
     description: item.description, category: item.category,
     effect: item.effect?.type, amount: item.effect && effectAmount(item.effect.type) ? item.effect.amount : undefined,
     attack: item.attack, defense: item.defense, critical: item.critical, count: item.count,
@@ -196,15 +210,15 @@ export function commitRecord(project: Project, edit: RecordEdit): Project {
   if (drawing) Object.assign(updates, { art: undefined, colors: undefined });
   // Stats-only rows inherit the default row's artwork rule if that rule is not yet in the override.
   else if (!project.content.report.overrides.includes(id)) {
-    const unit = parseWorkbook(parseFods(project.sources.defaults.text)).units.find((entry) => entry.id === id);
-    if (unit?.borrow) Object.assign(updates, { art: unit.borrow.number, colors: unit.borrow.colors.map(([from, to]) => `${from}>${to}`).join(" ") });
+    const borrow = defaultDrawingRule(project.sources.defaults,id);
+    if (borrow) Object.assign(updates, { art: borrow.number, colors: borrow.colors.map(([from, to]) => `${from}>${to}`).join(" ") });
   }
   for (const field of Object.keys(updates)) {
     if (!header.some((cell) => String(cell).trim().toLowerCase() === field.toLowerCase())) addColumn(book, name, field);
   }
   setRow(book, name, number, updates);
   if (drawing) setDrawing(book, kind, number, drawing);
-  const next = checkedProject(project.sources, parseFods(project.sources.defaults.text), book);
+  const next = checkedProject(project.sources, book);
   if (!next.content.report.overrides.includes(id) || (drawing && !next.content.report.overrides.includes(artId(kind, number)))) {
     throw new StudioIssue("変更をワークブックに反映できませんでした。");
   }
@@ -212,6 +226,28 @@ export function commitRecord(project: Project, edit: RecordEdit): Project {
 }
 
 /** Art-only tile edits never change walkability or the dungeon rules. */
+/** Keep numbered scores in the same override as actors and maps. An older
+ * version-4 workbook can acquire this sheet on its first numbered edit. */
+export function commitScore(project: Project, number: number, name: string, input: Score): Project {
+  const id = recordId("music",number);
+  if (!project.content.catalog.pack.music?.some(row => row.id === id)) throw new StudioIssue("その曲番号はありません。");
+  if (!name.trim() || name.trim().length > 60) throw new StudioIssue("曲名を1〜60文字で入力してください。");
+  const score = readScore(input);
+  const notes = (voice: keyof Score["tracks"]) => score.tracks[voice].map(note => note ?? ".").join("");
+  if (Object.values(score.tracks).every(track => track.every(note => note === null))) {
+    throw new StudioIssue("音符を1つ以上置いてください。");
+  }
+  const book = structuredClone(project.book);
+  const sheet = LIST_SHEETS.music;
+  if (!book.sheets.some(row => row.name.trim().toLowerCase() === sheet)) {
+    book.sheets.push({ name:sheet, rows:[[...LIST_COLUMNS.music, "note"]] });
+  }
+  setRow(book,sheet,number,{ name:name.trim(), tempo:score.bpm, pulse:notes("pulse"), bass:notes("bass"), drums:notes("drums") });
+  const next = checkedProject(project.sources,book);
+  if (!next.content.report.overrides.includes(id)) throw new StudioIssue("曲を保存できませんでした。music シートの列を確認してください。");
+  return next;
+}
+
 export function commitTile(project: Project, number: number, drawing: Drawing): Project {
   const id=recordId("tile",number);
   const tile=project.content.catalog.tiles.get(id);
@@ -223,7 +259,7 @@ export function commitTile(project: Project, number: number, drawing: Drawing): 
   for(const field of ["art","colors"])if(!header?.some(cell=>String(cell).trim().toLowerCase()===field)) addColumn(book,"tiles",field);
   setRow(book,"tiles",number,{name:tile.name,blocks:tile.blocks,art:undefined,colors:undefined});
   setDrawing(book,"tile",number,drawing);
-  return checkedProject(project.sources,parseFods(project.sources.defaults.text),book);
+  return checkedProject(project.sources, book);
 }
 
 export function commitEncounters(project: Project, scenarioId: string, first: number, last: number, changes: Pick<FloorDefinition,"enemySpawns"|"itemSpawns"|"enemies"|"items">): Project {
@@ -247,7 +283,7 @@ export function commitEncounters(project: Project, scenarioId: string, first: nu
       cells, enemySpawns: pairs(used.enemySpawns), itemSpawns: pairs(used.itemSpawns),
     });
   });
-  return checkedProject(project.sources,parseFods(project.sources.defaults.text),book);
+  return checkedProject(project.sources, book);
 }
 
 export function exportProject(project: Project): string {
@@ -314,10 +350,18 @@ export function trialContent(project: Project, trial: Trial): LoadedGameContent 
     placements: [{ definitionId: trial.enemy, x: 6, y: 4 }, { definitionId: trial.item, x: 5, y: 6 }],
   };
   if (maps.has(room.id)) throw new StudioIssue("試遊室用のマップIDが競合しました。");
+  const item = entities.get(trial.item)?.item;
+  const friend = item?.program?.includes("/friend/") && entities.has("player-201");
+  const chest = item?.group === "key" && entities.has("item-001");
+  const guide = friend ? "左下の道具を拾い、迷子の方を向いて効果を確かめよう。" :
+    chest ? "左下の鍵を拾って右の宝箱を開けよう。鍵なしで階段にも進めます。" :
+    "上の敵と戦い、左下の道具を拾って試せます。出口の階段で終了します。";
   const entry = {
-    id: "studio-trial", name: "工房の試遊室", objective: "上の敵と戦い、左下の道具を拾って試せます。出口の階段で終了します。",
+    id: "studio-trial", name: "工房の試遊室", objective: guide,
     playerDefinitionId: trial.player, goalTileId: goal.id, listed: false,
-    floors: [{ mapId: room.id, enemies: 0, items: 0, enemySpawns: [], itemSpawns: [] }],
+    floors: [{ mapId: room.id, enemies: 0, items: 0, enemySpawns: [], itemSpawns: [], zone:"工房の試遊室",
+      ...(friend && { npc:201, peace:true }),
+      ...(chest && { key:numberOf(trial.item), prize:1, peace:true }) }],
   };
   return {
     ...project.content,

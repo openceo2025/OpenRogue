@@ -40,6 +40,27 @@ export function clearStep(from: Position, to: Position, open: (point: Position) 
   return open(to) && (from.x === to.x || from.y === to.y || (open({ x: to.x, y: from.y }) && open({ x: from.x, y: to.y })));
 }
 
+/** Flood the walkable component containing the entrance. A legal diagonal always has
+ * an orthogonal route too. The validator, warps and guardian placement must agree. */
+export function reachableCells(
+  start: Position, open: (p: Position) => boolean,
+): Set<string> {
+  const cells = new Set<string>();
+  if (!open(start)) return cells;
+  cells.add(`${start.x},${start.y}`);
+  const queue = [start];
+  for (let index = 0; index < queue.length; index++) {
+    const { x, y } = queue[index];
+    for (const p of [{x, y:y-1}, {x, y:y+1}, {x:x-1, y}, {x:x+1, y}]) {
+      const key = `${p.x},${p.y}`;
+      if (cells.has(key) || !open(p)) continue;
+      cells.add(key);
+      queue.push(p);
+    }
+  }
+  return cells;
+}
+
 /** Cells on the straight line between two cells, excluding both ends. */
 export function lineBetween(from: Position, to: Position): Position[] {
   const points: Position[] = [];

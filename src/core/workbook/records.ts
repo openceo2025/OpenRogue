@@ -1,3 +1,5 @@
+import { ABILITIES, GROUPS, HAZARDS, ROLES, TRAITS, keysOf, readProgram, type JourneyFloor, type TrapDefinition, type SoundDefinition, type MusicDefinition, type Person, type Monster } from "../adventure";
+import { readScore } from "../score";
 import { EFFECT_RULES, ITEM_KINDS } from "../itemRules";
 import { MAX_BAG_SIZE, MAX_STACK } from "../gameProtocol";
 import type { CellValue, Sheet, Workbook } from "./fods";
@@ -18,9 +20,9 @@ import type {
 export const WORKBOOK_FORMAT = "open-rogue-workbook";
 export const WORKBOOK_FORMAT_VERSION = 4;
 /** Every record type is numbered from 1 to this value. */
-export const MAX_RECORD_NUMBER = 100;
+export const MAX_RECORD_NUMBER = 255;
 export const MAX_MAP_SIZE = 200;
-export const MAX_FLOORS = 99;
+export const MAX_FLOORS = 255;
 export const BGM_KEY = "bgm";
 export const DEFAULT_ART_SIZE = 16;
 export const MIN_ART_SIZE = 4;
@@ -31,7 +33,7 @@ export const MAX_FRAME_RATE = 30;
 export const ART_FIRST_COLUMN = 2;
 export const GAME_ID = "game";
 
-export const LIST_KINDS = ["scenario", "map", "player", "enemy", "item", "tile"] as const;
+export const LIST_KINDS = ["scenario", "map", "player", "enemy", "item", "tile", "trap", "music", "sound"] as const;
 export type ListKind = (typeof LIST_KINDS)[number];
 export const ART_KINDS = ["player", "enemy", "item", "tile"] as const;
 export type ArtKind = (typeof ART_KINDS)[number];
@@ -45,6 +47,9 @@ export const LIST_SHEETS: Record<ListKind, string> = {
   enemy: "enemies",
   item: "items",
   tile: "tiles",
+  trap: "traps",
+  music: "music",
+  sound: "sounds",
 };
 
 /** Columns of each list sheet in the order the default workbook writes them. */
@@ -67,7 +72,7 @@ export const LIST_COLUMNS: Record<ListKind, readonly string[]> = {
     "fullness",
     "hungerTurns",
     "art",
-    "colors",
+    "colors", "role", "job", "sex", "rank", "trait", "bonus", "next", "speech", "stock", "gift", "promoteAt", "pass", "special", "gold",
   ],
   enemy: [
     "no",
@@ -83,10 +88,13 @@ export const LIST_COLUMNS: Record<ListKind, readonly string[]> = {
     "accuracy",
     "evasion",
     "art",
-    "colors",
+    "colors", "family", "rank", "lineage", "ability", "chance", "power", "trap", "flesh",
   ],
-  item: ["no", "name", "category", "effect", "amount", "attack", "critical", "defense", "count", "description", "art", "colors"],
+  item: ["no", "name", "category", "effect", "amount", "attack", "critical", "defense", "count", "description", "art", "colors", "group", "program", "charges", "sourceNo", "trapNo", "price", "sound"],
   tile: ["no", "name", "blocks", "art", "colors"],
+  trap: ["no","name","hazard","amount","sound"],
+  music: ["no","name","tempo","pulse","bass","drums"],
+  sound: ["no","name","wave","from","to","ms"],
 };
 
 /** Columns a list sheet cannot be read without. */
@@ -97,12 +105,15 @@ export const REQUIRED_COLUMNS: Record<ListKind, readonly string[]> = {
   enemy: ["no", "name", "maxHp", "attack", "defense", "ai", "speed", "exp"],
   item: ["no", "name"],
   tile: ["no", "name", "blocks"],
+  trap: ["no","name","hazard","amount"],
+  music: ["no","name","tempo","pulse","bass","drums"],
+  sound: ["no","name","wave","from","to","ms"],
 };
 
 export const FLOORS_SHEET = "floors";
 export const FLOOR_COLUMNS = ["scenario", "floor", "map", "enemies", "items"] as const;
 /** Columns of the floors sheet that may be left out; empty cells keep the behavior from before they existed. */
-export const FLOOR_OPTIONAL_COLUMNS = ["spawnTurns", "spawnCap", "dropRate"] as const;
+export const FLOOR_OPTIONAL_COLUMNS = ["spawnTurns", "spawnCap", "dropRate", "zone", "depth", "story", "ending", "peace", "court", "boss", "npc", "npc2", "npc3", "npc4", "traps", "trap", "music", "key", "prize", "hazard", "scale"] as const;
 export const PALETTE_SHEET = "palette";
 export const GAME_SHEET = "game";
 export const INFO_SHEET = "workbook";
@@ -190,6 +201,7 @@ export interface ArtDefinition {
 
 export type UnitDefinition =
   | GameDefinition
+  | TrapDefinition | MusicDefinition | SoundDefinition
   | ScenarioRowDefinition
   | FloorsDefinition
   | MapRowDefinition
@@ -354,7 +366,7 @@ export function parseWorkbook(workbook: Workbook): ParsedWorkbook {
     }
     seenSheets.set(normalized, sheet.name);
     if ((role.type === "grid" || role.type === "art") && (role.number < 1 || role.number > MAX_RECORD_NUMBER)) {
-      ignore(`Record numbers run from 1 to ${MAX_RECORD_NUMBER}, so this sheet was ignored.`, "Rename the sheet with a number from 1 to 100.");
+      ignore(`Record numbers run from 1 to ${MAX_RECORD_NUMBER}, so this sheet was ignored.`, "Rename the sheet with a number from 1 to 255.");
       continue;
     }
     switch (role.type) {
@@ -488,6 +500,9 @@ const ROW_READERS: Record<ListKind, RowReader> = {
   enemy: readEnemyRow,
   item: readItemRow,
   tile: readTileRow,
+  trap: readTrap,
+  music: readMusic,
+  sound: readSound,
 };
 
 function readListSheet(sheet: Sheet, kind: ListKind, parsed: ParsedWorkbook): void {
@@ -648,6 +663,7 @@ function readPlayerRow(reader: FieldReader, id: string): EntityDefinition | unde
   const bagSize = reader.integer("bagSize", 1, MAX_BAG_SIZE, false);
   const fullness = reader.integer("fullness", 1, 9999, false);
   const hungerTurns = reader.integer("hungerTurns", 1, 1000, false);
+  const person = readPerson(reader, id);
   const weapon = reader.reference("weapon", "item", false);
   const armor = reader.reference("armor", "item", false);
   if (
@@ -665,6 +681,7 @@ function readPlayerRow(reader: FieldReader, id: string): EntityDefinition | unde
   return {
     id,
     kind: "player",
+    ...(person && {person}),
     name,
     artKey: id,
     stats: { hp: maxHp, maxHp, attack, defense },
@@ -683,6 +700,7 @@ function readEnemyRow(reader: FieldReader, id: string): EntityDefinition | undef
   const maxHp = reader.integer("maxHp", 1, 9999);
   const attack = reader.integer("attack", 0, 999);
   const defense = reader.integer("defense", 0, 999);
+  const monster = readMonster(reader);
   const ai = reader.choice("ai", ENEMY_AI);
   const speed = reader.integer("speed", 1, 2);
   const exp = reader.integer("exp", 0, 9999);
@@ -708,6 +726,7 @@ function readEnemyRow(reader: FieldReader, id: string): EntityDefinition | undef
   return {
     id,
     kind: "enemy",
+    ...(monster && {monster}),
     name,
     artKey: id,
     stats: { hp: maxHp, maxHp, attack, defense },
@@ -757,7 +776,144 @@ function readItemRow(reader: FieldReader, id: string): EntityDefinition | undefi
     }
   }
   if (name === undefined || !item) return undefined;
+  readProperties(reader, item, name);
   return { id, kind: "item", name, artKey: id, item: description !== undefined ? { ...item, description } : item, blocks: false };
+}
+
+function readPerson(r:FieldReader, id:string):Person|undefined {
+  const role=r.choice("role",keysOf(ROLES),false);
+  const job=r.text("job",32,false);
+  const sex=r.choice("sex",["male","female"] as const,false);
+  const rank=r.integer("rank",1,4,false);
+  const trait=r.choice("trait",keysOf(TRAITS),false);
+  const bonus=r.integer("bonus",1,99,false);
+  const next=r.reference("next","player",false);
+  const speech=r.text("speech",240,false);
+  const gift=r.reference("gift","item",false);
+  const promoteAt=r.integer("promoteAt",2,999,false);
+  const pass=r.reference("pass","item",false);
+  const special=r.reference("special","item",false);
+  const gold=r.integer("gold",0,99999,false);
+  if(promoteAt && !next) r.invalid("promoteAt","requires an upper form","Enter the next hero number or clear promoteAt.");
+  if((pass||special) && (role!=="merchant" && role!=="peddler" || !pass || !special))
+    r.invalid("pass","a special offer needs a merchant, pass and special item","Set both item numbers or clear them.");
+  if(gold!==undefined && role!=="king" && role!=="lost") r.invalid("gold","needs a king or a lost traveller","Clear gold for other roles.");
+  const stock=r.text("stock",64,false)?.split(",").map(c=>Number(c.trim()));
+  if(stock) {
+    if(special && (stock.length>7 || stock.includes(special))) r.invalid("special","must be a distinct eighth offer or earlier","Use up to seven ordinary offers plus a different special.");
+    if(stock.length>8 || stock.some(n=>!Number.isInteger(n)||n<1||n>MAX_RECORD_NUMBER)) {
+      r.invalid("stock","needs one to eight item numbers","Use comma-separated numbers, for example 1,16,35.");
+    } else for(const n of stock) r.addReference("item",n,"stock",r.cells.stock);
+  }
+  if(next && (recordId("player",next)===id || rank===4)) r.invalid("next","must point to a higher form","Clear next at the final rank.");
+  if(!role) {
+    if(job||sex||rank||trait||bonus||next||speech||gift||stock) r.invalid("role","is required for character settings","Select a role, such as hero.");
+    return;
+  }
+  return {role,job,sex,rank:rank??1,trait,bonus,next,promoteAt,speech,gift,stock,pass,special,gold};
+}
+
+function readMonster(r:FieldReader):Monster|undefined {
+  const family=r.text("family",48,false);
+  const type=r.choice("lineage",["line","single","unique"] as const,false);
+  const rank=r.integer("rank",1,4,false);
+  const ability=r.choice("ability",keysOf(ABILITIES),false);
+  const chance=r.integer("chance",1,100,false);
+  const power=r.integer("power",1,999,false);
+  const trap=r.reference("trap","trap",false);
+  const flesh=r.reference("flesh","item",false);
+  if(ability==="snare" && !trap) r.invalid("trap","is required for snare","Choose a trap number.");
+  if(!family && !type && !rank && !ability && !chance && !power && !trap && !flesh) return;
+  return {family:family??"",type:type??"single",rank:rank??1,ability,chance:chance??25,power:power??1,trap,flesh};
+}
+
+function readProperties(r:FieldReader,item:ItemProperties,name:string) {
+  const group=r.choice("group",keysOf(GROUPS),false);
+  const program=r.text("program",240,false);
+  const charges=r.integer("charges",1,99,false);
+  const sourceNo=r.reference("sourceNo","enemy",false);
+  const trapNo=r.reference("trapNo","trap",false);
+  const sound=r.reference("sound","sound",false);
+  const price=r.integer("price",1,99999,false);
+  const invoke=item.effect?.type==="invoke";
+  if(program) {
+    try {
+      const blocks=readProgram(program);
+      if (group==="accessory" && blocks.some(c=>c.trigger==="use")) r.invalid("program","accessories trigger while worn","Use step, hit or guard on accessories.");
+      if (blocks.some(c=>c.verb==="unlock") && (group!=="key" || charges)) r.invalid("group","unlock needs a single-use key","Select key, remove charges and use only use/self/unlock/1.");
+      if(blocks.some(c=>c.verb==="trap")&&!trapNo) r.invalid("trapNo","is required for trap blocks","Enter a trap number.");
+      if(blocks.some(c=>c.verb==="shape")&&!sourceNo) r.invalid("sourceNo","is required for shape","Enter a default monster number.");
+      if(invoke && group!=="accessory" && !blocks.some(c=>c.trigger==="use"))
+        r.invalid("program","needs a use block","Choose the use trigger for a usable item.");
+      if(blocks.some(c=>c.trigger==="use") && !invoke)
+        r.invalid("program","use requires effect invoke","Choose effect invoke on a consumable or use hit on equipment.");
+      if(blocks.some(c=>["step","guard","hit"].includes(c.trigger)) && group!=="accessory" && !["weapon","armor"].includes(item.category))
+        r.invalid("program","a passive trigger requires equipment","Choose a weapon, armor or accessory.");
+    } catch {
+      r.invalid("program","contains an invalid block","Use at most four trigger/target/action/value/chance blocks separated by |, e.g. use/line/damage/12/100.");
+    }
+    item.program=program;
+  }
+  if(invoke && !program) r.invalid("program","is required by invoke","Add a use block, e.g. use/self/heal/12.");
+  if(charges && (!invoke || group==="accessory")) r.invalid("charges","requires a usable program","Use effect invoke or clear charges.");
+  if(group==="accessory" && !invoke) r.invalid("group","accessories require invoke","Choose consumable, invoke and a passive trigger.");
+  if(name.includes("{enemy}") && !sourceNo) r.invalid("sourceNo","is required for {enemy}","Enter a monster number or remove the name token.");
+  if(group) item.group=group;
+  if(charges) item.charges=charges;
+  if(sourceNo) item.sourceNo=sourceNo;
+  if(trapNo) item.trapNo=trapNo;
+  if(price) item.price=price;
+  if(sound) item.sound=sound;
+}
+
+function readJourney(r:FieldReader,enemies?:number,spawnTurns?:number):JourneyFloor {
+  const fields:JourneyFloor = {
+    zone:r.text("zone",48,false),depth:r.integer("depth",1,MAX_FLOORS,false),story:r.text("story",300,false),ending:r.text("ending",300,false),
+    peace:r.boolean("peace",false),court:r.boolean("court",false),boss:r.reference("boss","enemy",false),
+    npc:r.reference("npc","player",false),npc2:r.reference("npc2","player",false),npc3:r.reference("npc3","player",false),
+    npc4:r.reference("npc4","player",false),trap:r.reference("trap","trap",false),traps:r.integer("traps",1,32,false),
+    key:r.reference("key","item",false),prize:r.reference("prize","item",false),music:r.reference("music","music",false),
+    hazard:r.integer("hazard",0,100,false),scale:r.integer("scale",1,255,false),
+  };
+  if(fields.peace && (enemies||spawnTurns||fields.boss||fields.traps)) r.invalid("peace","a peaceful floor cannot spawn danger","Clear boss, traps and spawnTurns, and set enemies to 0.");
+  if(fields.court && !fields.peace) r.invalid("court","must be peaceful","Set peace to TRUE.");
+  if(fields.traps && !fields.trap) r.invalid("traps","requires a trap type","Enter the trap number in trap.");
+  if(!!fields.key !== !!fields.prize) r.invalid(fields.key?"key":"prize","an optional chest needs both a key and a prize","Specify both numbers or leave both blank.");
+  return Object.fromEntries(Object.entries(fields).filter(([,v])=>v!==undefined));
+}
+
+function readTrap(r:FieldReader,id:string):TrapDefinition|undefined {
+  const name=r.text("name",60);
+  const hazard=r.choice("hazard",keysOf(HAZARDS));
+  const amount=r.integer("amount",1,99);
+  const sound=r.reference("sound","sound",false);
+  return name && hazard && amount ? {id,name,hazard,amount,sound}:undefined;
+}
+
+function readSound(r:FieldReader,id:string):SoundDefinition|undefined {
+  const name=r.text("name",60);
+  const wave=r.choice("wave",["sine","triangle","square","sawtooth"] as const);
+  const from=r.integer("from",40,4000),to=r.integer("to",40,4000),ms=r.integer("ms",20,1200);
+  return name&&wave&&from&&to&&ms ? {id,name,wave,from,to,ms}:undefined;
+}
+
+function readMusic(r:FieldReader,id:string):MusicDefinition|undefined {
+  const name=r.text("name",60);
+  const bpm=r.integer("tempo",50,220);
+  const voice=(field:string)=>{
+    const cells=r.text(field,64)??"";
+    if(![16,32,48,64].includes(cells.length) || !(field==="drums"?/^[.012]+$/:/^[.0-7]+$/).test(cells))
+      r.invalid(field,"is not a valid score","Write 16, 32, 48 or 64 steps with . for rests and 0-7 for pitches (0-2 for drums).");
+    return [...cells].map(ch=>ch==="."?null:Number(ch));
+  };
+  const tracks={pulse:voice("pulse"),bass:voice("bass"),drums:voice("drums")};
+  if(!name||!bpm||r.issues.length) return;
+  if(!Object.values(tracks).some(steps=>steps.some(n=>n!==null))) {
+    r.invalid("pulse","the entire score is silent","Enter at least one note.");
+    return;
+  }
+  try { return {id,name,score:readScore({version:1,bpm,bars:tracks.pulse.length/16,tracks})}; }
+  catch { r.invalid("pulse","track lengths differ","Use the same number of steps on all tracks."); return; }
 }
 
 interface SpawnColumn {
@@ -852,6 +1008,7 @@ function readFloorsSheet(sheet: Sheet, parsed: ParsedWorkbook): void {
     const spawnTurns = reader.integer("spawnTurns", 1, 10000, false);
     const spawnCap = reader.integer("spawnCap", 0, 100, false);
     const dropRate = reader.integer("dropRate", 0, 100, false);
+    const journey = readJourney(reader, enemies, spawnTurns);
     const enemySpawns: SpawnEntry[] = [];
     const itemSpawns: SpawnEntry[] = [];
     spawns.forEach((column, index) => {
@@ -905,6 +1062,7 @@ function readFloorsSheet(sheet: Sheet, parsed: ParsedWorkbook): void {
     const definition =
       map !== undefined && enemies !== undefined && items !== undefined
         ? {
+            ...journey,
             mapId: recordId("map", map),
             enemies,
             enemySpawns,

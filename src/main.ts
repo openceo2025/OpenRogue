@@ -1,5 +1,6 @@
 import Phaser from "phaser";
 import { loadGameContent, type LoadedGameContent } from "./core/content";
+import { decompressWorkbook } from "./decompress";
 import { GameEngine } from "./core/GameEngine";
 import { DIRECTION_DELTAS, directionToward, positionsEqual } from "./core/geometry";
 import { chartPoint } from "./ui/chart";
@@ -15,13 +16,13 @@ import { RogueScene, VIEW_COLUMNS, VIEW_ROWS } from "./scene/RogueScene";
 import { ArtLibrary } from "./ui/art";
 import { DirectionKeys } from "./ui/directionKeys";
 import { BestRecords } from "./ui/bestRecords";
+import { actorAction, areaName, nearCache, neighbors, startingHeroes } from "./ui/kingdom";
 import { Hud, type ModalState, type TitleScenario } from "./ui/hud";
 import { isPointerClick, MapControl, slideDirection, type PanelTouch } from "./ui/mapControl";
 import { BagDrag } from "./ui/bagDrag";
 import { bagItem, capacity, underfoot } from "./core/inventory";
-import { visibleFlight } from "./core/throwing";
 import {
-  canTarget, dropCommand, fuseCommand, itemLocation, quickShot, readSource, sourceItem, targeted, dragOperation, useCommand,
+  aimGuide, aimedEffect, canTarget, dropCommand, fuseCommand, itemLocation, quickShot, readSource, sourceItem, targeted, dragOperation, useCommand,
   type ItemSource, type Targeting, type ThrowAim,
 } from "./ui/bagActions";
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, speedScale, type Settings } from "./ui/settings";
@@ -72,7 +73,7 @@ const DIAGONAL_KEYS: Record<string, Direction> = {
 type Phase = "blocked" | "loading" | "title" | "playing" | "ended";
 
 type SessionMode =
-  | { studio: () => void; studioOpen: () => boolean }
+  | { studio: (id?:string) => void; studioOpen: () => boolean }
   | { trial: Trial; leave: () => void };
 
 /** Connects the engine, the Phaser play surface, and the HTML interface, and turns keys, clicks, and touches into commands. */
@@ -101,6 +102,7 @@ class GameApp {
   );
   /** The scenarios offered on the title screen: the start scenario, then every listed scenario by number. */
   private readonly offered: string[];
+  private readonly libraryIds: string[];
   /** The scenario chosen on the title screen, and the one being played. */
   private scenarioId: string;
   private readonly suspends: SuspendStore;
@@ -128,12 +130,18 @@ class GameApp {
     const listed = [...scenarios.values()].filter((scenario) => scenario.listed && scenario.id !== pack.entryScenarioId);
     this.offered = [pack.entryScenarioId, ...listed.map((scenario) => scenario.id).sort()];
     const trial = "trial" in mode;
-    this.scenarioId = trial ? pack.entryScenarioId : openingScenario(this.offered);
+    const main = this.offered.find(id=>scenarios.get(id)?.floors[0].court);
+    if (main && !content.report.overrides.includes("game")) {
+      this.offered.splice(this.offered.indexOf(main),1);
+      this.offered.unshift(main);
+    }
+    this.libraryIds = main ? [...scenarios.keys()].filter(id=>!this.offered.includes(id)) : [];
+    this.scenarioId = trial ? pack.entryScenarioId : openingScenario([...this.offered,...this.libraryIds]);
     // The trial shares rules, not history. Even if a built-in scenario is tried, no record or save slot is opened.
     this.suspends = new SuspendStore(trial ? null : undefined);
     this.records = new BestRecords(pack.entryScenarioId, trial ? null : undefined);
     this.library = new ArtLibrary(pack);
-    this.hud = new Hud(root, { library: this.library, enemies: content.catalog.entities, trial });
+    this.hud = new Hud(root, { library: this.library, enemies: content.catalog.entities, catalog: content.catalog, trial });
     document.title = pack.title;
   }
 
@@ -200,7 +208,13 @@ class GameApp {
       stoppingTravel = false;
     }, life);
     this.root.addEventListener("input", (event) => this.onSettingInput(event), life);
-    this.root.addEventListener("change", (event) => this.onSettingInput(event), life);
+    this.root.addEventListener("change", (event) => {
+      if (event.target instanceof HTMLSelectElement && event.target.id==="anthology") {
+        if (event.target.value) this.selectScenario(event.target.value);
+        return;
+      }
+      this.onSettingInput(event);
+    }, life);
     this.bindMapTouch();
     this.bindBagDrag();
     this.applySettings(this.settings);
@@ -325,6 +339,7 @@ class GameApp {
     this.dashArmed = false;
     // The title phase first, so showing the floor also fits the view to the screen.
     this.phase = "title";
+    if (!this.recovering) this.scene.stopBgm();
     this.show(new GameEngine(catalog, this.scenarioId, { seed: this.seed }));
     this.modal = null;
     this.turnMode = false;
@@ -362,6 +377,8 @@ class GameApp {
       resume: stored && { summary: stored.summary, playable: this.isPlayable(stored), confirming: this.confirmingDiscard },
       scenarios: this.offered.length > 1 ? this.offered.map((id) => this.titleScenario(id)) : [],
       selectedId: this.scenarioId,
+      extras:this.libraryIds.map(id=>this.content.catalog.scenarios.get(id)!),
+      storedExtras:this.suspends.storedScenarios(this.libraryIds),
     });
   }
 
@@ -379,7 +396,7 @@ class GameApp {
 
   /** Chooses another scenario on the title screen, keeping the seed, and remembers the choice. */
   private selectScenario(id: string): void {
-    if (this.phase !== "title" || this.confirmingDiscard || id === this.scenarioId || !this.offered.includes(id)) return;
+    if (this.phase !== "title" || this.confirmingDiscard || id === this.scenarioId || (!this.offered.includes(id) && !this.libraryIds.includes(id))) return;
     this.scenarioId = id;
     rememberScenario(id);
     const url = new URL(location.href);
@@ -466,19 +483,33 @@ class GameApp {
     this.hud.showSaveError(phase === "title", !this.stored);
   }
 
-  private beginRun(): void {
+  private beginRun(heroNo?:number): void {
     if (!this.snapshot || !this.engine || this.phase !== "title") return;
     if ("trial" in this.mode) {
       this.enterRun();
       return;
     }
     if (this.stored && !this.confirmingDiscard) return this.askDiscard();
-    const result = this.suspends.save(this.identity(this.seed), "", summaryOf(this.snapshot), this.stored);
+    if (!heroNo && this.snapshot.journey?.area.court) {
+      const first = startingHeroes(this.content.catalog)[0];
+      if (first) {
+        const no=this.snapshot.journey.hero ?? Number(first.id.slice(-3));
+        this.openModal({view:"career",no});
+        return;
+      }
+    }
+    const selected=heroNo ? new GameEngine(this.content.catalog,this.scenarioId,{seed:this.seed}) : this.engine;
+    const choice=heroNo ? selected.dispatch({type:"ChooseHero",no:heroNo}) : undefined;
+    const result = this.suspends.save(this.identity(this.seed), choice ? encodeCommand(choice.command) : "",
+      summaryOf(choice?.snapshot ?? this.snapshot), this.stored);
     if (result.status === "conflict") return this.staleTab();
-    if (result.status !== "saved") return this.blockSave(() => this.beginRun());
+    if (result.status !== "saved") return this.blockSave(() => this.beginRun(heroNo));
+    if (choice) this.show(selected);
     this.saving = result.run;
     this.stored = undefined;
     this.enterRun();
+    const king=neighbors(this.snapshot).find(({index})=>this.snapshot?.journey?.local[index].role==="king");
+    if (king && this.snapshot.journey?.area.court) this.talk(king.index);
   }
 
   private async continueRun(): Promise<void> {
@@ -517,7 +548,7 @@ class GameApp {
     if (!("trial" in this.mode)) rememberScenario(this.scenarioId);
     this.phase = "playing";
     this.hud.hideOverlay();
-    this.hud.banner(`${this.snapshot.floor}階`, this.snapshot.map.name);
+    this.hud.banner(`${this.snapshot.floor}階`, areaName(this.snapshot));
     if (!this.recovering) {
       this.scene.startBgm();
       this.scene.playSound("se.message");
@@ -557,9 +588,14 @@ class GameApp {
     const { snapshot } = result;
     this.snapshot = snapshot;
     this.scene.present(result.events, snapshot, result.command.type === "Wait");
-    if (result.events.some((event) => event.type === "FloorChanged")) this.hud.banner(`${snapshot.floor}階`, snapshot.map.name);
+    if (result.events.some((event) => event.type === "FloorChanged")) {
+      this.hud.banner(snapshot.journey ? areaName(snapshot) : `${snapshot.floor}階`, snapshot.journey?.area.story ?? (snapshot.journey ? "通算 "+snapshot.floor+"階" : snapshot.map.name));
+    }
     const stairs = result.events.find((event) => event.type === "StairsReached");
-    if (stairs?.type === "StairsReached" && snapshot.status === "playing") this.onStairsReached(stairs.at);
+    if (snapshot.onStairs && snapshot.status === "playing" && !snapshot.journey?.bossId &&
+        (stairs || result.events.some(event => event.type === "ActorDefeated"))) {
+      this.onStairsReached(snapshot.player.position);
+    }
     this.explainIgnored(result);
     if (snapshot.status !== "playing") {
       this.phase = "ended";
@@ -567,7 +603,7 @@ class GameApp {
       this.modal = null;
       const record = this.records.update(this.scenarioId, snapshot);
       window.setTimeout(() => {
-        if (this.snapshot === snapshot && this.phase === "ended") this.hud.showResult(snapshot, record);
+        if (this.snapshot === snapshot && this.phase === "ended") this.hud.showResult(snapshot, record, this.scenarioId);
       }, result.events.some(event => event.type === "TurnPassed") ? 1600 : RESULT_DELAY_MS);
     }
     if (render) this.render();
@@ -786,6 +822,7 @@ class GameApp {
     if (!this.snapshot) return;
     this.hud.render({
       snapshot: this.snapshot,
+      scenarioId: this.scenarioId,
       seed: this.seed,
       modal: this.modal,
       turnMode: this.turnMode,
@@ -804,7 +841,7 @@ class GameApp {
   private onStairsReached(at: Position): void {
     window.setTimeout(() => {
       const snapshot = this.snapshot;
-      if (!snapshot?.onStairs || this.phase !== "playing" || this.modal) return;
+      if (!snapshot?.onStairs || snapshot.journey?.bossId || this.phase !== "playing" || this.modal) return;
       if (snapshot.player.position.x !== at.x || snapshot.player.position.y !== at.y) return;
       if (this.settings.confirmStairs) this.openModal({ view: "stairs" });
       else this.descend();
@@ -827,6 +864,7 @@ class GameApp {
     this.settings = settings;
     if (!("trial" in this.mode)) saveSettings(settings);
     this.scene.setVolumes(settings.musicVolume / 100, settings.effectsVolume / 100);
+    if (this.phase==="playing") this.scene.startBgm();
     this.scene.setLighting(settings.lighting);
     if (!this.auto) this.scene.setPace(this.pace());
     this.directionKeys.setChordMs(settings.keyChordMs);
@@ -893,7 +931,7 @@ class GameApp {
         const active=document.activeElement;
         if(active instanceof HTMLButtonElement&&area.contains(active))active.click();
         else if(this.modal?.view==="stairs")this.descend();
-        else if(this.phase==="title")this.titleDefault();
+        else if(this.phase==="title"&&!this.modal)this.titleDefault();
         else padFocus(area);
       }
       return;
@@ -901,15 +939,16 @@ class GameApp {
     if (this.stopAuto()) return;
     const direction = isArrow(key) ? ({ up: "north", down: "south", left: "west", right: "east" } as const)[key] : undefined;
     if (this.aim) {
-      if (direction) this.previewThrow(direction);
-      else if (key === "a" && this.aim.direction) this.commitThrow(this.aim.direction);
+      if (direction) this.previewAim(direction);
+      else if (key === "a" && this.aim.direction) this.commitAim(this.aim.direction);
       else if (key === "b") this.cancelAim();
       return;
     }
     if (direction) {
       if (this.dashArmed && !this.turnMode) this.startDash(direction);
       else this.step(direction, this.turnMode);
-    } else if (key === "a") this.play({ type: "Attack" });
+    } else if (key === "a" && this.snapshot?.journey?.area.peace && !this.snapshot.journey.wanted && actorAction(this.snapshot)) this.interact();
+    else if (key === "a") this.play({ type: "Attack" });
     else if (key === "b") this.openModal({ view: "bag" });
     else if (key === "x") this.play({ type: "Wait" });
     else if (key === "y") this.toggleTurnMode();
@@ -920,6 +959,7 @@ class GameApp {
 
   private onKey(event: KeyboardEvent): void {
     if (this.recovering) return;
+    if (event.target instanceof HTMLSelectElement && event.target.id==="anthology") return;
     if ("studioOpen" in this.mode && this.mode.studioOpen()) return;
     this.shiftHeld = event.shiftKey;
     if (event.ctrlKey || event.metaKey || event.altKey) return;
@@ -959,8 +999,8 @@ class GameApp {
         arrowleft: "west", a: "west", arrowright: "east", d: "east",
       };
       const direction = axes[key] ?? DIAGONAL_KEYS[key] ?? NUMPAD_DIRECTIONS[event.code];
-      if (direction) this.previewThrow(direction);
-      else if (!event.repeat && (key === "enter" || key === "f" || key === " ") && this.aim.direction) this.commitThrow(this.aim.direction);
+      if (direction) this.previewAim(direction);
+      else if (!event.repeat && (key === "enter" || key === "f" || key === " ") && this.aim.direction) this.commitAim(this.aim.direction);
       else if (key === "escape" || key === "backspace") this.cancelAim();
       else return;
       event.preventDefault();
@@ -995,6 +1035,8 @@ class GameApp {
       }
     } else if (slot !== undefined) this.openItem({ kind: "bag", slot });
     else if (key === "f" || key === "j" || key === "enter" || event.code === "Numpad0") this.attack(event.repeat);
+    else if (key === "u" && !event.repeat) this.interact();
+    else if (key === "p" && !event.repeat && this.snapshot?.journey) this.openModal({view:"journal"});
     else if (key === "k" && !event.repeat) this.shoot();
     else if (key === "l" && !event.repeat) this.openRoute();
     else if (key === "x" && !event.repeat) this.faceTarget();
@@ -1022,9 +1064,13 @@ class GameApp {
       if (event.repeat) event.preventDefault();
       return;
     }
+    if (modal.view === "guide" && key !== "escape") return;
     const slot = bagSlotForKey(event.code);
     if (key === "escape" || key === "backspace") {
       this.closeModal();
+    } else if (modal.view==="career" && key==="enter" && !event.repeat) {
+      this.modal=null;
+      this.beginRun(modal.no);
     } else if (modal.view === "route") {
       this.routeKey(event, key);
       return;
@@ -1068,23 +1114,68 @@ class GameApp {
       }
       return;
     }
-    if (action === "start") this.beginRun();
+    if (action==="choose-career" || action==="choose-sex") {
+      if (this.modal?.view!=="career") return;
+      const scroll=this.root.querySelector(".career-grid")?.scrollTop ?? 0;
+      this.modal.no=Number(target.dataset.index);
+      this.render();
+      this.root.querySelector(".career-grid")?.scrollTo(0,scroll);
+    } else if (action==="depart" && this.modal?.view==="career") {
+      const no=Number(target.dataset.index);
+      this.modal=null;
+      this.beginRun(no);
+    } else if (action === "start") this.beginRun();
     else if (action === "continue") void this.continueRun();
     else if (action === "new-run") this.askDiscard();
     else if (action === "discard-run") this.discardRun();
     else if (action === "keep-run") this.keepRun();
+    else if (action === "export-run" && this.phase === "ended" && this.engine && !("trial" in this.mode)) {
+      const replay = this.engine.toReplay();
+      const data = new Blob([JSON.stringify(replay)], { type: "application/json" });
+      const url = URL.createObjectURL(data);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `open-rogue-${replay.scenarioId}-${replay.seed}.json`;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    }
     else if (action === "restart" && (this.phase === "ended" || "trial" in this.mode)) this.newRun(true);
     else if (action === "to-title") this.toTitle();
     else if (action === "studio" && this.phase === "title" && "studio" in this.mode) this.mode.studio();
     else if (action === "pick-scenario") this.selectScenario(target.dataset.scenario ?? "");
+    else if (action === "guide") this.openModal({ view:"guide", fromTitle:this.phase==="title" && !this.confirmingDiscard });
+    else if ((action==="guide-play" || action==="guide-edit") && this.phase==="title" && this.modal?.view==="guide" && target.dataset.id) {
+      this.closeModal(true);
+      if (action==="guide-play") this.selectScenario(target.dataset.id);
+      else if ("studio" in this.mode) this.mode.studio(target.dataset.id);
+    }
     else if (action === "settings") this.openModal({ view: "settings" });
     else if (action === "reset-settings") this.applySettings({ ...DEFAULT_SETTINGS }, true);
     else if (action === "close-modal") this.closeModal();
     else if (action === "modal-backdrop") {
       if (event.target === target) this.closeModal(true);
     } else if (this.phase !== "playing") return;
+    else if (action==="journal" && this.snapshot?.journey) this.openModal({view:"journal"});
+    else if (action==="talk") this.talk(Number(target.dataset.index));
+    else if (action==="cache" || action==="imitate" || action==="revert") {
+      this.modal=null;
+      this.play({type:action==="cache"?"OpenCache":action==="imitate"?"Imitate":"Revert"});
+    } else if (action==="inspect-offer" && this.modal?.view==="visit") {
+      const inspect = Number(target.dataset.index);
+      const top = this.root.querySelector(".shop-list")?.scrollTop ?? 0;
+      this.openModal({...this.modal, inspect:this.modal.inspect===inspect?undefined:inspect,notice:undefined});
+      this.root.querySelector(".shop-list")?.scrollTo(0,top);
+    } else if ((action==="shop-buy" || action==="shop-sell") && this.modal?.view==="visit") {
+      this.openModal({...this.modal,sell:action==="shop-sell",notice:undefined,inspect:undefined});
+    } else if ((action==="buy" || action==="sell" || action==="credit" || action==="pay") && this.modal?.view==="visit") {
+      const m=this.modal;
+      const receipt=this.play({type:"Visit",action,index:m.index,slot:Number(target.dataset.index ?? 0)},{render:false});
+      if (receipt && this.phase==="playing") this.openModal({...m,notice:receipt.snapshot.latestMessage.text,inspect:undefined});
+    }
     else if (action === "cancel-aim") this.cancelAim();
-    else if (action === "confirm-aim" && this.aim?.direction) this.commitThrow(this.aim.direction);
+    else if (action === "confirm-aim" && this.aim?.direction) this.commitAim(this.aim.direction);
     else if (action === "route") this.openRoute();
     else if (action === "bag") this.openModal({ view: "bag" });
     else if (action === "target") this.faceTarget();
@@ -1180,8 +1271,8 @@ class GameApp {
       aim: (point, commit) => {
         const pixel = this.canvasPoint(point);
         const direction = pixel && this.scene.directionAt(pixel.x, pixel.y);
-        if (direction && commit) this.commitThrow(direction);
-        else this.previewThrow(direction);
+        if (direction && commit) this.commitAim(direction);
+        else this.previewAim(direction);
       },
     }, this.listeners.signal);
   }
@@ -1204,13 +1295,19 @@ class GameApp {
       if (facing) this.step(facing, true);
       return;
     }
+    const npc=neighbors(snapshot).find(({p})=>positionsEqual(p,goal));
+    if (npc) return this.talk(npc.index);
+    if (nearCache(snapshot) && positionsEqual(snapshot.journey!.cache!,goal)) {
+      this.play({type:"OpenCache"});
+      return;
+    }
     const path = tapRoute(snapshot, goal, this.goalTileId());
     if (!path.length) {
       if (!positionsEqual(snapshot.player.position, goal)) {
         if (facing) this.step(facing, true);
         return;
       }
-      if (snapshot.onStairs) this.openModal({ view: "stairs" });
+      if (snapshot.onStairs && !snapshot.journey?.bossId) this.openModal({ view: "stairs" });
       else if (underfoot(snapshot)) this.openItem({ kind: "floor" });
       return;
     }
@@ -1231,7 +1328,7 @@ class GameApp {
     this.routeStep(path, goal);
   }
 
-  private startAim(source: ItemSource): boolean {
+  private startAim(source: ItemSource, effect?:ThrowAim["effect"]): boolean {
     if (!this.snapshot || this.phase !== "playing") return false;
     if (source.kind === "equipment") {
       this.hud.bagHint("装備中の物は、外してから投げられます。");
@@ -1245,16 +1342,16 @@ class GameApp {
     }
     this.modal = null;
     this.directionKeys.reset();
-    this.aim = { source, item };
-    this.previewThrow(this.snapshot.player.facing);
+    this.aim = { source, item, effect };
+    this.previewAim(this.snapshot.player.facing);
     return true;
   }
 
-  private previewThrow(direction?: Direction): void {
+  private previewAim(direction?: Direction): void {
     if (!this.aim || !this.snapshot || this.phase !== "playing") return;
     this.aim.direction = direction;
-    const flight = direction && !this.snapshot.player.statuses?.confuse ? visibleFlight(this.snapshot, direction) : undefined;
-    this.scene.guide(flight?.path ?? [], true, !!flight?.target);
+    const guide = aimGuide(this.snapshot, this.aim);
+    this.scene.guide(guide.path, true, !!guide.name);
     this.render();
   }
 
@@ -1265,7 +1362,7 @@ class GameApp {
     if (render) this.render();
   }
 
-  private commitThrow(direction: Direction): void {
+  private commitAim(direction: Direction): void {
     const aim = this.aim;
     if (!aim || !this.snapshot || this.phase !== "playing") return;
     this.cancelAim(false);
@@ -1274,6 +1371,10 @@ class GameApp {
       return;
     }
     if (this.snapshot.player.facing !== direction && !this.play({ type: "Turn", direction }, { render: false })) return;
+    if (aim.effect) {
+      this.play(useCommand(aim.source));
+      return;
+    }
     this.play(aim.source.kind === "floor" ? { type: "ThrowFloor" } : { type: "Throw", slot: aim.source.slot });
   }
 
@@ -1290,8 +1391,8 @@ class GameApp {
     const raw = button.dataset.dir as Direction | undefined;
     const direction = raw && this.snapshot && !this.turnMode && !this.aim ? slideDirection(this.snapshot, raw, true) : raw;
     if (this.aim) {
-      if (direction) this.commitThrow(direction);
-      else if (button.dataset.pad === "attack" && this.aim.direction) this.commitThrow(this.aim.direction);
+      if (direction) this.commitAim(direction);
+      else if (button.dataset.pad === "attack" && this.aim.direction) this.commitAim(this.aim.direction);
       else this.cancelAim();
       return false;
     }
@@ -1330,11 +1431,30 @@ class GameApp {
 
   /** Opens a dialog. Only settings open outside a run, on the title and result screens. */
   private openModal(modal: ModalState): void {
-    if (!this.snapshot || (this.phase !== "playing" && modal.view !== "settings")) return;
+    if (!this.snapshot || (this.phase !== "playing" && modal.view !== "settings" && !(this.phase==="title" && (modal.view==="career" || modal.view==="guide")))) return;
     this.cancelInput();
     this.cancelAim(false);
     this.modal = modal;
     this.render();
+  }
+
+  private interact():void {
+    const s=this.snapshot;
+    if (!s?.journey || this.phase!=="playing") return;
+    if (nearCache(s)) { this.play({type:"OpenCache"});return; }
+    const person=neighbors(s)[0];
+    if (person) this.talk(person.index);
+    else if (s.journey.form) this.play({type:"Imitate"});
+    else this.openModal({view:"journal"});
+  }
+
+  private talk(index:number):void {
+    if (!this.snapshot || !neighbors(this.snapshot).some(p=>p.index===index)) return;
+    this.cancelInput();
+    const response=this.play({type:"Visit",index,action:"talk",slot:0},{render:false});
+    if (!response) return;
+    const {latestMessage,journey}=response.snapshot;
+    this.openModal({view:"visit",index,notice:latestMessage.text===journey?.local[index]?.speech?undefined:latestMessage.text});
   }
 
   private bindBagDrag(): void {
@@ -1351,8 +1471,8 @@ class GameApp {
         const pixel = this.canvasPoint(point);
         return pixel && this.scene.directionAt(pixel.x, pixel.y);
       },
-      preview: direction => this.previewThrow(direction),
-      commit: direction => this.commitThrow(direction),
+      preview: direction => this.previewAim(direction),
+      commit: direction => this.commitAim(direction),
       cancelAim: () => this.cancelAim(),
       page: page => this.setBagPage(page),
       drop: source => {
@@ -1453,6 +1573,7 @@ class GameApp {
     const item = sourceItem(this.snapshot, source);
     if (!item) this.closeModal();
     else if (item.category === "ammo") this.startAim(source);
+    else if (aimedEffect(item)) this.startAim(source, aimedEffect(item));
     else if (source.kind !== "equipment" && targeted(item)) {
       if (capacity(item) && item.contents?.length === capacity(item)) return this.hud.bagHint("これ以上入りません。");
       this.openModal({ view: "bag", page, selection: { tool: source } });
@@ -1560,14 +1681,34 @@ async function loadContent(): Promise<{ content: LoadedGameContent; sources: Stu
     const { loadEmbeddedContent } = await import("./embedded");
     return loadEmbeddedContent();
   }
-  const [defaultText, overrideText] = await Promise.all([fetchText(defaultWorkbook.url, true), fetchText(overrideWorkbook.url, false)]);
+  let skipped = false;
+  const [defaultText, overrideText] = await Promise.all([
+    fetchText(defaultWorkbook.url, true),
+    fetchText(overrideWorkbook.url, false).catch(() => { skipped = true; return undefined; }),
+  ]);
   const defaults: WorkbookSource = { text: defaultText ?? "", source: defaultWorkbook.source, baseUrl: defaultWorkbook.baseUrl };
   const override: WorkbookSource | undefined =
     overrideText === undefined ? undefined : { text: overrideText, source: overrideWorkbook.source, baseUrl: overrideWorkbook.baseUrl };
-  return { content: loadGameContent(defaults, override), sources: { defaults, override } };
+  const content = loadGameContent(defaults, override);
+  if (skipped) content.report.warnings.push({
+    workbook:overrideWorkbook.source,
+    message:"上書きブックを取得できなかったため、既定の内容で起動しました。",
+    suggestion:"通信とファイルの場所を確認して、再読み込みしてください。",
+  });
+  return { content, sources: { defaults, override } };
 }
 
 async function fetchText(url: string, required: boolean): Promise<string | undefined> {
+  // A build ships a small compressed copy of the base. Old hosts, ordinary .fods
+  // distributions and older browsers still work. Always fetch overrides directly.
+  if (required && import.meta.env.PROD && typeof DecompressionStream !== "undefined") {
+    try {
+      const response = await fetch(`${url}.gz?v=${ENGINE_VERSION}`, { cache: "no-store" });
+      if (response.ok) return await decompressWorkbook(await response.blob());
+    } catch {
+      // Some static hosts already expand .gz, or do not serve it at all.
+    }
+  }
   // Version both workbooks alongside the hashed script when a static host dispatches a new ruleset.
   const response = await fetch(`${url}?v=${ENGINE_VERSION}`, { cache: "no-store" });
   if (!response.ok) {
@@ -1629,7 +1770,7 @@ void loadContent()
     };
     const standard: SessionMode = {
       studioOpen: () => opening || (studio?.isOpen ?? false),
-      studio: () => {
+      studio: (id?:string) => {
         if (opening) return;
         opening = true;
         void import("./ui/studio").then(({ Studio }) => {
@@ -1639,7 +1780,7 @@ void loadContent()
               studio?.open();
             } });
           });
-          studio.open();
+          studio.open(id);
         }).catch(() => {
           window.alert("工房を開けませんでした。ページを読み直してもう一度お試しください。");
         }).finally(() => { opening = false; });

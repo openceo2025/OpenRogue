@@ -66,7 +66,7 @@ describe("editing workbooks", () => {
     expect(twice).toBe(once);
     const source = { source: "default.fods", baseUrl: "content/default/" };
     expect(resolveWorkbooks({ text: once, ...source }).pack).toEqual(resolveWorkbooks({ text, ...source }).pack);
-  });
+  }, 30_000); // Parse and write the complete 255-slot workbook twice.
 
   it("changes one row and adds a new one in number order", () => {
     const workbook = testWorkbook((book) => book.enemies.set(3, { name: "Bat", maxHp: 2, attack: 1, defense: 0, ai: "wander", speed: 2, exp: 1 }));
@@ -86,7 +86,7 @@ describe("editing workbooks", () => {
     const workbook = testWorkbook();
     expect(() => setRow(workbook, "enemies", 1, { sneaky: 1 })).toThrow(WorkbookEditError);
     expect(() => setRow(workbook, "enemies", 1, { no: 2 })).toThrow(/cannot be changed/);
-    expect(() => setRow(workbook, "enemies", 101, { attack: 1 })).toThrow(/1 to 100/);
+    expect(() => setRow(workbook, "enemies", 256, { attack: 1 })).toThrow(/1 to 255/);
   });
 
   it("adds a column before note and keeps every value under its header", () => {

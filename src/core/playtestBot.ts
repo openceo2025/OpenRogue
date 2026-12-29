@@ -2,7 +2,7 @@ import { incapacitated, isStatus } from "./status";
 import { EFFECT_RULES } from "./itemRules";
 import type { ContentCatalog } from "./content";
 import { GameEngine } from "./GameEngine";
-import { capacity, carriedItem, slotOfIndex, stackIndex, upgradedPlus } from "./inventory";
+import { capacity, carriedItem, slotOfIndex, stackIndex, upgradedPlus, underfoot } from "./inventory";
 import { visibleFlight } from "./throwing";
 import { chebyshevDistance, clearStep, DIRECTION_DELTAS, DIRECTIONS, directionToward, findFirstStep } from "./geometry";
 import type { GameCommand } from "./gameProtocol";
@@ -65,12 +65,19 @@ export function playRun(
   scenarioId: string,
   seed: number,
   maxSteps?: number,
+  hero?: number,
 ): { engine: GameEngine; result: BotRun; clearedFloorDrops: number[] } {
   const scenario = catalog.scenarios.get(scenarioId);
   if (!scenario) throw new Error(`Scenario ${scenarioId} does not exist.`);
   const limit = maxSteps ?? defaultMaxSteps(scenario.floors.length);
   const bot = new PlaytestBot(catalog, scenario.goalTileId);
   const engine = new GameEngine(catalog, scenarioId, { seed });
+  if (hero !== undefined) {
+    const {events} = engine.dispatch({type:"ChooseHero", no:hero});
+    if (events.some(event=>event.type==="CommandIgnored")) {
+      throw new Error("A chosen hero must have rank 1 and start on a court floor.");
+    }
+  }
   let snapshot = engine.snapshot();
   const arrival = (at: GameSnapshot): FloorArrival => ({
     floor: at.floor,
@@ -90,7 +97,7 @@ export function playRun(
   let drops = 0;
   let defeatedBy: string | undefined;
   let stalled = 0;
-  let commands = 0;
+  let commands = hero === undefined ? 0 : 1;
   for (; commands < limit && snapshot.status === "playing"; commands += 1) {
     const turn = snapshot.turn;
     const before = snapshot;
@@ -201,8 +208,34 @@ export class PlaytestBot {
     const hungry = fullness !== undefined && fullness.value <= fullness.max * 0.3 && slotOf((item) => item.effect?.type === "food") === -1;
     const restUnder = hungry ? 0.3 : 0.55;
 
+    const trip = snapshot.journey;
+    if (trip) {
+      const i = trip.people.findIndex((person,i)=>!person.helped &&
+        ["king","healer","lost"].includes(trip.local[i].role) && chebyshevDistance(player.position,person)<=1 &&
+        canStep(player.position,person) && (trip.local[i].role!=="lost" || snapshot.inventory.length<snapshot.bagSize));
+      if (i>=0 && !visibleEnemies.length) return {type:"Visit",index:i,action:"talk",slot:0};
+      if (trip.cache && !trip.opened && chebyshevDistance(player.position,trip.cache)<=1 && canStep(player.position,trip.cache)
+        && snapshot.inventory.some(item=>item.definitionId==="item-"+String(trip.area.key).padStart(3,"0"))) return {type:"OpenCache"};
+      const hungryHere = fullness && fullness.value < fullness.max*.6;
+      if (hungryHere && underfoot(snapshot)?.effect?.type==="food") return {type:"UseFloor"};
+      if (hungryHere && !visibleEnemies.length) {
+        const meat = slotOf(item=>!!item.program?.includes("/eat/"));
+        if (meat>=0) return {type:"UseItem",slot:meat};
+      }
+      // Leave room for food rather than hoarding optional keys and devices indefinitely.
+      if (!visibleEnemies.length && snapshot.inventory.length>=snapshot.bagSize-1 && !underfoot(snapshot) && !snapshot.onStairs) {
+        const spare = slotOf(item=>item.group==="key" || item.group==="device" ||
+          (item.group==="accessory" && item.id!==trip.accessory) || (item.group==="storage" && !item.contents?.length));
+        if (spare>=0) return {type:"DropItem",slot:spare};
+      }
+      if (!trip.accessory) {
+        const accessory = slotOf(item=>item.group==="accessory");
+        if (accessory>=0) return {type:"UseItem",slot:accessory};
+      }
+    }
+
     // Take the stairs at once, unless it is quiet enough to rest before the next floor.
-    if (snapshot.onStairs) {
+    if (snapshot.onStairs && !trip?.bossId) {
       if (health >= restUnder || visibleEnemies.length > 0 || starving) return { type: "Descend" };
       return { type: "Wait" };
     }
@@ -295,6 +328,11 @@ export class PlaytestBot {
     const wanted = (entity: EntityInstance) => {
       const item = entity.item;
       if (fitsStack(entity)) return true;
+      if (trip && item) {
+        if (item.group==="key" || item.group==="device" || item.group==="storage") return false;
+        if (item.group==="accessory") return !trip.accessory;
+        if (item.group==="staff" || item.effect?.type==="invoke" && !item.program?.includes("/eat/")) return false;
+      }
       if (item?.effect?.type === "store") return copies(entity.definitionId) === 0;
       if (item?.category === "weapon") return (item.attack ?? 0) + (entity.plus ?? 0) > bonus(snapshot.equipment.weapon, "attack");
       if (item?.category === "armor") return (item.defense ?? 0) + (entity.plus ?? 0) > bonus(snapshot.equipment.armor, "defense");
@@ -332,6 +370,8 @@ export class PlaytestBot {
     }
     this.itemTarget = undefined;
 
+    // Standing on the sealed exit draws the guardian back, even from beyond sight.
+    if (trip?.bossId && snapshot.onStairs) return { type: "Wait" };
     const stairs = this.findExploredGoal(snapshot);
     if (stairs) {
       const step = findFirstStep(player.position, stairs, canStep, (position) => !occupied(position), 20000);

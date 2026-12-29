@@ -39,7 +39,7 @@ function key(scenarioId: string, part = "meta"): string {
 
 function validSummary(s: RunSummary | undefined): s is RunSummary {
   return !!s && [s.floor, s.floorCount, s.level, s.turn].every(n => Number.isSafeInteger(n) && n > 0)
-    && s.floor <= s.floorCount && s.floorCount <= 99 && Number.isFinite(s.savedAt);
+    && s.floor <= s.floorCount && s.floorCount <= 255 && Number.isFinite(s.savedAt);
 }
 
 export function matchesSummary(snapshot: GameSnapshot, summary: RunSummary): boolean {
@@ -63,6 +63,22 @@ export class SuspendStore {
   constructor(private readonly storage: Storage | undefined | null = browserStorage()) {}
 
   get available(): boolean { return this.storage != null; }
+
+  /** Index only metadata keys. Do not parse 251 command histories just to draw a picker. */
+  storedScenarios(ids:readonly string[]):Set<string> {
+    const found = new Set<string>();
+    if (!ids.length || !this.storage) return found;
+    const wanted = new Map(ids.map(id=>[key(id),id]));
+    try {
+      for (let i=0;i<this.storage.length;i++) {
+        const id=wanted.get(this.storage.key(i) ?? "");
+        if (id) found.add(id);
+      }
+    } catch {
+      // Storage can be unavailable in a private tab. load() still handles the current selection.
+    }
+    return found;
+  }
 
   load(scenarioId: string): StoredRun | undefined {
     let raw: string | null | undefined;

@@ -81,6 +81,21 @@ export function drawChart(
       square(x, y, "#58f3f2", cell >= 5 ? pixel : 0);
     }
   }
+  const area = snapshot.journey;
+  if (area) {
+    for (const {x,y} of area.people) {
+      if (snapshot.visible[y]?.[x] !== "1") continue;
+      square(x,y,"#154737",-pixel);
+      square(x,y,"#64ecad");
+    }
+    for (const trap of area.traps) {
+      if (snapshot.explored[trap.y]?.[trap.x] === "1") square(trap.x,trap.y,trap.ally?"#146b70":"#d25c31");
+    }
+    if (area.cache && !area.opened && snapshot.explored[area.cache.y]?.[area.cache.x]==="1") {
+      square(area.cache.x,area.cache.y,"#703b15",-pixel);
+      square(area.cache.x,area.cache.y,"#f6a354");
+    }
+  }
   if (path?.length) {
     ctx.beginPath();
     for (const { x, y } of [snapshot.player.position, ...path]) {

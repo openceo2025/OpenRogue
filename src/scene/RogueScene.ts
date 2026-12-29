@@ -4,7 +4,9 @@ import { STATUS, STATUS_TYPES, isStatus } from "../core/status";
 import { splitPassedTurns } from "./passedTurns";
 import { contacts } from "../ui/field";
 import { LIGHT_CELL, paintLight } from "./light";
-import { DIRECTION_DELTAS } from "../core/geometry";
+import { scoreWav } from "../core/score";
+import { idOf } from "../core/expedition";
+import { DIRECTION_DELTAS, directionToward, positionsEqual } from "../core/geometry";
 import type {
   ActorMovedEvent,
   AttackMadeEvent,
@@ -60,6 +62,9 @@ export class RogueScene extends Phaser.Scene {
   private tileImages: Phaser.GameObjects.Image[][] = [];
   private animatedTiles: Array<{ image: Phaser.GameObjects.Image; frames: number; frameRate: number }> = [];
   private readonly actors = new Map<string, ActorView>();
+  private readonly residents = new Map<number, ActorView>();
+  private signs?: Phaser.GameObjects.Graphics;
+  private song?: string;
   /** Views of removed entities that are still playing a death or pickup animation. */
   private readonly leaving = new Set<ActorView>();
   private readonly actorTweens = new Set<Phaser.Tweens.Tween>();
@@ -95,7 +100,8 @@ export class RogueScene extends Phaser.Scene {
   }
 
   create(): void {
-    for (const [key, art] of Object.entries(this.pack.art)) this.addArtTexture(`art:${key}`, art);
+    // Load pixel strips only on first appearance. Most of the 1,020 drawings are not on this floor.
+    this.signs = this.add.graphics().setDepth(3.5);
     for (const role of ["player", "enemy", "item", "tile"] as const) this.addArtTexture(`art:placeholder:${role}`, this.library.placeholder(role));
     this.cameras.main.setBackgroundColor("#06070b");
     this.applyPace();
@@ -245,7 +251,7 @@ export class RogueScene extends Phaser.Scene {
 
   /** Animates the events of one command, then leaves every sprite where the snapshot says it is. */
   present(events: GameEvent[], snapshot: GameSnapshot, waiting = false): void {
-    this.startBgm();
+    this.startBgm(snapshot);
     if (events.some((event) => event.type === "FloorChanged")) {
       // Switch geometry immediately. Input during a fade must see the new floor, and an old fade
       // completion callback must never rewind the sprites after another command or a restart.
@@ -517,6 +523,9 @@ export class RogueScene extends Phaser.Scene {
   }
 
   private textureKey(artKey: string | undefined, role: ArtRole): string {
+    if (artKey && this.pack.art[artKey] && !this.artByTexture.has(`art:${artKey}`)) {
+      this.addArtTexture(`art:${artKey}`,this.pack.art[artKey]);
+    }
     return artKey !== undefined && this.artByTexture.has(`art:${artKey}`) ? `art:${artKey}` : `art:placeholder:${role}`;
   }
 
@@ -556,6 +565,13 @@ export class RogueScene extends Phaser.Scene {
         view = this.createView(entity);
         this.actors.set(entity.id, view);
       }
+      if (view.entity.artKey !== entity.artKey) {
+        const key=this.textureKey(entity.artKey,entity.kind);
+        view.sprite.stop().setTexture(key,0).setFlipX(false);
+        const art = this.artByTexture.get(key)!;
+        view.scale = TILE/art.size;
+        if (!art.directions && art.frames.length>1) view.sprite.play(key);
+      }
       view.entity = entity;
       const { x, y } = center(entity.position);
       view.sprite.setPosition(x, y).setScale(view.scale).setAlpha(1).setAngle(0).clearTint();
@@ -564,7 +580,7 @@ export class RogueScene extends Phaser.Scene {
       this.applyVisibility(view, snapshot);
       this.drawHpBar(view, snapshot);
       const marks = entity.statuses ? STATUS_TYPES.filter(key => entity.statuses?.[key]).map(key => STATUS[key].mark).join("") : "";
-      this.showMark(view, marks);
+      this.showMark(view, marks || (snapshot.journey?.bossId===entity.id ? "♛" : ""));
     }
   }
 
@@ -636,7 +652,66 @@ export class RogueScene extends Phaser.Scene {
     this.lightPosition = position;
   }
 
+  /** Townspeople never obstruct a corridor, even in a one-cell-wide custom village. */
+  private presentArea(s:GameSnapshot) {
+    const layer = this.signs;
+    if (!layer) return;
+    layer.clear();
+    const j = s.journey;
+    for (const [i,view] of this.residents) {
+      if (j?.local[i]?.artKey===view.entity.artKey) continue;
+      this.destroyView(view);
+      this.residents.delete(i);
+    }
+    if (!j) return;
+    const known = (p:Position) => s.explored[p.y]?.[p.x]==="1";
+    const seen = (p:Position) => s.visible[p.y]?.[p.x]==="1";
+    for (const [i,person] of j.people.entries()) {
+      const local = j.local[i];
+      const {x,y} = center(person);
+      let view = this.residents.get(i);
+      if (!view) {
+        view = this.createView({id:"resident-"+i,name:local.name,definitionId:idOf("player",person.no),artKey:local.artKey,
+          position:person,blocks:false,kind:"player",facing:"south"});
+        view.sprite.setDepth(8);
+        this.residents.set(i,view);
+      }
+      const shared = positionsEqual(s.player.position,person);
+      view.sprite.setPosition(x,y).setVisible(seen(person)).setAlpha(shared?.25:1);
+      this.applyFacing(view,directionToward(person,s.player.position) ?? "south");
+      if (!seen(person) || shared) continue;
+      const vendor = local.role==="merchant" || local.role==="peddler";
+      const ink = vendor || local.role==="king" ? 0xffda72 : local.role==="lost"?0x94daff:0x62f2b6;
+      layer.fillStyle(0x091021,.86).fillEllipse(x,y+18,39,10);
+      layer.lineStyle(3,ink,.76).strokeEllipse(x,y+18,37,10);
+      const mark = vendor ? "Ｇ" : local.role==="healer" ? "＋" : local.role==="lost"?"？":local.role==="king"?"♛":"…";
+      this.showMark(view,person.helped && !vendor ? "" : mark);
+      view.statusMark?.setColor("#"+ink.toString(16)).setFontSize(21);
+    }
+    if (j.cache && !j.opened && known(j.cache)) {
+      const {x,y}=center(j.cache);
+      const rect=(dx:number,dy:number,width:number,height:number,color:number) =>
+        layer.fillStyle(color,seen(j.cache!)?1:.52).fillRect(x+dx,y+dy,width,height);
+      rect(-20,-12,40,32,0x0d1323);rect(-16,-16,32,36,0x0d1323);
+      rect(-16,-9,32,25,0x973d28);rect(-13,-12,26,9,0xf48639);
+      rect(-16,-8,32,4,0xffb43c);rect(-12,-12,5,28,0xffd565);
+      rect(7,-12,5,28,0xffd565);rect(-16,0,32,4,0x502125);
+      rect(-5,-3,10,10,0xffe18d);rect(-2,0,4,5,0x50322a);
+    }
+    for (const t of j.traps) {
+      if (!known(t)) continue;
+      const {x,y}=center(t);
+      layer.lineStyle(4,t.ally?0x67ffe2:0xff846e,seen(t)?1:.5).strokeTriangle(x,y-18,x-17,y+14,x+17,y+14);
+      layer.fillStyle(0xffde88).fillRect(x-2,y-7,4,10).fillRect(x-2,y+6,4,4);
+    }
+    if (j.lure && known(j.lure)) {
+      const {x,y}=center(j.lure);
+      layer.lineStyle(3,0xffe297,.88).strokeCircle(x,y,10).strokeCircle(x,y,19);
+    }
+  }
+
   private updateFog(snapshot: GameSnapshot): void {
+    this.presentArea(snapshot);
     this.updateLighting(snapshot);
     this.hasTarget = contacts(snapshot).some((entry) => entry.targeted);
     this.tileImages.forEach((row, y) =>
@@ -1182,16 +1257,65 @@ export class RogueScene extends Phaser.Scene {
   }
 
   playSound(soundKey: string): void {
-    if (this.effectsLevel <= 0 || !this.cache.audio.exists(soundKey)) return;
+    if (this.effectsLevel <= 0) return;
+    if (soundKey.startsWith("sound-")) {
+      this.playTone(soundKey);
+      return;
+    }
+    if (!this.cache.audio.exists(soundKey)) return;
     const now = this.time.now;
     if (now - (this.soundTimes.get(soundKey) ?? Number.NEGATIVE_INFINITY) < 60) return;
     this.soundTimes.set(soundKey, now);
     this.sound.play(soundKey, { volume: (soundKey === "se.swing" ? SWING_VOLUME : EFFECT_VOLUME) * this.effectsLevel });
   }
 
-  startBgm(): void {
-    const bgmKey = this.pack.bgmKey;
-    if (this.bgm || this.sound.locked || !bgmKey || !this.cache.audio.exists(bgmKey)) return;
+  private playTone(key:string) {
+    if (!(this.sound instanceof Phaser.Sound.WebAudioSoundManager) || this.sound.locked) return;
+    const tone=this.pack.sounds?.find(t=>t.id===key);
+    if (!tone) return;
+    const now=this.time.now;
+    if (now-(this.soundTimes.get(key) ?? -Infinity)<85) return;
+    this.soundTimes.set(key,now);
+    const context=this.sound.context;
+    const osc=context.createOscillator(), gain=context.createGain();
+    const t=context.currentTime, end=t+tone.ms/1000;
+    osc.type=tone.wave;
+    osc.frequency.setValueAtTime(tone.from,t);
+    osc.frequency.exponentialRampToValueAtTime(tone.to,end);
+    gain.gain.setValueAtTime(0,t);
+    gain.gain.linearRampToValueAtTime(.09*this.effectsLevel,t+.006);
+    gain.gain.exponentialRampToValueAtTime(.00001,end);
+    osc.connect(gain).connect(context.destination);
+    osc.onended=()=>{osc.disconnect();gain.disconnect();};
+    osc.start(t);osc.stop(end);
+  }
+
+  stopBgm(): void {
+    this.bgm?.stop();
+    this.bgm?.destroy();
+    this.bgm=undefined;
+    if (this.song?.startsWith("music-")) this.cache.audio.remove(this.song);
+    this.song=undefined;
+  }
+
+  startBgm(snapshot=this.snapshot): void {
+    const no=snapshot?.journey?.area.music;
+    const tune=no && this.pack.bgmKey!=="bgm.studio" && this.sound instanceof Phaser.Sound.WebAudioSoundManager ?
+      this.pack.music?.find(t=>t.id===idOf("music",no)) : undefined;
+    const bgmKey = tune?.id ?? this.pack.bgmKey;
+    if (this.song!==bgmKey) this.stopBgm();
+    if (this.bgm || this.sound.locked || !bgmKey || this.musicLevel<=0) return;
+    if (tune && this.sound instanceof Phaser.Sound.WebAudioSoundManager && !this.cache.audio.exists(bgmKey)) {
+      // Play the same PCM the workshop exports. Keep only this floor's decoded track in memory.
+      const wave=scoreWav(tune.score);
+      const data=new DataView(wave.buffer,wave.byteOffset,wave.byteLength);
+      const buffer=this.sound.context.createBuffer(1,(wave.length-44)/2,data.getUint32(24,true));
+      const channel=buffer.getChannelData(0);
+      for (let i=0;i<channel.length;i++) channel[i]=data.getInt16(44+i*2,true)/32768;
+      this.cache.audio.add(bgmKey,buffer);
+    }
+    if (!this.cache.audio.exists(bgmKey)) return;
+    this.song=bgmKey;
     this.bgm = this.sound.add(bgmKey, { loop: true, volume: MUSIC_VOLUME * this.musicLevel });
     this.bgm.play();
   }

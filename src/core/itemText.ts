@@ -1,3 +1,4 @@
+import { describeClause, GROUPS, readProgram, VERBS, type AbilityBonus } from "./adventure";
 import { isStatus, STATUS } from "./status";
 import type { ItemCategory, ItemProperties } from "./types";
 import { EFFECT_RULES, ITEM_KINDS } from "./itemRules";
@@ -9,8 +10,10 @@ export const TELEPORT_MIN_DISTANCE = 8;
 type DescribedItem = ItemProperties & { name: string; plus?: number };
 
 /** The name shown for an item, with its upgrade level: "青銅の剣+2". */
-export function itemDisplayName(item: { name: string; plus?: number; count?: number; item?: ItemProperties }): string {
+export function itemDisplayName(item: { name: string; plus?: number; count?: number; charges?:number; item?: ItemProperties }): string {
   const count = item.count ?? item.item?.count;
+  const charges = item.charges ?? item.item?.charges;
+  if (charges !== undefined) return item.name+"［"+charges+"］";
   if (count !== undefined) return `${item.name}×${count}`;
   return item.plus ? `${item.name}+${item.plus}` : item.name;
 }
@@ -20,8 +23,8 @@ export function itemCategoryLabel(category: ItemCategory): string {
 }
 
 /** Describe the consequence before the player commits a throw, especially for healing herbs. */
-export function throwSummary(item: ItemProperties): string {
-  if (item.category === "ammo") return `1本で${item.attack}ダメージ`;
+export function throwSummary(item: ItemProperties, who?:AbilityBonus): string {
+  if (item.category === "ammo") return `1本で${(item.attack ?? 0)+(who?.trait==="bow" ? who.bonus ?? 1 : 0)}ダメージ`;
   if (item.category === "herb" && item.effect && EFFECT_RULES[item.effect.type].thrown === "effect") {
     const { type, amount } = item.effect;
     if (isStatus(type)) return `敵に${EFFECT_RULES[type].label}・${amount}ターン`;
@@ -34,14 +37,23 @@ export function throwSummary(item: ItemProperties): string {
 }
 
 /** A few words for a bag slot, such as "HP+12" or "攻撃+3". */
-export function itemSummary(item: DescribedItem): string {
+export function itemSummary(item: DescribedItem, who?:AbilityBonus): string {
   const plus = item.plus ?? 0;
-  if (item.category === "ammo") return throwSummary(item);
+  if (item.group==="key") return "宝箱用 · 進行には不要";
+  if (item.effect?.type==="invoke" && item.program) {
+    const block=readProgram(item.program)[0];
+    if (item.program.includes("/shape/")) return "食事・変身";
+    if (item.group==="accessory") return "装身具 · 装着中に発動";
+    return (item.group?GROUPS[item.group]+" · ":"")+VERBS[block.verb];
+  }
+  if (item.category === "ammo") return throwSummary(item,who);
   if (item.category === "weapon") {
     return `攻撃+${(item.attack ?? 0) + plus}${item.critical ? ` · 会心+${item.critical}%` : ""}`;
   }
   if (item.category === "armor") return `防御+${(item.defense ?? 0) + plus}`;
-  const amount = item.effect?.amount ?? 0;
+  const bonus = who?.trait==="prayer" && item.effect?.type==="heal" || who?.trait==="lore" && item.category==="scroll"
+    ? who.bonus??1 : 0;
+  const amount = (item.effect?.amount ?? 0)+bonus;
   if (item.effect && isStatus(item.effect.type)) {
     const rule = EFFECT_RULES[item.effect.type];
     const who = rule.harmful && item.category === "scroll" ? "視界の敵" : "自分";
@@ -78,9 +90,19 @@ export function itemSummary(item: DescribedItem): string {
 }
 
 /** Plain sentences explaining exactly what an item does. */
-export function describeItem(item: DescribedItem): string[] {
+export function describeItem(item: DescribedItem, who?:AbilityBonus): string[] {
+  const notes=describeBase(item,who);
+  if (item.group==="key") return ["対応する宝箱の隣で使うと開けられる。鍵はなくなる。","店の限定品に必要なときは持っているだけでよい。階段は鍵なしで使える。"];
+  if (item.group==="accessory") notes.push("バッグのまま身につける。装身具は同時に1つまで。");
+  if (item.program?.includes("/self/silence/")) notes.push("敵に気づかれにくくなる。戦いを避けすぎると経験値が不足するので、育てたい時は外そう。");
+  if (item.charges) notes.push("あと"+item.charges+"回使える。");
+  if (item.program) notes.push(...readProgram(item.program).map(block=>describeClause(block,item.group,who)));
+  return notes;
+}
+
+function describeBase(item: DescribedItem, who?:AbilityBonus): string[] {
   const plus = item.plus ?? 0;
-  if (item.category === "ammo") return [`直線上の最初の敵に、防御力を無視して${item.attack}ダメージ。射程は${THROW_RANGE}マス。`, "外れた矢は床に落ち、拾い直せる。"];
+  if (item.category === "ammo") return [`直線上の最初の敵に、防御力を無視して${(item.attack??0)+(who?.trait==="bow" ? who.bonus??1 : 0)}ダメージ。射程は${THROW_RANGE}マス。`, "外れた矢は床に落ち、拾い直せる。"];
   if (item.category === "weapon") {
     const lines = [`装備すると攻撃力が${(item.attack ?? 0) + plus}上がる。`];
     if (item.critical) lines.push(`会心の一撃が${item.critical}%出やすくなる。`);
@@ -90,7 +112,9 @@ export function describeItem(item: DescribedItem): string[] {
   if (item.category === "armor") {
     return [`装備すると防御力が${(item.defense ?? 0) + plus}上がる。`, "鉄のかけらをこの防具に重ねると、さらに強くなる。"];
   }
-  const amount = item.effect?.amount ?? 0;
+  const bonus = who?.trait==="prayer" && item.effect?.type==="heal" || who?.trait==="lore" && item.category==="scroll"
+    ? who.bonus??1 : 0;
+  const amount = (item.effect?.amount ?? 0)+bonus;
   if (item.effect && isStatus(item.effect.type)) {
     const rule = EFFECT_RULES[item.effect.type];
     const who = rule.harmful && item.category === "scroll" ? "見えている敵全員" : "自分";

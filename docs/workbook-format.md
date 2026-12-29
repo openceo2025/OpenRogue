@@ -26,14 +26,66 @@ Records whose data fits in a row are rows of a list sheet that scrolls down. Onl
 | `maps` | One row per map. |
 | `map-NNN` | The hand-drawn layout of map NNN, such as `map-001`. |
 | `players`, `enemies`, `items`, `tiles` | One row per record. |
+| `traps`, `music`, `sounds` | Numbered traps, chip scores, and synthesized sound effects. |
 | `palette` | The keys and colors every drawing uses. |
 | `player-art`, `enemy-art`, `item-art`, `tile-art` | Still drawings of that record type, stacked one below another. |
 | `player-art-NNN`, `enemy-art-NNN`, `item-art-NNN`, `tile-art-NNN` | One drawing, usually animated, with its frames side by side. |
 
-- **Numbers:** every record type is numbered from 1 to 100. The default workbook has a row for every number of every list sheet; rows it does not use are noted as unused slots and are free for your own records.
+- **Numbers:** each numbered table uses unsigned 8-bit numbers 1 through 255. Zero is reserved for absence (leave optional cells blank). All nine numbered lists contain a usable default at every number. Copy a record into your override and edit it. Deleting the override restores its default.
 - **Notes:** `README`, `notes`, `help`, and sheet names starting with `_` or `#` are ignored, so use them for your own notes.
 - **Other names:** any other sheet name is reported and ignored. A sheet named like `enemy-001` comes from format version 3; see Changes From Version 3.
 - **Names:** sheet names are not case-sensitive, and the number may be written as `map-1`, `map_001`, or `map 001`.
+
+## The royal expedition (format 4, optional extensions)
+
+Older version 4 override files keep their numbers and need no migration. Each table has its own number space. Numeric table references fit in one unsigned byte. FODS uses spreadsheet numbers and saves keep versioned string IDs.
+A scenario may have 1 to 255 consecutive floors. A floor may mix random spawns with the following columns.
+
+- `zone` and `depth` label a region and local depth. `story` and `ending` are each at most 300 characters. `depth` and `scale` are optional integers from 1 to 255.
+  `peace` suspends combat and hunger. `court` is a peaceful starting area with hero selection.
+- `npc`, `npc2`, `npc3` and `npc4` refer to players. `boss` refers to an enemy that guards the way.
+  `trap` selects a traps row and `traps` gives a count from 1 to 32. `hazard` is the chance of triggering in percent. `scale` sets encounter strength. `music` is a music row.
+- `key` and `prize` are paired item numbers for an optional cache. A key cannot be required by the exit.
+- Players have optional `role`, `job`, `sex`, `rank` (1–4), `trait`, `bonus`, `next`, `speech`, `stock` (up to eight comma-separated item numbers) and `gift`.
+- Enemies may use `family`, `lineage` (line, single, unique), `rank`, `ability`, `chance`, `power`, `trap` and `flesh` (an item whose source becomes the defeated enemy).
+- Items may have a display `group`, `price`, `sound`, `charges`, `sourceNo` (enemy), `trapNo` and a `program`. The same item number can hold different source numbers. The token `{enemy}` in its name uses that instance's source.
+- A program is one to four blocks separated by |. Each block is trigger/target/verb/value/chance, e.g. `hit/front/slow/3/40` or `use/self/shape/20/100`. Use `effect=invoke` for a programmed consumable. The workshop and loader use the allowlists in `src/core/adventure.ts`. No evaluation, variables naming arbitrary fields, jumps, recursion, loops or file operations.
+- `traps` has no, name, hazard, amount and optional sound. `music` has no, name, tempo (50–220), pulse, bass, drums. Each track is a string of 16, 32, 48 or 64 steps with . for rest, 0–7 for pitches or 0–2 for drums. `sounds` has no, name, wave, from, to and ms. Wave is sine, triangle, square or sawtooth. Frequencies range from 40 to 4000 Hz, duration from 20 to 1200 ms. Rows fall back independently.
+
+### People and promotions
+
+The `players` list serves playable forms and friendly actors. A starting court offers every row with `role=hero` and `rank=1`. Other scenarios use the designated player.
+
+| Columns | Values and behavior |
+| --- | --- |
+| `role` | `hero`, `king`, `merchant`, `villager`, `lost`, `healer`, `peddler`. Legacy players can leave the extensions blank. |
+| `job`, `sex`, `rank` | Job label up to 32 characters. Sex is `male` or `female`. Rank is 1–4. Each form has its own stats and drawing. |
+| `next`, `promoteAt` | Advance one rank to another hero with at least the same bag size. Set an experience level of 2–999 or use the thresholds 5, 12 and 22. Leave both blank on the final form. |
+| `trait`, `bonus` | Choose `force`, `guard`, `magic`, `prayer`, `stealth`, `dance`, `frenzy`, `bow`, `luck`, `lore`, `wild` or `vigor`. Bonus is 1–99. |
+| `speech`, `gift`, `gold` | Up to 240 characters of dialogue. An item number for the initial kit or a one-time gift. A king or lost traveller may give 0–99999 gold. |
+| `stock`, `pass`, `special` | Merchants and peddlers can add a restricted offer by filling both `pass` and `special`. This leaves up to seven ordinary stock entries. The customer keeps the pass. |
+
+On a peaceful floor set `enemies` to zero and clear `spawnTurns`, `traps` and `boss`. Hand-placed enemies are suppressed. Leaving with an unpaid bill can still provoke the shopkeeper. At a distance of three tiles or on attempted departure, a spotted thief faces the keeper as a double-speed hostile actor.
+
+A matching `key` and `prize` create an optional cache. Opening the cache consumes the key. Stairs never inspect the key. A `boss` guards a reachable exit when there is room. Standing on sealed stairs draws the guardian back. Without a reachable placement, the stairs stay open.
+
+### Item groups and effect blocks
+
+`group` accepts `weapon`, `armor`, `missile`, `medicine`, `food`, `scroll`, `staff`, `accessory`, `craft`, `storage`, `device` or `key`. Keep `category` for the base behavior. A `price` is 1–99999. With `effect=invoke`, leave `amount` empty. Optional `charges` of 1–99 set the number of uses. Worn accessories cannot have charges.
+
+| Part | Choices |
+| --- | --- |
+| When | `use` for an invoked tool, `hit`, `guard` or `step` for worn equipment, `throw` for a projectile |
+| Target | `self`, `front`, `friend`, `line`, `nearby`, `room`, `attacker` (guard only), `floor` |
+| Action | `damage`, `heal`, `sleep`, `confuse`, `slow`, `haste`, `paralyze`, `push`, `pull`, `swap`, `warp`, `shape`, `lure`, `trap`, `reveal`, `detect`, `eat`, `cleanse`, `silence`, `unlock` |
+| Amount | 1–999 for damage, healing and food, 1–10 for pushing and pulling, 1–99 otherwise. Use 1 for actions without a magnitude. |
+| Chance | 1–100 percent, defaults to 100 when omitted. |
+
+The workshop shows compatible verbs. `friend` heals the friendly actor in front. `floor` accepts a lure or a trap. A trap requires `trapNo`. Shape, reveal, detect, eat, silence and unlock require self. A key's unlock block is `use/self/unlock/1` and must stand alone. Omit whitespace.
+
+- `hit/front/slow/3/40` gives a weapon a 40% chance to slow the struck enemy for three turns.
+- `guard/attacker/damage/5/30` gives a shield a 30% retaliation chance. Reflected damage cannot trigger recursive retaliation.
+- `use/self/eat/30|use/self/shape/24` on item 112 feeds and transforms the player. Set a starting `sourceNo` and put `{enemy}` in the name. A monster dropping meat supplies its own number. The instance keeps its source separately from its upgrades and charges.
 
 ## What an Override Replaces
 
@@ -41,7 +93,7 @@ An override workbook uses the same sheet names. Each of these parts replaces the
 
 | Part | Replaces |
 | --- | --- |
-| A row of `scenarios`, `maps`, `players`, `enemies`, `items`, or `tiles` | That record's row |
+| A row of `scenarios`, `maps`, `players`, `enemies`, `items`, `tiles`, `traps`, `music` or `sounds` | That record's row |
 | All `floors` rows of one scenario | That scenario's floors |
 | A `map-NNN` sheet | That map's layout |
 | A drawing, in a stacked sheet or a sheet of its own | That record's drawing |
@@ -119,18 +171,18 @@ A field sheet.
 | `objective` | yes | Text, up to 300 characters |
 | `player` | yes | Player number |
 | `goalTile` | yes | Tile number of the stairs. Taking them from a floor leads to the next floor, or clears the scenario on the last floor. |
-| `listed` | no | `TRUE` offers the scenario on the title screen. Empty means `FALSE`. The `startScenario` of the game sheet is always offered first, whatever this says. |
+| `listed` | no | `TRUE` offers the scenario on the title screen. Empty means `FALSE`. The `startScenario` of the game sheet is always offered as a main choice. An opening court takes priority in the interface. |
 
 Every scenario needs its floors in the `floors` sheet.
 
-The title screen lists the start scenario, then every other scenario with `listed` set to `TRUE`, by number. Every listed scenario is checked like the start scenario: its floors, maps, layouts, and player must be playable with overrides applied, and an override that would make one unplayable is not used.
+The title screen prioritizes a listed opening court. The start scenario and other listed scenarios appear as main choices. When there is a listed opening court, all remaining scenarios appear in the anthology. Every listed scenario is checked like the start scenario: its floors, maps, layouts, and player must be playable with overrides applied, and an override that would make one unplayable is not used.
 
 ## floors
 
 | Column | Required | Value |
 | --- | --- | --- |
 | `scenario` | yes | Scenario number |
-| `floor` | yes | Floor number, 1–99. A scenario's floors are numbered from 1 without gaps; rows may be in any order. |
+| `floor` | yes | Floor number, 1–255. A scenario's floors are numbered from 1 without gaps; rows may be in any order. |
 | `map` | yes | Map number for the floor |
 | `dropRate` | no | Percent chance of a drop on this floor, 0–100. Empty uses each enemy’s `dropChance`. Only enemies with a `drop` item take part. |
 | `spawnTurns` | no | Every this many turns on the floor, one more enemy drawn from the floor's enemy list appears, 1–10000. Empty: no enemy appears after the floor is entered. |
@@ -145,7 +197,7 @@ The title screen lists the start scenario, then every other scenario with `liste
 - **Placement:** random spawns go on walkable, empty tiles that are not goal tiles and are at least 5 steps from the player start. Spawning stops when no such tile is left.
 - **Enemies over time:** with `spawnTurns`, an enemy appears at the end of every `spawnTurns`-th turn the player spends on the floor, on a walkable, empty tile that is not a goal tile, at least 5 steps from the player, and out of the player's sight. It needs an enemy list, and `spawnCap` (or `enemies`, when `spawnCap` is empty) must be at least 1.
 - **Between floors:** the player keeps HP, level, bag, and equipment.
-- **Size:** a sheet holds at most 2,000 rows, so the floors sheet of one workbook can hold about twenty scenarios of 99 floors.
+- **Size:** each workbook may have up to 32,000,000 characters, 2,000 sheets, 2,000 rows per sheet and 1,024 columns per row. The 255-floor limit applies to each scenario separately, within that shared row budget.
 
 ## maps
 
@@ -256,6 +308,7 @@ ordinary `consumable` records and unread scrolls. Unequip worn gear before throw
 | `armorUp` | Adds `amount` to the chosen armor in the bag, on the ground or in use. |
 | `fuse` | Combine two weapons or two pieces of armor. Keep the first item’s name and critical chance. Use the higher base attack or defense, both upgrade bonuses and `amount` (1–99). Consume the second item and tool only on confirmation. |
 | `store` | Reusable storage for `amount` items (1–8). An ammunition bundle uses one space. Storage cannot be nested. A loaded container cannot be thrown. Its contents follow it when dropped, exchanged or carried downstairs. |
+| `invoke` | Runs the validated item blocks. See Item groups and effect blocks above. |
 | `teleport` | Moves the player to a random empty tile at least 8 steps away |
 | `blast` | Deals `amount` damage to every enemy the player can see, ignoring defense |
 | `reveal` | Marks the whole floor as explored |
@@ -378,7 +431,7 @@ These rules are fixed in the engine and apply to every workbook:
    - An override row that would make them unplayable is not used, and neither is a hand-drawn override map without a layout.
    - If a default record becomes unplayable because of overrides it uses, such as a floor tile that now blocks movement or a layout whose goal cannot be reached, those overrides are not used.
    - If a listed override scenario cannot be made playable, the default row of that number is used, and the scenario is offered only if that row is listed.
-   - Other maps and scenarios, such as unused slots, are not checked.
+   - A court extends the checks to the entire anthology. Playable hero forms are checked as well. Other maps outside these routes can remain unused.
 5. **Sound files fall back too.** If an override sound file cannot be loaded, the game uses the default file.
 
 Every problem names the workbook, the sheet, and the cell, followed by a suggested fix:

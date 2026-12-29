@@ -54,6 +54,23 @@
     "command": {
       "oneOf": [
         {
+          "type": "object", "additionalProperties": false, "required": ["type", "no"],
+          "properties": { "type": { "const": "ChooseHero" }, "no": { "type": "integer", "minimum": 1, "maximum": 255 } }
+        },
+        {
+          "type": "object", "additionalProperties": false, "required": ["type", "index", "action", "slot"],
+          "properties": {
+            "type": { "const": "Visit" },
+            "index": { "type": "integer", "minimum": 0, "maximum": 3 },
+            "action": { "enum": ["talk", "buy", "credit", "pay", "sell"] },
+            "slot": { "type": "integer", "minimum": 0, "maximum": 39 }
+          }
+        },
+        {
+          "type": "object", "additionalProperties": false, "required": ["type"],
+          "properties": { "type": { "enum": ["OpenCache", "Imitate", "Revert"] } }
+        },
+        {
           "type": "object",
           "additionalProperties": false,
           "required": ["type", "tool", "target"],

@@ -1,0 +1,440 @@
+import { iconPrice, promotionLevel, type Journey, type JourneyView, type Trait } from "./adventure";
+import type { ContentCatalog } from "./content";
+import {
+  DEFAULT_BAG_SIZE,
+  type GameCommand,
+  type GameEvent,
+  type PendingGameEvent,
+  type SerializableGameState,
+} from "./gameProtocol";
+import { chebyshevDistance, positionsEqual } from "./geometry";
+import { addToBag, indexOfSlot, removeFromBag } from "./inventory";
+import type {
+  EntityDefinition,
+  EntityInstance,
+  FloorDefinition,
+  InventoryItem,
+  MessageTone,
+  Position,
+  StatusType,
+} from "./types";
+
+/**
+ * All effects go through the same turn, event and random stream as ordinary commands.
+ * No object supplied by the workbook is executable. A world lives for one synchronous operation.
+ */
+export interface World {
+  catalog: ContentCatalog;
+  state: SerializableGameState;
+  area: FloorDefinition;
+  goal: string;
+  player: EntityInstance;
+  hero: EntityDefinition;
+  spawn: (id: string, position: Position) => EntityInstance;
+  item: (id: string) => InventoryItem;
+  reachable: (p: Position) => boolean;
+  open: (at: Position, distance: number) => Position[];
+  blocker: (at: Position) => EntityInstance | undefined;
+  step: (from: Position, to: Position) => boolean;
+  sees: (from: Position, to: Position) => boolean;
+  random: (range: number, reason: string, events: GameEvent[]) => number;
+  emit: (events: GameEvent[], event: PendingGameEvent) => void;
+  say: (
+    text: string,
+    events: GameEvent[],
+    tone?: MessageTone,
+    speaker?: { name: string; artKey: string },
+    sound?: number,
+  ) => void;
+  damage: (source: EntityInstance, target: EntityInstance, amount: number, reason: string, events: GameEvent[]) => void;
+  heal: (target: EntityInstance, amount: number, reason: string, events: GameEvent[]) => void;
+  status: (actor: EntityInstance, status: StatusType, duration: number, reason: string, events: GameEvent[]) => void;
+  feed: (change: number, events: GameEvent[]) => void;
+}
+
+export function idOf(kind: "player" | "item" | "enemy" | "music" | "trap" | "sound", no: number): string {
+  return kind + "-" + String(no).padStart(3, "0");
+}
+
+export function resolveName(catalog: ContentCatalog, definition: EntityDefinition, source = definition.item?.sourceNo) {
+  if (!source) return definition.name;
+  const monster = catalog.entities.get(idOf("enemy", source));
+  // A monster's own display name is always literal, even if it contains $ or braces.
+  return definition.name.replaceAll("{enemy}", () => monster?.name ?? "魔物").slice(0, 120);
+}
+
+export function trait(hero: EntityDefinition, name: Trait): number {
+  return hero.person?.trait === name ? (hero.person.bonus ?? 1) : 0;
+}
+
+export function journey(state: SerializableGameState): Journey {
+  return (state.journey ??= { gold: 0, people: [], traps: [] });
+}
+
+export function isExpedition(area: FloorDefinition) {
+  return !!(
+    area.zone ||
+    area.depth ||
+    area.story ||
+    area.ending ||
+    area.peace ||
+    area.boss ||
+    area.court ||
+    area.music ||
+    area.traps ||
+    area.scale ||
+    area.key ||
+    area.npc ||
+    area.npc2 ||
+    area.npc3 ||
+    area.npc4
+  );
+}
+
+/** Equipment is installed once; a player selection is only accepted before the first command. */
+function kit(w: World, definition: EntityDefinition) {
+  const { state } = w;
+  const gift = definition.person?.gift;
+  if (gift && state.inventory.length < (definition.bagSize ?? DEFAULT_BAG_SIZE)) {
+    addToBag(state, w.item(idOf("item", gift)));
+  }
+}
+
+export function chooseHero(w: World, no: number, events: GameEvent[]): boolean {
+  const { state, area, player } = w;
+  const def = w.catalog.entities.get(idOf("player", no));
+  if (!area.court || state.floor !== 1 || !def?.stats || def.person?.role !== "hero" || def.person.rank !== 1) return false;
+  const j = journey(state);
+  j.hero = no;
+  player.definitionId = def.id;
+  player.name = def.name;
+  player.artKey = def.artKey;
+  player.stats = { ...def.stats };
+  player.facing = "north";
+  if (def.fullness === undefined) delete state.fullness;
+  else state.fullness = def.fullness;
+  state.equipment = {};
+  if (def.weaponId) state.equipment.weapon = w.item(def.weaponId);
+  if (def.armorId) state.equipment.armor = w.item(def.armorId);
+  state.inventory = [];
+  delete state.bagSlots;
+  kit(w, def);
+  w.say(def.name + "として旅立つ。", events, "level", def);
+  return true;
+}
+
+/** A malformed or circular promotion chain must not change a bag into an invalid size or loop. */
+export function promote(w: World, events: GameEvent[]) {
+  const { state, player, hero } = w;
+  const person = hero.person;
+  const level = state.progress.level;
+  if (!person?.next || person.role !== "hero" || level < (promotionLevel(person) ?? Infinity)) return;
+  const next = w.catalog.entities.get(idOf("player", person.next));
+  if (next?.person?.role !== "hero" || next.person.rank !== person.rank + 1 || !next.stats || !hero.stats || !player.stats)
+    return;
+  const cap = next.bagSize ?? DEFAULT_BAG_SIZE;
+  if (state.inventory.length > cap || state.bagSlots?.some((n) => n >= cap)) return;
+  const j = journey(state);
+  const gain = Math.max(0, next.stats.maxHp - hero.stats.maxHp);
+  player.stats.maxHp += gain;
+  player.stats.hp += gain;
+  player.stats.attack += Math.max(0, next.stats.attack - hero.stats.attack);
+  player.stats.defense += Math.max(0, next.stats.defense - hero.stats.defense);
+  if (next.fullness !== undefined) state.fullness = Math.min(next.fullness, state.fullness ?? next.fullness);
+  else delete state.fullness;
+  j.hero = person.next;
+  player.definitionId = next.id;
+  if (!j.form) {
+    player.artKey = next.artKey;
+    player.name = next.name;
+  }
+  w.say(hero.name + "は「" + next.name + "」に昇格した！", events, "level", next);
+}
+
+export function enterArea(w: World, roll: (range: number) => number) {
+  const { area, state, catalog, hero, player } = w;
+  if (!state.journey && !isExpedition(area) && !hero.person) return;
+  const j = journey(state);
+  j.traps = [];
+  j.people = [];
+  delete j.wanted;
+  delete j.keeper;
+  delete j.debt;
+  delete j.opened;
+  delete j.cache;
+  delete j.bossId;
+  delete j.lure;
+  delete j.stolen;
+  if (state.floor === 1) {
+    if (hero.person) {
+      j.hero = Number(hero.id.slice(-3));
+      if (hero.person.role === "hero") kit(w, hero);
+    }
+    if (area.court) player.facing = "north";
+  }
+
+  const pos = state.map.playerStart;
+  if (area.boss && !area.peace) {
+    // A required guardian is placed on the ordinary reachable exit, never in a sealed room.
+    // If a tiny custom map has no vacant exit, the stairs remain usable.
+    for (let y = 0; y < state.map.height && !j.bossId; y++) {
+      const x = state.map.cells[y].findIndex((tile, x) => tile === w.goal && w.reachable({ x, y }) && !w.blocker({ x, y }));
+      if (x < 0) continue;
+      const guardian = w.spawn(idOf("enemy", area.boss), { x, y });
+      j.bossId = guardian.id;
+      state.entities.push(guardian);
+    }
+  }
+  const spots = w.open(pos, 1);
+  const take = (x: number, y: number, random = false): Position | undefined => {
+    if (!spots.length) return;
+    const preferred = { x: pos.x + x, y: pos.y + y };
+    if (!random) spots.sort((a, b) => chebyshevDistance(a, preferred) - chebyshevDistance(b, preferred));
+    return spots.splice(random ? roll(spots.length) : 0, 1)[0];
+  };
+  for (const [i, no] of [area.npc, area.npc2, area.npc3, area.npc4].entries()) {
+    if (!no) continue;
+    const def = catalog.entities.get(idOf("player", no));
+    const at = take([0, -2, 2, -3][i], [-1, -1, -1, 1][i], !area.peace);
+    if (!def?.stats || !at) continue;
+    const hp = def.person?.role === "lost" ? Math.ceil(def.stats.hp / 2) : def.stats.hp;
+    const stock = [...(def.person?.stock ?? [])];
+    if (def.person?.special) stock.push(def.person.special);
+    j.people.push({ ...at, no, hp, stock });
+  }
+  if (area.key && area.prize) j.cache = take(2, 1, !area.peace);
+  if (!area.trap || area.peace) return;
+  const candidates = spots.filter((p) => chebyshevDistance(p, pos) > 1);
+  for (let k = 0; k < (area.traps ?? 0) && candidates.length; k++) {
+    const p = candidates.splice(roll(candidates.length), 1)[0];
+    j.traps.push({ ...p, no: area.trap, seen: false });
+  }
+}
+
+export function viewJourney(w: World): JourneyView {
+  const { state, hero, catalog, area } = w;
+  const j = structuredClone(state.journey!);
+  j.traps = j.traps.filter((t) => t.seen);
+  delete j.stolen;
+  const itemName = (no?: number) => {
+    const def = no && catalog.entities.get(idOf("item", no));
+    return def ? resolveName(catalog, def) : undefined;
+  };
+  const local = j.people.map((p) => {
+    const def = catalog.entities.get(idOf("player", p.no))!;
+    return {
+      no: p.no,
+      name: def.name,
+      artKey: def.artKey,
+      role: def.person?.role ?? "villager",
+      speech: def.person?.speech ?? "よい旅を。",
+      offers: p.stock.map((no) => {
+        const item = catalog.entities.get(idOf("item", no))!;
+        const pass = no === def.person?.special && def.person.pass;
+        return {
+          no,
+          name: resolveName(catalog, item),
+          price: iconPrice(item.item!),
+          artKey: item.artKey,
+          ...(pass && { pass: itemName(pass), locked: !hasPass(state, pass) }),
+        };
+      }),
+    };
+  });
+  const { enemySpawns, itemSpawns, ...info } = area;
+  return {
+    ...j,
+    area: info,
+    local,
+    rank: hero.person?.rank,
+    profession: hero.person?.job,
+    trait: hero.person?.trait,
+    bonus: hero.person?.bonus,
+    formName: j.form ? catalog.entities.get(idOf("enemy", j.form))?.name : undefined,
+    cacheKey: itemName(area.key),
+    cachePrize: itemName(area.prize),
+    trapNames: j.traps.map((t) => catalog.pack.traps?.find((r) => r.id === idOf("trap", t.no))?.name ?? "罠"),
+  };
+}
+
+export function near(w: World, position: Position) {
+  return chebyshevDistance(w.player.position, position) <= 1 && w.step(w.player.position, position);
+}
+
+function hasPass(state: SerializableGameState, no: number) {
+  return state.inventory.some((item) => item.definitionId === idOf("item", no));
+}
+
+export function salePrice(item: InventoryItem): number {
+  return Math.max(1, Math.floor(iconPrice(item) / 2) + item.plus * 4);
+}
+
+export function escapeChance(keeperRank: number, stealth: number) {
+  return Math.min(90, Math.max(2, 16 - keeperRank * 4 + stealth));
+}
+
+/** The bill belongs to the current counter, not a slot that could be sorted or thrown away. */
+export function visit(w: World, cmd: Extract<GameCommand, { type: "Visit" }>, events: GameEvent[]): boolean {
+  const { state, catalog, hero } = w;
+  const j = state.journey;
+  const p = j?.people[cmd.index];
+  if (!j || !p || !near(w, p)) return false;
+  const def = catalog.entities.get(idOf("player", p.no))!;
+  const person = def.person;
+  const role = person?.role;
+  const say = (text: string, tone: MessageTone = "info") => w.say(text, events, tone, def);
+  const space = state.inventory.length < (hero.bagSize ?? DEFAULT_BAG_SIZE);
+  if (cmd.action === "talk") {
+    say(person?.speech ?? "よい旅を。");
+    if (p.helped) return true;
+    if (person?.gift && !space) {
+      say("荷物がいっぱいだね。空きを作ってからまた来ておくれ。");
+      return true;
+    }
+    if (role === "king" && !j.oath) {
+      j.oath = true;
+      const grant = person?.gold ?? 180;
+      j.gold += grant;
+      if (grant) say("旅支度に金貨" + grant + "枚を授けよう。階段から出発するのだ！", "loot");
+    }
+    if (role === "healer") {
+      w.heal(w.player, w.player.stats!.maxHp, "inn", events);
+      w.feed(hero.fullness ?? 0, events);
+      delete w.player.statuses;
+      say("体力と満腹度が全回復した。", "loot");
+    }
+    if (role === "lost") {
+      j.rescued = (j.rescued ?? 0) + 1;
+      const reward = person?.gold ?? 35;
+      j.gold += reward;
+      say("帰り道を教えた。" + (reward ? "お礼に金貨" + reward + "枚をもらった。" : ""), "loot");
+    }
+    if (person?.gift) {
+      const gift = w.item(idOf("item", person.gift));
+      addToBag(state, gift);
+      say(gift.name + "を受け取った。", "loot");
+    }
+    p.helped = true;
+    return true;
+  }
+  if (role !== "merchant" && role !== "peddler") return false;
+  if (cmd.action === "pay") {
+    if (!j.debt || j.keeper !== cmd.index) return false;
+    if (j.gold < j.debt) {
+      say("手持ちが足りないよ。", "danger");
+      return false;
+    }
+    say("金貨" + j.debt + "枚、確かに受け取ったよ。", "loot");
+    j.gold -= j.debt;
+    delete j.debt;
+    delete j.keeper;
+    return true;
+  }
+  if (cmd.action === "sell") {
+    const i = indexOfSlot(state, cmd.slot);
+    const item = state.inventory[i];
+    if (!item || item.contents?.length || item.id === j.accessory || j.debt) return false;
+    const price = salePrice(item);
+    j.gold += price;
+    removeFromBag(state, i);
+    say(item.name + "を金貨" + price + "枚で売った。", "loot");
+    return true;
+  }
+  const no = p.stock[cmd.slot];
+  if (!no || (j.debt && j.keeper !== cmd.index)) return false;
+  if (person?.special === no && person.pass && !hasPass(state, person.pass)) {
+    say("この品には" + catalog.entities.get(idOf("item", person.pass))!.name + "が必要だ。");
+    return false;
+  }
+  const offer = catalog.entities.get(idOf("item", no))!;
+  const price = iconPrice(offer.item!);
+  if (!space) {
+    say("バッグの空きを作ってくれ。", "danger");
+    return false;
+  }
+  if (cmd.action === "credit") {
+    j.debt = (j.debt ?? 0) + price;
+    j.keeper = cmd.index;
+    say("未払いは金貨" + j.debt + "枚だ。店から3マス離れる前に精算しな。", "danger");
+  } else {
+    if (j.gold < price) {
+      say("金貨が足りないよ。", "danger");
+      return false;
+    }
+    j.gold -= price;
+    say(resolveName(catalog, offer) + "を買った。", "loot");
+  }
+  p.stock.splice(cmd.slot, 1);
+  addToBag(state, w.item(offer.id));
+  return true;
+}
+
+/** Trigger once, including on teleportation or a direct attempt to leave the floor. */
+export function checkBill(w: World, events: GameEvent[], leaving = false): boolean {
+  const { state, hero, player, catalog } = w;
+  const j = state.journey;
+  if (!j?.debt || j.keeper === undefined) return false;
+  const p = j.people[j.keeper];
+  if (!p || (!leaving && chebyshevDistance(p, player.position) < 3)) return false;
+  const def = catalog.entities.get(idOf("player", p.no))!;
+  const rank = def.person?.rank ?? 1;
+  const chance = escapeChance(rank, trait(hero, "stealth"));
+  j.thefts = (j.thefts ?? 0) + 1;
+  const index = j.keeper;
+  delete j.debt;
+  delete j.keeper;
+  if (w.random(100, "shop:escape", events) < chance) {
+    w.say("気づかれずに店を離れた。", events, "loot", player);
+    return false;
+  }
+  const location = w.blocker(p) ? w.open(p, 1).sort((a, b) => chebyshevDistance(a, p) - chebyshevDistance(b, p))[0] : p;
+  if (!location) return false;
+  j.people.splice(index, 1);
+  j.wanted = true;
+  const guard = w.spawn(def.id, location);
+  guard.kind = "enemy";
+  guard.ai = "chaser";
+  guard.target = { ...player.position };
+  guard.speed = 2;
+  guard.exp = 0;
+  guard.name = "激怒した" + def.name;
+  // The shopkeeper's four rows control base power. A high-level thief cannot outgrow the pursuit.
+  if (guard.stats) {
+    guard.stats.attack += Math.floor(state.progress.level * 1.25);
+    guard.stats.defense += Math.floor(state.progress.level / 2);
+  }
+  state.entities.push(guard);
+  w.emit(events, { type: "EntitySpawned", entityId: guard.id, definitionId: guard.definitionId, at: { ...guard.position } });
+  w.say("「泥棒だ！」" + def.name + "が猛烈な勢いで追ってきた！", events, "danger", def);
+  return true;
+}
+
+/** Keys open optional caches only. Opening one can never affect navigation, portals or guardian state. */
+export function openCache(w: World, events: GameEvent[], item?: InventoryItem, underfoot?: EntityInstance) {
+  const { area, state, hero } = w;
+  const j = state.journey;
+  if (!area.key || !area.prize || !j?.cache || j.opened || !near(w, j.cache)) {
+    w.say("対応する宝箱の隣で使おう。鍵がなくても先へ進める。", events);
+    return false;
+  }
+  const key = idOf("item", area.key);
+  const slot = state.inventory.findIndex((i) => i.definitionId === key && (!item || i.id === item.id));
+  const floorKey = underfoot?.definitionId === key ? underfoot : undefined;
+  if (slot < 0 && !floorKey) {
+    w.say(w.catalog.entities.get(key)!.name + "が必要だ。この宝箱は開けずに進める。", events);
+    return false;
+  }
+  if (floorKey && state.inventory.length >= (hero.bagSize ?? DEFAULT_BAG_SIZE)) {
+    w.say("バッグの空きを作ろう。", events);
+    return false;
+  }
+  if (floorKey) {
+    state.entities = state.entities.filter((e) => e !== floorKey);
+    w.emit(events, { type: "EntityRemoved", entityId: floorKey.id, reason: "used" });
+  } else removeFromBag(state, slot);
+  j.opened = true;
+  const prize = w.item(idOf("item", area.prize));
+  addToBag(state, prize);
+  w.say("宝箱から" + prize.name + "を手に入れた！", events, "loot", prize);
+  return true;
+}

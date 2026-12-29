@@ -1,3 +1,6 @@
+import { readProgram } from "../core/adventure";
+import { visibleFlight } from "../core/throwing";
+import { positionsEqual } from "../core/geometry";
 import type { GameCommand } from "../core/gameProtocol";
 import { bagItem, capacity, isGear, underfoot, upgradedPlus } from "../core/inventory";
 import type { Direction, EquipmentSlot, GameSnapshot, InventoryItem, ItemLocation, LooseItem } from "../core/types";
@@ -8,6 +11,29 @@ export interface ThrowAim {
   source: Throwable;
   item: InventoryItem;
   direction?: Direction;
+  effect?: "line" | "front" | "friend";
+}
+
+/** Aiming an item is only a preview. The chosen turn and use are ordinary commands. */
+export function aimedEffect(item:InventoryItem): ThrowAim["effect"] {
+  if (item.effect?.type !== "invoke" || !item.program || item.group==="accessory") return;
+  for (const {trigger,target} of readProgram(item.program)) {
+    if (trigger==="use" && (target==="line" || target==="front" || target==="friend")) return target;
+  }
+}
+
+export function aimGuide(s:GameSnapshot, aim:ThrowAim) {
+  if (!aim.direction || s.player.statuses?.confuse) return { path:[], name:undefined };
+  const flight = visibleFlight(s,aim.direction);
+  if (aim.effect === "friend") {
+    const at = flight.path[0];
+    const i = at ? s.journey?.people.findIndex(p=>positionsEqual(p,at)) : -1;
+    return { path:flight.path.slice(0,1), name:i!==undefined && i>=0 ? s.journey?.local[i].name : undefined };
+  }
+  if (aim.effect === "front") return {
+    path:flight.path.slice(0,1), name:flight.path.length===1 ? flight.target?.name : undefined,
+  };
+  return { path:flight.path, name:flight.target?.name };
 }
 
 export function sourceItem(snapshot: GameSnapshot, source: ItemSource): InventoryItem | undefined {

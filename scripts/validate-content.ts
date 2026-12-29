@@ -32,6 +32,9 @@ try {
     count(pack.entities.filter((entity) => entity.kind === "enemy").length, "enemy", "enemies"),
     count(pack.entities.filter((entity) => entity.kind === "item").length, "item"),
     count(pack.tiles.length, "tile"),
+    count(pack.traps?.length ?? 0, "trap"),
+    count(pack.music?.length ?? 0, "score"),
+    count(pack.sounds?.length ?? 0, "sound"),
   ];
   console.log(`Default workbook ${defaults.source}: valid (${counts.join(", ")})`);
   if (overridePath && override) {

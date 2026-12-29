@@ -19,7 +19,8 @@ export interface Workbook {
 }
 
 export const WORKBOOK_LIMITS = {
-  maxCharacters: 20_000_000,
+  // Calc expands the 255-slot standard workbook to about 30 million characters on save.
+  maxCharacters: 32_000_000,
   maxSheets: 2_000,
   maxRows: 2_000,
   maxColumns: 1_024,

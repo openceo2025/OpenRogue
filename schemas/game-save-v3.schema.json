@@ -76,7 +76,7 @@
       "additionalProperties": false,
       "required": ["type", "amount"],
       "properties": {
-        "type": { "enum": ["heal", "attackUp", "defenseUp", "maxHpUp", "weaponUp", "armorUp", "fuse", "store", "teleport", "blast", "reveal", "food", "sleep", "confuse", "slow", "haste", "paralyze"] },
+        "type": { "enum": ["invoke", "heal", "attackUp", "defenseUp", "maxHpUp", "weaponUp", "armorUp", "fuse", "store", "teleport", "blast", "reveal", "food", "sleep", "confuse", "slow", "haste", "paralyze"] },
         "amount": { "type": "integer", "minimum": 0 }
       }
     },
@@ -88,6 +88,13 @@
         "contents": { "$ref": "#/$defs/contents" },
         "category": { "enum": ["consumable", "herb", "scroll", "food", "ammo", "weapon", "armor"] },
         "description": { "type": "string", "maxLength": 200 },
+        "group": { "enum": ["weapon", "armor", "missile", "medicine", "food", "scroll", "staff", "accessory", "craft", "storage", "device", "key"] },
+        "program": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "charges": { "type": "integer", "minimum": 1, "maximum": 99 },
+        "sourceNo": { "$ref": "#/$defs/number" },
+        "trapNo": { "$ref": "#/$defs/number" },
+        "price": { "type": "integer", "minimum": 1, "maximum": 99999 },
+        "sound": { "$ref": "#/$defs/number" },
         "effect": { "$ref": "#/$defs/effect" },
         "attack": { "type": "integer", "minimum": 0 },
         "count": { "type": "integer", "minimum": 1, "maximum": 99 },
@@ -145,6 +152,13 @@
         "plus": { "type": "integer", "minimum": 0 },
         "category": { "enum": ["consumable", "herb", "scroll", "food", "ammo", "weapon", "armor"] },
         "description": { "type": "string", "maxLength": 200 },
+        "group": { "enum": ["weapon", "armor", "missile", "medicine", "food", "scroll", "staff", "accessory", "craft", "storage", "device", "key"] },
+        "program": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "charges": { "type": "integer", "minimum": 1, "maximum": 99 },
+        "sourceNo": { "$ref": "#/$defs/number" },
+        "trapNo": { "$ref": "#/$defs/number" },
+        "price": { "type": "integer", "minimum": 1, "maximum": 99999 },
+        "sound": { "$ref": "#/$defs/number" },
         "effect": { "$ref": "#/$defs/effect" },
         "attack": { "type": "integer", "minimum": 0 },
         "count": { "type": "integer", "minimum": 1, "maximum": 99 },
@@ -236,6 +250,63 @@
         "kills": { "type": "integer", "minimum": 0 }
       }
     },
+    "number": { "type": "integer", "minimum": 1, "maximum": 255 },
+    "resident": {
+      "type": "object", "additionalProperties": false, "required": ["no", "x", "y", "stock", "hp"],
+      "properties": {
+        "no": { "$ref": "#/$defs/number" },
+        "x": { "type": "integer", "minimum": 0, "maximum": 199 },
+        "y": { "type": "integer", "minimum": 0, "maximum": 199 },
+        "hp": { "type": "integer", "minimum": 0 },
+        "stock": { "type": "array", "maxItems": 8, "items": { "$ref": "#/$defs/number" } },
+        "helped": { "type": "boolean" }
+      }
+    },
+    "trap": {
+      "type": "object", "additionalProperties": false, "required": ["no", "x", "y", "seen"],
+      "properties": {
+        "no": { "$ref": "#/$defs/number" },
+        "x": { "type": "integer", "minimum": 0, "maximum": 199 },
+        "y": { "type": "integer", "minimum": 0, "maximum": 199 },
+        "seen": { "type": "boolean" },
+        "ally": { "type": "boolean" }
+      }
+    },
+    "journey": {
+      "type": "object", "additionalProperties": false, "required": ["gold", "people", "traps"],
+      "properties": {
+        "gold": { "type": "integer", "minimum": 0 },
+        "people": { "type": "array", "maxItems": 4, "items": { "$ref": "#/$defs/resident" } },
+        "traps": { "type": "array", "maxItems": 64, "items": { "$ref": "#/$defs/trap" } },
+        "hero": { "$ref": "#/$defs/number" },
+        "bossId": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "oath": { "type": "boolean" },
+        "debt": { "type": "integer", "minimum": 0 },
+        "keeper": { "type": "integer", "minimum": 0, "maximum": 3 },
+        "wanted": { "type": "boolean" },
+        "accessory": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "form": { "$ref": "#/$defs/number" },
+        "formUntil": { "type": "integer", "minimum": 1 },
+        "silenceUntil": { "type": "integer", "minimum": 1 },
+        "thefts": { "type": "integer", "minimum": 0 },
+        "rescued": { "type": "integer", "minimum": 0 },
+        "retreat": { "type": "integer", "minimum": 0 },
+        "opened": { "type": "boolean" },
+        "cache": { "$ref": "#/$defs/position" },
+        "lure": {
+          "type": "object", "additionalProperties": false, "required": ["x", "y", "until"],
+          "properties": {
+            "x": { "type": "integer", "minimum": 0, "maximum": 199 },
+            "y": { "type": "integer", "minimum": 0, "maximum": 199 },
+            "until": { "type": "integer", "minimum": 1 }
+          }
+        },
+        "stolen": {
+          "type": "object", "additionalProperties": false, "required": ["thief", "item"],
+          "properties": { "thief": { "type": "string", "maxLength": 240 }, "item": { "$ref": "#/$defs/inventoryItem" } }
+        }
+      }
+    },
     "state": {
       "type": "object",
       "additionalProperties": false,
@@ -258,7 +329,8 @@
         "random"
       ],
       "properties": {
-        "floor": { "type": "integer", "minimum": 1 },
+        "floor": { "type": "integer", "minimum": 1, "maximum": 255 },
+        "journey": { "$ref": "#/$defs/journey" },
         "map": { "$ref": "#/$defs/floorMap" },
         "explored": {
           "type": "array",
@@ -304,6 +376,23 @@
     "location": { "oneOf": [{ "$ref": "#/$defs/loose" }, { "enum": ["weapon", "armor"] }] },
     "command": {
       "oneOf": [
+        {
+          "type": "object", "additionalProperties": false, "required": ["type", "no"],
+          "properties": { "type": { "const": "ChooseHero" }, "no": { "type": "integer", "minimum": 1, "maximum": 255 } }
+        },
+        {
+          "type": "object", "additionalProperties": false, "required": ["type", "index", "action", "slot"],
+          "properties": {
+            "type": { "const": "Visit" },
+            "index": { "type": "integer", "minimum": 0, "maximum": 3 },
+            "action": { "enum": ["talk", "buy", "credit", "pay", "sell"] },
+            "slot": { "type": "integer", "minimum": 0, "maximum": 39 }
+          }
+        },
+        {
+          "type": "object", "additionalProperties": false, "required": ["type"],
+          "properties": { "type": { "enum": ["OpenCache", "Imitate", "Revert"] } }
+        },
         {
           "type": "object",
           "additionalProperties": false,

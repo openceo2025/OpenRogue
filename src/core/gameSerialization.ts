@@ -99,7 +99,7 @@ export function assertSessionCompatibility(
  */
 export function contentHash(pack: ContentPack): string {
   const { id, formatVersion, entryScenarioId, tiles, entities, maps, scenarios } = pack;
-  const canonical = canonicalJson({ id, formatVersion, entryScenarioId, tiles, entities, maps, scenarios });
+  const canonical = canonicalJson({ id, formatVersion, entryScenarioId, tiles, entities, maps, scenarios, ...(pack.traps && {traps:pack.traps}) });
   let hash = 0x811c9dc5;
   for (let index = 0; index < canonical.length; index += 1) {
     hash ^= canonical.charCodeAt(index);

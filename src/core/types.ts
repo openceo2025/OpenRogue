@@ -1,3 +1,5 @@
+import type { JourneyFloor, JourneyView, Person, Monster, Programmable, TrapDefinition, MusicDefinition, SoundDefinition } from "./adventure";
+
 export type EntityKind = "player" | "enemy" | "item";
 export type Direction = "north" | "south" | "west" | "east" | "northwest" | "northeast" | "southwest" | "southeast";
 export type EnemyAi = "chaser" | "wander" | "guard";
@@ -9,6 +11,7 @@ export type LooseItem = number | "floor";
 export type StatusType = "sleep" | "confuse" | "slow" | "haste" | "paralyze";
 export type ItemEffectType =
   | StatusType
+  | "invoke"
   | "heal"
   | "attackUp"
   | "defenseUp"
@@ -56,7 +59,7 @@ export interface ItemEffect {
 }
 
 /** What an item is and does, shared by item definitions, items on the floor, and items in the bag. */
-export interface ItemProperties {
+export interface ItemProperties extends Programmable {
   category: ItemCategory;
   /** Flavor text shown when the item is inspected. */
   description?: string;
@@ -88,6 +91,8 @@ export interface EnemyDrop {
 }
 
 export interface EntityDefinition {
+  person?: Person;
+  monster?: Monster;
   id: string;
   kind: EntityKind;
   name: string;
@@ -190,7 +195,7 @@ export interface SpawnEntry {
   weight: number;
 }
 
-export interface FloorDefinition {
+export interface FloorDefinition extends JourneyFloor {
   mapId: string;
   /** How many random enemies the floor places, drawn from enemySpawns by weight. */
   enemies: number;
@@ -226,6 +231,9 @@ export interface AssetSource {
 
 /** Game content resolved from the default and override workbooks. */
 export interface ContentPack {
+  traps?: TrapDefinition[];
+  music?: MusicDefinition[];
+  sounds?: SoundDefinition[];
   id: string;
   formatVersion: number;
   title: string;
@@ -292,6 +300,7 @@ export interface GameMessage {
 }
 
 export interface GameSnapshot {
+  journey?: JourneyView;
   scenarioName: string;
   objective: string;
   floor: number;

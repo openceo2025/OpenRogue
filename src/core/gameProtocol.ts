@@ -16,7 +16,7 @@ import type {
   StatusType,
 } from "./types";
 
-export const ENGINE_VERSION = "0.16.0";
+export const ENGINE_VERSION = "0.17.0";
 export const GAME_SAVE_VERSION = 3;
 export const GAME_REPLAY_VERSION = 3;
 export const DEFAULT_GAME_SEED = 0x6d2b79f5;
@@ -43,7 +43,13 @@ export type GameStat = keyof Stats;
  * An enemy that attacks the player turns the player toward it. Stepping onto the stairs only stops
  * there; Descend takes them.
  */
+export const VISITS = ["talk", "buy", "credit", "pay", "sell"] as const;
+export type VisitAction = typeof VISITS[number];
 export type GameCommand =
+  | { type: "ChooseHero"; no: number }
+  | { type: "Visit"; index: number; action: VisitAction; slot: number }
+  | { type: "OpenCache" }
+  | { type: "Imitate" | "Revert" }
   | { type: "MovePlayer"; direction: Direction }
   | { type: "Turn"; direction: Direction }
   | { type: "Attack" }
@@ -354,6 +360,7 @@ export interface RandomState {
 }
 
 export interface SerializableGameState {
+  journey?: import("./adventure").Journey;
   floor: number;
   map: FloorMap;
   explored: string[];

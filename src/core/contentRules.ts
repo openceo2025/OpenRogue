@@ -1,4 +1,6 @@
+import { reachableCells } from "./geometry";
 import { ITEM_KINDS } from "./itemRules";
+import { DEFAULT_BAG_SIZE } from "./gameProtocol";
 import type {
   ContentPack,
   EntityDefinition,
@@ -98,6 +100,18 @@ function checkFixedMapRules(map: FixedMapDefinition, lookup: ContentLookup): Rul
 /** A player's starting weapon must be a weapon item, and its starting armor an armor item. */
 export function checkPlayerRules(player: EntityDefinition, lookup: ContentLookup): RuleIssue[] {
   const issues: RuleIssue[] = [];
+  if (player.person?.next) {
+    const id = "player-" + String(player.person.next).padStart(3, "0");
+    const next = lookup.entity(id);
+    if (player.person.role !== "hero" || next?.person?.role !== "hero" ||
+        next.person.rank !== player.person.rank + 1 || (next.bagSize ?? DEFAULT_BAG_SIZE) < (player.bagSize ?? DEFAULT_BAG_SIZE)) {
+      issues.push({
+        field: "next",
+        message: `Promotion to ${id} must advance one hero rank without shrinking the bag.`,
+        suggestion: "Choose the next hero rank with at least the same bag size, or clear next.",
+      });
+    }
+  }
   const slots = [
     ["weapon", player.weaponId, "a weapon"],
     ["armor", player.armorId, "armor"],
@@ -298,25 +312,8 @@ function tileName(map: FixedMapDefinition, position: Position, lookup: ContentLo
 }
 
 function canReachTile(map: FixedMapDefinition, targetTileId: string, lookup: ContentLookup): boolean {
-  if (isBlocked(map, map.playerStart, lookup)) return false;
-  const queue: Position[] = [{ ...map.playerStart }];
-  const visited = new Set([positionKey(map.playerStart)]);
-  for (let index = 0; index < queue.length; index += 1) {
-    const current = queue[index];
-    if (map.cells[current.y]?.[current.x] === targetTileId) return true;
-    for (const next of [
-      { x: current.x, y: current.y - 1 },
-      { x: current.x, y: current.y + 1 },
-      { x: current.x - 1, y: current.y },
-      { x: current.x + 1, y: current.y },
-    ]) {
-      const key = positionKey(next);
-      if (visited.has(key) || isBlocked(map, next, lookup)) continue;
-      visited.add(key);
-      queue.push(next);
-    }
-  }
-  return false;
+  const cells = reachableCells(map.playerStart, p => !isBlocked(map, p, lookup));
+  return map.cells.some((row, y) => row.some((tile, x) => tile === targetTileId && cells.has(`${x},${y}`)));
 }
 
 function positionKey(position: Position): string {

@@ -55,10 +55,14 @@ describe("default and override workbooks", () => {
     expect(report).toEqual({ overrides: [], fallbacks: [], warnings: [] });
     const { pack } = catalog;
     expect(pack.entryScenarioId).toBe("scenario-001");
-    expect(pack.scenarios).toHaveLength(100);
-    expect(pack.maps).toHaveLength(100);
-    expect(pack.tiles).toHaveLength(100);
-    for (const kind of ["player", "enemy", "item"]) expect(pack.entities.filter((entity) => entity.kind === kind)).toHaveLength(100);
+    expect(pack.scenarios).toHaveLength(255);
+    for (const table of [pack.traps,pack.music,pack.sounds]) expect(table).toHaveLength(255);
+    expect(pack.scenarios.every(s=>s.floors.length>0)).toBe(true);
+    expect(pack.entities.filter(e=>!pack.art[e.artKey]).map(e=>e.name)).toEqual([]);
+    expect(pack.tiles.filter(e=>!pack.art[e.artKey]).map(e=>e.name)).toEqual([]);
+    expect(pack.maps).toHaveLength(255);
+    expect(pack.tiles).toHaveLength(255);
+    for (const kind of ["player", "enemy", "item"]) expect(pack.entities.filter((entity) => entity.kind === kind)).toHaveLength(255);
     expect(catalog.scenarios.get("scenario-001")?.floors.length).toBeGreaterThanOrEqual(3);
     const sceneKeys = catalog.sceneArtKeys("scenario-001");
     expect(sceneKeys).toContain("player-001");
@@ -248,20 +252,20 @@ describe("default and override workbooks", () => {
     expect(catalog.scenarios.get("scenario-001")?.floors[0].mapId).toBe("map-001");
   });
 
-  it("accepts record numbers from 1 to 100 only", () => {
+  it("accepts record numbers from 1 to 255 only", () => {
     const { report } = loadTestContent({
       override: override((book) => {
-        book.enemies.set(101, enemy());
-        book.floors.push({ scenario: 1, floor: 1, map: 101 });
-        book.extraSheets.push({ name: "enemy-art-101", rows: [] });
+        book.enemies.set(256, enemy());
+        book.floors.push({ scenario: 1, floor: 1, map: 256 });
+        book.extraSheets.push({ name: "enemy-art-256", rows: [] });
       }),
     });
 
     expect(report.warnings.map((warning) => `${warning.sheet}!${warning.cell ?? "-"} ${warning.message}`)).toEqual([
-      'enemies!A2 "no" must be a whole number from 1 to 100 (found 101), so row 2 was ignored.',
-      "enemy-art-101!- Record numbers run from 1 to 100, so this sheet was ignored.",
+      'enemies!A2 "no" must be a whole number from 1 to 255 (found 256), so row 2 was ignored.',
+      "enemy-art-256!- Record numbers run from 1 to 255, so this sheet was ignored.",
     ]);
-    expect(report.fallbacks[0].issues[0]).toMatchObject({ cell: "C2", message: '"map" must be a whole number from 1 to 100 (found 101).' });
+    expect(report.fallbacks[0].issues[0]).toMatchObject({ cell: "C2", message: '"map" must be a whole number from 1 to 255 (found 256).' });
   });
 
   it("numbers floors from 1 without gaps and needs a spawn list for random spawns", () => {
@@ -277,25 +281,25 @@ describe("default and override workbooks", () => {
     expect(empty.report.fallbacks[0].issues[0].message).toContain("lists no enemy");
   });
 
-  it("reads scenarios of up to 99 floors, one row each, and plays down to the last", () => {
+  it("reads scenarios of up to 255 floors, one row each, and plays down to the last", () => {
     const rows = (count: number) => Array.from({ length: count }, (_, index) => ({ scenario: 1, floor: index + 1, map: 1 }));
     const emptyRoom = withChanges((book) => book.grids.set(1, smallGrid({ placements: [] })));
-    const deep = loadTestContent({ defaults: emptyRoom, override: override((book) => book.floors.push(...rows(99))) });
+    const deep = loadTestContent({ defaults: emptyRoom, override: override((book) => book.floors.push(...rows(255))) });
     expect(deep.report).toEqual({ overrides: ["scenario-001-floors"], fallbacks: [], warnings: [] });
-    expect(deep.catalog.scenarios.get("scenario-001")?.floors).toHaveLength(99);
+    expect(deep.catalog.scenarios.get("scenario-001")?.floors).toHaveLength(255);
 
     const engine = new GameEngine(deep.catalog, "scenario-001", { seed: 5 });
-    for (let floor = 1; floor < 99; floor += 1) {
+    for (let floor = 1; floor < 255; floor += 1) {
       engine.dispatch({ type: "MovePlayer", direction: "southeast" });
       engine.dispatch({ type: "MovePlayer", direction: "southeast" });
       engine.dispatch({ type: "Descend" });
     }
-    expect(engine.snapshot()).toMatchObject({ floor: 99, floorCount: 99, status: "playing" });
+    expect(engine.snapshot()).toMatchObject({ floor: 255, floorCount: 255, status: "playing" });
 
-    const tooDeep = loadTestContent({ override: override((book) => book.floors.push(...rows(100))) });
+    const tooDeep = loadTestContent({ override: override((book) => book.floors.push(...rows(256))) });
     expect(tooDeep.report.overrides).toEqual([]);
-    expect(tooDeep.report.fallbacks[0].issues[0]).toMatchObject({ cell: "B101" });
-    expect(tooDeep.report.fallbacks[0].issues[0].message).toContain("from 1 to 99");
+    expect(tooDeep.report.fallbacks[0].issues[0]).toMatchObject({ cell: "B257" });
+    expect(tooDeep.report.fallbacks[0].issues[0].message).toContain("from 1 to 255");
   });
 
   it("reads natural spawns, with spawnCap as many as enemies when empty, and reports floors where none could appear", () => {

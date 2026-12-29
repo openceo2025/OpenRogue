@@ -24,6 +24,13 @@ const { catalog } = loadGameContent(
 const scenarioId = options.scenario ?? catalog.pack.entryScenarioId;
 const scenario = catalog.scenarios.get(scenarioId);
 if (!scenario) usage(`Scenario ${scenarioId} does not exist. Give a number from the scenarios sheet, such as --scenario 2.`);
+if (options.hero !== undefined) {
+  const hero = catalog.entities.get(recordId("player", options.hero));
+  if (!scenario.floors[0].court || hero?.person?.role !== "hero" || hero.person.rank !== 1) {
+    usage("--hero needs a rank-1 hero on an opening court. Try --scenario 4 --hero 11.");
+  }
+  console.log(`Hero ${hero.id} (${hero.name})`);
+}
 const floorCount = scenario.floors.length;
 const maxSteps = options.maxSteps ?? defaultMaxSteps(floorCount);
 
@@ -31,7 +38,7 @@ const started = performance.now();
 const results: BotRun[] = [];
 const drops: number[] = [];
 for (let seed = options.firstSeed; seed < options.firstSeed + options.runs; seed += 1) {
-  const { result, clearedFloorDrops } = playRun(catalog, scenario.id, seed, maxSteps);
+  const { result, clearedFloorDrops } = playRun(catalog, scenario.id, seed, maxSteps, options.hero);
   results.push(result);
   drops.push(...clearedFloorDrops);
 }
@@ -114,6 +121,7 @@ function parseArguments(args: string[]) {
     runs: 100,
     firstSeed: 1,
     scenario: undefined as string | undefined,
+    hero: undefined as number | undefined,
     maxSteps: undefined as number | undefined,
     defaultPath: "public/content/default/default.fods",
     overridePath: "public/content/override/override.fods" as string | undefined,
@@ -128,6 +136,7 @@ function parseArguments(args: string[]) {
     if (name === "--runs") parsed.runs = positiveInteger(name, value);
     else if (name === "--seed") parsed.firstSeed = positiveInteger(name, value);
     else if (name === "--scenario") parsed.scenario = /^\d+$/.test(value) ? recordId("scenario", positiveInteger(name, value)) : value;
+    else if (name === "--hero") parsed.hero = positiveInteger(name, value);
     else if (name === "--max-steps") parsed.maxSteps = positiveInteger(name, value);
     else if (name === "--default") parsed.defaultPath = value;
     else if (name === "--override") parsed.overridePath = value;
@@ -145,7 +154,7 @@ function positiveInteger(name: string, value: string): number {
 
 function usage(problem: string): never {
   console.error(
-    `${problem}\nUsage: npm run playtest -- [--scenario <number>] [--runs 100] [--seed 1] [--max-steps <commands>] [--default <file>] [--override <file> | --no-override]`,
+    `${problem}\nUsage: npm run playtest -- [--scenario <number>] [--hero <number>] [--runs 100] [--seed 1] [--max-steps <commands>] [--default <file>] [--override <file> | --no-override]`,
   );
   process.exit(2);
 }

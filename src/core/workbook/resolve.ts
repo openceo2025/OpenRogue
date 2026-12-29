@@ -1,3 +1,4 @@
+import type { TrapDefinition, MusicDefinition, SoundDefinition } from "../adventure";
 import { checkMapRules, checkPlayerRules, checkScenarioRules, mapTileIds, type ContentLookup, type RuleIssue } from "../contentRules";
 import type {
   AssetSource,
@@ -84,6 +85,26 @@ export function formatWorkbookIssue(issue: WorkbookIssue): string {
 }
 
 type Units = Map<string, ParsedUnit>;
+
+// The workshop repeatedly validates small overrides against one large, unchanged default.
+// Cache only the parse by immutable text, never a resolved pack or mutable user data.
+const parsedDefaults = new WeakMap<WorkbookSource, {text:string; source:string; parsed:ParsedWorkbook}>();
+function defaultBookFor(source:WorkbookSource): ParsedWorkbook {
+  const result = parsedDefaults.get(source);
+  if (result && result.text===source.text && result.source===source.source) return result.parsed;
+  const parsed = parseWorkbook(parseFods(source.text,source.source));
+  parsedDefaults.set(source,{text:source.text,source:source.source,parsed});
+  return parsed;
+}
+
+export function defaultPaletteFor(source:WorkbookSource) {
+  return new Map(defaultBookFor(source).palette.flatMap(row=>row.color?[[row.key,row.color] as const]:[]));
+}
+
+export function defaultDrawingRule(source:WorkbookSource,id:string) {
+  const rule = defaultBookFor(source).units.find(unit=>unit.id===id)?.borrow;
+  return rule && structuredClone(rule);
+}
 type Lookup = ContentLookup & { scenario(id: string): ScenarioDefinition | undefined };
 
 /**
@@ -95,7 +116,7 @@ type Lookup = ContentLookup & { scenario(id: string): ScenarioDefinition | undef
  * and the reason is reported.
  */
 export function resolveWorkbooks(defaults: WorkbookSource, override?: WorkbookSource): ResolvedWorkbooks {
-  const defaultBook = parseWorkbook(parseFods(defaults.text, defaults.source));
+  const defaultBook = structuredClone(defaultBookFor(defaults));
   const fatal: WorkbookIssue[] = [];
   if (!defaultBook.info) {
     fatal.push({
@@ -480,11 +501,13 @@ function applyPlayabilityRules(
   };
 
   const startId = (selection.get(GAME_ID)?.definition as GameDefinition).startScenarioId;
-  // The start scenario and every scenario the title screen offers.
+  // A court lets the player pick any career. Also check every route offered by the anthology.
+  const anthology = [...selection.values()].some(u=>u.kind==="floors" && (u.definition as FloorsDefinition).floors?.some(f=>f.court));
+  const heroes = [...selection.values()].filter(u=>u.kind==="player" && (u.definition as EntityDefinition).person?.role==="hero").map(u=>u.id);
   const played = () => [
     startId,
     ...[...selection.values()]
-      .filter((unit) => unit.kind === "scenario" && unit.id !== startId && (unit.definition as ScenarioRowDefinition).listed)
+      .filter((unit) => unit.kind === "scenario" && unit.id !== startId && (anthology || (unit.definition as ScenarioRowDefinition).listed))
       .map((unit) => unit.id)
       .sort(),
   ];
@@ -493,7 +516,7 @@ function applyPlayabilityRules(
     const floors = selection.get(`${scenarioId}-floors`)?.definition as FloorsDefinition | undefined;
     return [...new Set(floors?.floors.map((floor) => floor.mapId) ?? []), scenario.playerDefinitionId];
   };
-  const order = () => played().flatMap((scenarioId) => [...dependencies(scenarioId), scenarioId]);
+  const order = () => [...new Set([...heroes,...played().flatMap((scenarioId) => [...dependencies(scenarioId), scenarioId])])];
   for (;;) {
     const ids = order();
     for (const id of ids) {
@@ -593,6 +616,7 @@ function overriddenDependencies(unit: ParsedUnit, selection: Units, defaults: Un
     const player = unit.definition as EntityDefinition;
     if (player.weaponId) ids.add(player.weaponId);
     if (player.armorId) ids.add(player.armorId);
+    if (player.person?.next) ids.add(recordId("player", player.person.next));
   } else if (unit.kind === "scenario") {
     ids.add(`${unit.id}-floors`);
     const scenario = composeScenario(selection, unit.id);
@@ -655,6 +679,9 @@ function buildPack(
     audio,
     art,
     tiles: definitions<TileDefinition>("tile"),
+    ...(definitions("trap").length && {traps: definitions<TrapDefinition>("trap")}),
+    ...(definitions("music").length && {music: definitions<MusicDefinition>("music")}),
+    ...(definitions("sound").length && {sounds: definitions<SoundDefinition>("sound")}),
     entities: [...definitions<EntityDefinition>("player"), ...definitions<EntityDefinition>("enemy"), ...definitions<EntityDefinition>("item")],
     maps: units.filter((unit) => unit.kind === "map").flatMap((unit) => composeMap(selection, unit.id) ?? []),
     scenarios: units.filter((unit) => unit.kind === "scenario").flatMap((unit) => composeScenario(selection, unit.id) ?? []),

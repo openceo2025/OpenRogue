@@ -8,6 +8,10 @@ describe("command code", () => {
     const commands: GameCommand[] = [
       ...DIRECTIONS.map((direction): GameCommand => ({ type: "MovePlayer", direction })),
       ...DIRECTIONS.map((direction): GameCommand => ({ type: "Turn", direction })),
+      { type:"ChooseHero", no:1 }, {type:"ChooseHero", no:255},
+      { type:"Visit", index:3, action:"sell", slot:39 },
+      { type:"Visit", index:0, action:"credit", slot:0 },
+      { type:"OpenCache" }, { type:"Imitate" }, { type:"Revert" },
       { type: "Attack" },
       { type: "Wait" },
       { type: "Descend" },
