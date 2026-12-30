@@ -68,6 +68,9 @@ describe("suspend saves", () => {
       commands: [{ type: "SelectAmmo", slot: 0 }] })).toThrow(/before the earlier rules/);
     saved(store.save(upgraded, encodeTokens(continued.commandHistory()), info, previous));
     const current = new SuspendStore(storage).load(old.scenarioId)!;
+    const intermediate = await restoreRun(catalog, { ...current, engineVersion: "0.16.0", contentHash: "7aec40dc" }, vi.fn());
+    expect(intermediate.priorRules()).toEqual({ hash: "e4088308", fieldAt: 4, count: 5 });
+    expect(GameEngine.restore(catalog, intermediate.serialize()).snapshot()).toEqual(continued.snapshot());
     const rebuilt = await restoreRun(new RunCatalogs(catalog).forSave(current)!.catalog, current, vi.fn());
     const exact = continued.serializableState();
     expect(rebuilt.serializableState()).toEqual(exact);

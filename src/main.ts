@@ -16,13 +16,14 @@ import { RogueScene, VIEW_COLUMNS, VIEW_ROWS } from "./scene/RogueScene";
 import { ArtLibrary } from "./ui/art";
 import { DirectionKeys } from "./ui/directionKeys";
 import { BestRecords } from "./ui/bestRecords";
-import { actorAction, areaName, nearCache, neighbors, startingHeroes } from "./ui/kingdom";
+import { actorAction, arrivalName, nearCache, neighbors, startingHeroes } from "./ui/kingdom";
 import { Hud, type ModalState, type TitleScenario } from "./ui/hud";
 import { isPointerClick, MapControl, slideDirection, type PanelTouch } from "./ui/mapControl";
 import { BagDrag } from "./ui/bagDrag";
+import { changesItem } from "./core/storage";
 import { bagItem, capacity, underfoot } from "./core/inventory";
 import {
-  aimGuide, aimedEffect, canTarget, dropCommand, fuseCommand, itemLocation, quickShot, readSource, sourceItem, targeted, dragOperation, useCommand,
+  aimGuide, aimedEffect, canTarget, dropCommand, fuseCommand, toolCommand, mergeDestination, itemLocation, quickShot, readSource, sourceItem, targeted, dragOperation, useCommand,
   type ItemSource, type Targeting, type ThrowAim,
 } from "./ui/bagActions";
 import { DEFAULT_SETTINGS, loadSettings, saveSettings, speedScale, type Settings } from "./ui/settings";
@@ -548,7 +549,7 @@ class GameApp {
     if (!("trial" in this.mode)) rememberScenario(this.scenarioId);
     this.phase = "playing";
     this.hud.hideOverlay();
-    this.hud.banner(`${this.snapshot.floor}階`, areaName(this.snapshot));
+    this.hud.banner(arrivalName(this.snapshot),"");
     if (!this.recovering) {
       this.scene.startBgm();
       this.scene.playSound("se.message");
@@ -589,7 +590,7 @@ class GameApp {
     this.snapshot = snapshot;
     this.scene.present(result.events, snapshot, result.command.type === "Wait");
     if (result.events.some((event) => event.type === "FloorChanged")) {
-      this.hud.banner(snapshot.journey ? areaName(snapshot) : `${snapshot.floor}階`, snapshot.journey?.area.story ?? (snapshot.journey ? "通算 "+snapshot.floor+"階" : snapshot.map.name));
+      this.hud.banner(arrivalName(snapshot),snapshot.journey?.area.story ?? "");
     }
     const stairs = result.events.find((event) => event.type === "StairsReached");
     if (snapshot.onStairs && snapshot.status === "playing" && !snapshot.journey?.bossId &&
@@ -833,7 +834,7 @@ class GameApp {
       saved: this.saving?.summary,
       savePaused: this.phase === "blocked",
       aim: this.aim,
-      ammo: quickShot(this.snapshot)?.item,
+      ammo: this.snapshot.journey?.form ? undefined : quickShot(this.snapshot)?.item,
     });
   }
 
@@ -1169,7 +1170,12 @@ class GameApp {
       this.root.querySelector(".shop-list")?.scrollTo(0,top);
     } else if ((action==="shop-buy" || action==="shop-sell") && this.modal?.view==="visit") {
       this.openModal({...this.modal,sell:action==="shop-sell",notice:undefined,inspect:undefined});
-    } else if ((action==="buy" || action==="sell" || action==="credit" || action==="pay") && this.modal?.view==="visit") {
+    } else if (action==="check-sale" && this.modal?.view==="visit") {
+      const top=this.root.querySelector(".shop-list")?.scrollTop ?? 0;
+      const inspect=Number(target.dataset.index);
+      this.openModal({...this.modal,inspect:this.modal.inspect===inspect?undefined:inspect,notice:undefined});
+      this.root.querySelector(".shop-list")?.scrollTo(0,top);
+    } else if ((action==="buy" || action==="sell" || action==="appraise" || action==="credit" || action==="pay") && this.modal?.view==="visit") {
       const m=this.modal;
       const receipt=this.play({type:"Visit",action,index:m.index,slot:Number(target.dataset.index ?? 0)},{render:false});
       if (receipt && this.phase==="playing") this.openModal({...m,notice:receipt.snapshot.latestMessage.text,inspect:undefined});
@@ -1193,6 +1199,14 @@ class GameApp {
     else if (action === "exchange") this.exchangeSelected();
     else if (action === "select-ammo" && this.modal?.view === "item" && this.modal.source.kind === "bag") {
       this.itemAction({ type: "SelectAmmo", slot: this.modal.source.slot });
+    } else if (action === "merge-ammo" && this.modal?.view==="item" && this.modal.source.kind==="bag" && this.snapshot) {
+      const item = sourceItem(this.snapshot,this.modal.source);
+      const to = item && mergeDestination(this.snapshot,item);
+      if (to!==undefined) this.itemAction({type:"MoveItem",from:this.modal.source.slot,to});
+    } else if (action === "confirm-change" && this.modal?.view==="change") {
+      this.itemAction(this.modal.command,true);
+    } else if (action === "use-stored" && this.modal?.view==="item") {
+      this.useSelected(Number(target.dataset.index));
     } else if (action === "take-item" && this.modal?.view === "item" && this.modal.source.kind !== "equipment") {
       this.itemAction({ type: "TakeItem", container: itemLocation(this.modal.source), index: Number(target.dataset.index) });
     } else if (action === "fuse" && this.modal?.view === "fusion") this.itemAction(fuseCommand(this.modal.recipe));
@@ -1253,10 +1267,10 @@ class GameApp {
           if (!this.aim) return { canWalk: true, tap: () => {} };
           return;
         }
-        if (target.closest("#info-panel, #field") && !target.closest("button, [data-source]")) {
+        // The strips extend the playfield, except for real controls and inventory gestures.
+        if (target.closest("#status-bar, #info-panel, #field") && !target.closest("button, [data-action], [data-source], .pockets")) {
           if (this.aim || this.stopAuto()) return;
-          const menu = !!target.closest("#message-strip");
-          return { canWalk: true, tap: () => { if (menu) this.openModal({ view: "menu" }); } };
+          return this.settings.tapToMove ? "walk" : { canWalk: true, tap: () => {} };
         }
         if (!this.hud.gameRoot.contains(target) || this.stopAuto()) return;
         if (this.aim) return "aim";
@@ -1277,17 +1291,19 @@ class GameApp {
     }, this.listeners.signal);
   }
 
-  private canvasPoint(point: Position): Position | undefined {
+  private canvasPoint(point: Position, extend = false): Position | undefined {
     const canvas = this.hud.gameRoot.querySelector("canvas");
     const rect = canvas?.getBoundingClientRect();
-    if (!canvas || !rect || !rect.width || !rect.height || point.x < rect.left || point.x >= rect.right
-      || point.y < rect.top || point.y >= rect.bottom) return undefined;
-    return { x: (point.x - rect.left) * canvas.width / rect.width, y: (point.y - rect.top) * canvas.height / rect.height };
+    if (!canvas || !rect || !rect.width || !rect.height) return undefined;
+    if (!extend && (point.x < rect.left || point.x >= rect.right || point.y < rect.top || point.y >= rect.bottom)) return undefined;
+    const edge = (v:number,size:number)=>Math.max(0,Math.min(size-1,v));
+    return { x: edge((point.x - rect.left) * canvas.width / rect.width,canvas.width),
+      y: edge((point.y - rect.top) * canvas.height / rect.height,canvas.height) };
   }
 
   private tapDestination(point: Position): void {
     const snapshot = this.snapshot;
-    const pixel = this.canvasPoint(point);
+    const pixel = this.canvasPoint(point,true);
     if (!snapshot || !pixel || this.modal || this.aim || this.auto || this.phase !== "playing") return;
     const goal = this.scene.cellAt(pixel.x, pixel.y);
     const facing = this.scene.directionAt(pixel.x, pixel.y);
@@ -1296,9 +1312,17 @@ class GameApp {
       return;
     }
     const npc=neighbors(snapshot).find(({p})=>positionsEqual(p,goal));
-    if (npc) return this.talk(npc.index);
+    if (npc && (snapshot.journey?.area.peace || snapshot.journey?.area.court)) return this.talk(npc.index);
     if (nearCache(snapshot) && positionsEqual(snapshot.journey!.cache!,goal)) {
       this.play({type:"OpenCache"});
+      return;
+    }
+    const target = contacts(snapshot).find(({enemy})=>positionsEqual(enemy.position,goal));
+    if (target?.reachable) {
+      // Face the exact tapped cell, even if a previous animation has not settled.
+      // Each command goes through the normal synchronous suspend path.
+      if (!target.targeted && !this.play({type:"Turn",direction:target.direction},{render:false})) return;
+      this.attack(false);
       return;
     }
     const path = tapRoute(snapshot, goal, this.goalTileId());
@@ -1315,12 +1339,10 @@ class GameApp {
       this.hud.toast(routeWarning(snapshot)!);
       return;
     }
-    // Combat never fast-forwards. A tap can still face an enemy or take a single deliberate step.
+    // A distant target only advances one step. Never swing through a blocked corner.
     if (routeWarning(snapshot)) {
-      const target = contacts(snapshot).find(({ enemy }) => positionsEqual(enemy.position, goal));
       const direction = directionToward(snapshot.player.position, path[0]);
-      if (target && facing) this.step(facing, true);
-      else if (direction) this.step(direction, false);
+      if (direction) this.step(direction, false);
       return;
     }
     this.directionKeys.reset();
@@ -1330,6 +1352,10 @@ class GameApp {
 
   private startAim(source: ItemSource, effect?:ThrowAim["effect"]): boolean {
     if (!this.snapshot || this.phase !== "playing") return false;
+    if (this.snapshot.journey?.form) {
+      this.hud.bagHint("変身中は道具を使えません。");
+      return false;
+    }
     if (source.kind === "equipment") {
       this.hud.bagHint("装備中の物は、外してから投げられます。");
       return false;
@@ -1371,7 +1397,7 @@ class GameApp {
       return;
     }
     if (this.snapshot.player.facing !== direction && !this.play({ type: "Turn", direction }, { render: false })) return;
-    if (aim.effect) {
+    if (aim.effect || aim.source.inside!==undefined) {
       this.play(useCommand(aim.source));
       return;
     }
@@ -1380,6 +1406,7 @@ class GameApp {
 
   private shoot(): void {
     if (!this.snapshot || this.phase !== "playing" || this.modal) return;
+    if (this.snapshot.journey?.form) return this.hud.toast("変身中は矢を撃てません。");
     const shot = quickShot(this.snapshot);
     if (!shot) this.hud.toast("バッグに矢がありません。");
     else this.play({ type: "Throw", slot: shot.slot });
@@ -1406,6 +1433,9 @@ class GameApp {
     switch (button.dataset.pad) {
       case "menu":
         this.openModal({ view: "menu" });
+        return false;
+      case "revert":
+        this.play({type:"Revert"});
         return false;
       case "shoot":
         this.shoot();
@@ -1461,7 +1491,7 @@ class GameApp {
     const apply = (command: GameCommand | undefined) => {
       if (!command) return;
       if (this.modal) this.itemAction(command);
-      else this.play(command);
+      else if (!this.confirmChange(command)) this.play(command);
     };
     this.drag = new BagDrag(this.root, {
       enabled: () => this.phase === "playing" && !this.aim && !this.auto &&
@@ -1518,16 +1548,27 @@ class GameApp {
     this.drag?.cancel();
     const modal = this.modal;
     const back = modal?.view === "item" && modal.returnTo === "bag" || modal?.view === "bag" && (modal.exchange || modal.selection);
-    if (!all && modal?.view === "fusion") {
+    if (!all && modal?.view === "change") this.modal = { view: "bag", page: modal.page };
+    else if (!all && modal?.view === "fusion") {
       const { tool, base } = modal.recipe;
       this.modal = { view: "bag", page: modal.page, selection: { tool, base } };
     } else this.modal = !all && back ? { view: "bag", page: modal.page } : null;
     this.render();
   }
 
+  private confirmChange(command:GameCommand) {
+    if (!this.snapshot || command.type!=="StoreItem") return false;
+    const {container,source} = command;
+    const bag = container==="floor" ? underfoot(this.snapshot) : bagItem(this.snapshot,container);
+    const item = sourceItem(this.snapshot,readSource(String(source))!);
+    if (!bag || !item || !changesItem(bag,item)) return false;
+    this.openModal({view:"change",command,item,bag,page:this.modal?.view==="bag"?this.modal.page:undefined});
+    return true;
+  }
+
   /** Only a spent action returns to play. Haste may leave the turn counter unchanged. */
-  private itemAction(command?: GameCommand): void {
-    if (!command || !this.modal || !this.snapshot) return;
+  private itemAction(command?: GameCommand, confirmed = false): void {
+    if (!command || !this.modal || !this.snapshot || (!confirmed && this.confirmChange(command))) return;
     const page = "page" in this.modal ? this.modal.page : undefined;
     const result = this.play(command, { render: false });
     if (!result) return;
@@ -1564,13 +1605,17 @@ class GameApp {
       if (base) this.openModal({ view: "fusion", recipe: { tool, base, material: source }, page });
       else this.openModal({ view: "bag", selection: { tool, base: source }, page });
     } else if (capacity(item)) this.itemAction({ type: "StoreItem", container: itemLocation(tool), source: itemLocation(source) });
-    else this.itemAction({ type: "ImproveItem", tool: itemLocation(tool), target: itemLocation(source) });
+    else this.itemAction(toolCommand(tool,source,item.effect?.type==="identify"));
   }
 
-  private useSelected(): void {
+  private useSelected(inside?:number): void {
     if (!this.snapshot || this.modal?.view !== "item") return;
-    const { source, page } = this.modal;
+    const { source:owner, page } = this.modal;
+    const source = owner.kind!=="equipment" && inside!==undefined ? {...owner,inside} : owner;
     const item = sourceItem(this.snapshot, source);
+    if (this.snapshot.journey?.form && !(item && capacity(item) && ["keep","sort"].includes(item.storage??"keep"))) {
+      return this.hud.bagHint("変身中は道具を使えません。");
+    }
     if (!item) this.closeModal();
     else if (item.category === "ammo") this.startAim(source);
     else if (aimedEffect(item)) this.startAim(source, aimedEffect(item));

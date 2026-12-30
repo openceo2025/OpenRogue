@@ -29,6 +29,8 @@
       "type": "object", "additionalProperties": false, "required": ["hash", "count"],
       "properties": {
         "hash": { "type": "string", "pattern": "^[0-9a-f]{8}$" },
+        "fieldAt": { "type": "integer", "minimum": 0, "maximum": 100000 },
+        "kingdomAt": { "type": "integer", "minimum": 0, "maximum": 100000 },
         "count": { "type": "integer", "minimum": 0, "maximum": 100000 }
       }
     },
@@ -76,7 +78,7 @@
       "additionalProperties": false,
       "required": ["type", "amount"],
       "properties": {
-        "type": { "enum": ["invoke", "heal", "attackUp", "defenseUp", "maxHpUp", "weaponUp", "armorUp", "fuse", "store", "teleport", "blast", "reveal", "food", "sleep", "confuse", "slow", "haste", "paralyze"] },
+        "type": { "enum": ["invoke", "heal", "attackUp", "defenseUp", "maxHpUp", "weaponUp", "armorUp", "fuse", "identify", "store", "teleport", "blast", "reveal", "food", "sleep", "confuse", "slow", "haste", "paralyze"] },
         "amount": { "type": "integer", "minimum": 0 }
       }
     },
@@ -91,6 +93,12 @@
         "group": { "enum": ["weapon", "armor", "missile", "medicine", "food", "scroll", "staff", "accessory", "craft", "storage", "device", "key"] },
         "program": { "type": "string", "minLength": 1, "maxLength": 240 },
         "charges": { "type": "integer", "minimum": 1, "maximum": 99 },
+        "element": { "enum": ["fire","ice","storm","wind","earth","water","holy","shadow"] },
+        "visual": { "enum": ["scan","atlas","bolt","nova","ember","frost","breeze","sleep","haste","slow","confusion","seal","quake","tide","heal","blessing","warp","sight"] },
+        "storage": { "enum": ["keep","identify","change","heal","arrows","sort","forge","recharge","copy","meal","master"] },
+        "fuel": { "type": "integer", "minimum": 0, "maximum": 99 },
+        "capacityGain": { "type": "integer", "minimum": 1, "maximum": 255 },
+        "alias": { "type": "string", "minLength": 1, "maxLength": 32 },
         "sourceNo": { "$ref": "#/$defs/number" },
         "trapNo": { "$ref": "#/$defs/number" },
         "price": { "type": "integer", "minimum": 1, "maximum": 99999 },
@@ -155,6 +163,12 @@
         "group": { "enum": ["weapon", "armor", "missile", "medicine", "food", "scroll", "staff", "accessory", "craft", "storage", "device", "key"] },
         "program": { "type": "string", "minLength": 1, "maxLength": 240 },
         "charges": { "type": "integer", "minimum": 1, "maximum": 99 },
+        "element": { "enum": ["fire","ice","storm","wind","earth","water","holy","shadow"] },
+        "visual": { "enum": ["scan","atlas","bolt","nova","ember","frost","breeze","sleep","haste","slow","confusion","seal","quake","tide","heal","blessing","warp","sight"] },
+        "storage": { "enum": ["keep","identify","change","heal","arrows","sort","forge","recharge","copy","meal","master"] },
+        "fuel": { "type": "integer", "minimum": 0, "maximum": 99 },
+        "capacityGain": { "type": "integer", "minimum": 1, "maximum": 255 },
+        "alias": { "type": "string", "minLength": 1, "maxLength": 32 },
         "sourceNo": { "$ref": "#/$defs/number" },
         "trapNo": { "$ref": "#/$defs/number" },
         "price": { "type": "integer", "minimum": 1, "maximum": 99999 },
@@ -366,7 +380,9 @@
         "nextEntitySerial": { "type": "integer", "minimum": 2 },
         "turn": { "type": "integer", "minimum": 1 },
         "actionsLeft": { "type": "integer", "minimum": 0, "maximum": 2 },
-        "fullness": { "type": "integer", "minimum": 0, "maximum": 9999 },
+        "fullness": { "type": "integer", "minimum": 0, "maximum": 255 },
+        "fullnessMax": { "type": "integer", "minimum": 1, "maximum": 255 },
+        "identified": { "type": "array", "maxItems": 255, "uniqueItems": true, "items": { "$ref": "#/$defs/id" } },
         "floorStartTurn": { "type": "integer", "minimum": 1 },
         "status": { "enum": ["playing", "won", "lost"] },
         "random": { "$ref": "#/$defs/random" }
@@ -385,7 +401,7 @@
           "properties": {
             "type": { "const": "Visit" },
             "index": { "type": "integer", "minimum": 0, "maximum": 3 },
-            "action": { "enum": ["talk", "buy", "credit", "pay", "sell"] },
+            "action": { "enum": ["talk", "buy", "credit", "pay", "sell", "appraise"] },
             "slot": { "type": "integer", "minimum": 0, "maximum": 39 }
           }
         },
@@ -398,7 +414,7 @@
           "additionalProperties": false,
           "required": ["type", "tool", "target"],
           "properties": {
-            "type": { "const": "ImproveItem" },
+            "type": { "enum": ["ImproveItem", "IdentifyItem"] },
             "tool": { "$ref": "#/$defs/loose" },
             "target": { "$ref": "#/$defs/location" }
           }
@@ -422,6 +438,19 @@
             "type": { "const": "StoreItem" },
             "container": { "$ref": "#/$defs/loose" },
             "source": { "$ref": "#/$defs/location" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "container", "index"],
+          "dependentRequired": { "material": ["target"] },
+          "properties": {
+            "type": { "const": "UseStored" },
+            "container": { "$ref": "#/$defs/loose" },
+            "index": { "type": "integer", "minimum": 0, "maximum": 7 },
+            "target": { "$ref": "#/$defs/location" },
+            "material": { "$ref": "#/$defs/location" }
           }
         },
         {

@@ -1,4 +1,5 @@
 import { ABILITIES, GROUPS, HAZARDS, ROLES, TRAITS, keysOf, readProgram, type JourneyFloor, type TrapDefinition, type SoundDefinition, type MusicDefinition, type Person, type Monster } from "../adventure";
+import { ELEMENTS, BAGS, VFX, needsFuel } from "../discovery";
 import { readScore } from "../score";
 import { EFFECT_RULES, ITEM_KINDS } from "../itemRules";
 import { MAX_BAG_SIZE, MAX_STACK } from "../gameProtocol";
@@ -54,7 +55,7 @@ export const LIST_SHEETS: Record<ListKind, string> = {
 
 /** Columns of each list sheet in the order the default workbook writes them. */
 export const LIST_COLUMNS: Record<ListKind, readonly string[]> = {
-  scenario: ["no", "name", "objective", "player", "goalTile", "listed"],
+  scenario: ["no", "name", "objective", "player", "goalTile", "listed", "unidentified"],
   map: ["no", "name", "generator", "width", "height", "rooms", "floorTile", "wallTile"],
   player: [
     "no",
@@ -88,9 +89,9 @@ export const LIST_COLUMNS: Record<ListKind, readonly string[]> = {
     "accuracy",
     "evasion",
     "art",
-    "colors", "family", "rank", "lineage", "ability", "chance", "power", "trap", "flesh",
+    "colors", "family", "rank", "lineage", "ability", "chance", "power", "trap", "flesh", "element", "weak", "resist", "undead",
   ],
-  item: ["no", "name", "category", "effect", "amount", "attack", "critical", "defense", "count", "description", "art", "colors", "group", "program", "charges", "sourceNo", "trapNo", "price", "sound"],
+  item: ["no", "name", "category", "effect", "amount", "attack", "critical", "defense", "count", "description", "art", "colors", "group", "program", "charges", "sourceNo", "trapNo", "price", "sound", "element", "visual", "alias", "storage", "fuel", "capacityGain"],
   tile: ["no", "name", "blocks", "art", "colors"],
   trap: ["no","name","hazard","amount","sound"],
   music: ["no","name","tempo","pulse","bass","drums"],
@@ -155,6 +156,7 @@ export interface ScenarioRowDefinition {
   goalTileId: string;
   /** Offered on the title screen; the start scenario always is. */
   listed: boolean;
+  unidentified?: boolean;
 }
 
 /** Every floors row of one scenario, in floor order. */
@@ -612,8 +614,9 @@ function readScenarioRow(reader: FieldReader, id: string): ScenarioRowDefinition
   const player = reader.reference("player", "player");
   const goalTile = reader.reference("goalTile", "tile");
   const listed = reader.boolean("listed", false) ?? false;
+  const unidentified = reader.boolean("unidentified",false);
   if (name === undefined || objective === undefined || player === undefined || goalTile === undefined) return undefined;
-  return { id, name, objective, playerDefinitionId: recordId("player", player), goalTileId: recordId("tile", goalTile), listed };
+  return { id, name, objective, playerDefinitionId: recordId("player", player), goalTileId: recordId("tile", goalTile), listed, ...(unidentified && {unidentified}) };
 }
 
 function readMapRow(reader: FieldReader, id: string): MapRowDefinition | undefined {
@@ -661,7 +664,7 @@ function readPlayerRow(reader: FieldReader, id: string): EntityDefinition | unde
   const defensePerLevel = reader.integer("defensePerLevel", 0, 99);
   const regen = reader.integer("regen", 0, 100);
   const bagSize = reader.integer("bagSize", 1, MAX_BAG_SIZE, false);
-  const fullness = reader.integer("fullness", 1, 9999, false);
+  const fullness = reader.integer("fullness", 1, 255, false);
   const hungerTurns = reader.integer("hungerTurns", 1, 1000, false);
   const person = readPerson(reader, id);
   const weapon = reader.reference("weapon", "item", false);
@@ -823,8 +826,13 @@ function readMonster(r:FieldReader):Monster|undefined {
   const trap=r.reference("trap","trap",false);
   const flesh=r.reference("flesh","item",false);
   if(ability==="snare" && !trap) r.invalid("trap","is required for snare","Choose a trap number.");
-  if(!family && !type && !rank && !ability && !chance && !power && !trap && !flesh) return;
-  return {family:family??"",type:type??"single",rank:rank??1,ability,chance:chance??25,power:power??1,trap,flesh};
+  const element=r.choice("element",keysOf(ELEMENTS),false);
+  const weak=r.choice("weak",keysOf(ELEMENTS),false);
+  const resist=r.choice("resist",keysOf(ELEMENTS),false);
+  const undead=r.boolean("undead",false);
+  if(weak && weak===resist)r.invalid("resist","cannot also be a weakness","Select another resistance or leave it blank.");
+  if(!family && !type && !rank && !ability && !chance && !power && !trap && !flesh && !element && !weak && !resist && !undead) return;
+  return {family:family??"",type:type??"single",rank:rank??1,ability,chance:chance??25,power:power??1,trap,flesh,...(element&&{element}),...(weak&&{weak}),...(resist&&{resist}),...(undead&&{undead})};
 }
 
 function readProperties(r:FieldReader,item:ItemProperties,name:string) {
@@ -836,6 +844,26 @@ function readProperties(r:FieldReader,item:ItemProperties,name:string) {
   const sound=r.reference("sound","sound",false);
   const price=r.integer("price",1,99999,false);
   const invoke=item.effect?.type==="invoke";
+  const element=r.choice("element",keysOf(ELEMENTS),false);
+  const visual=r.choice("visual",keysOf(VFX),false);
+  const alias=r.text("alias",32,false);
+  const storage=r.choice("storage",keysOf(BAGS),false);
+  const fuel=r.integer("fuel",1,99,false);
+  const capacityGain=r.integer("capacityGain",1,255,false);
+  if(element)item.element=element;
+  if(visual)item.visual=visual;
+  if(alias){
+    if(!(["herb","scroll"].includes(item.category)||group==="staff"||group==="accessory")||
+      !item.effect||["store","identify","weaponUp","armorUp","fuse"].includes(item.effect.type)||name.includes("{enemy}"))
+      r.invalid("alias","requires a herb, untargeted scroll, staff or accessory","Leave the alias blank for tools and quest items.");
+    item.alias=alias;
+  }
+  if(storage && item.effect?.type!=="store")r.invalid("storage","requires a storage item","Set effect to store.");
+  if(storage)item.storage=storage;
+  if(needsFuel(storage)!==!!fuel)r.invalid("fuel","limited storage powers need a use count","Set fuel to 1–99 for limited powers only.");
+  if(fuel)item.fuel=fuel;
+  if(capacityGain && item.effect?.type!=="food")r.invalid("capacityGain","requires food","Set effect to food or clear this field.");
+  if(capacityGain)item.capacityGain=capacityGain;
   if(program) {
     try {
       const blocks=readProgram(program);

@@ -1,5 +1,5 @@
 import { ABILITIES, promotionLevel, TRAITS, ROLES, type JourneyView } from "../core/adventure";
-import { escapeChance, idOf, salePrice, resolveName } from "../core/expedition";
+import { APPRAISAL_PRICE, escapeChance, idOf, salePrice, resolveName } from "../core/expedition";
 import { chebyshevDistance, clearStep, DIRECTION_DELTAS, positionsEqual } from "../core/geometry";
 import { slotOfIndex } from "../core/inventory";
 import { describeItem, itemDisplayName } from "../core/itemText";
@@ -108,12 +108,18 @@ export function neighbors(snapshot: GameSnapshot) {
 
 export function nearCache(snapshot: GameSnapshot): boolean {
   const j = snapshot.journey;
-  return !!j?.cache && !j.opened && nextTo(snapshot, j.cache);
+  return !!j?.cache && !j.form && !j.opened && nextTo(snapshot, j.cache);
 }
 
 export function areaName(s: GameSnapshot) {
   const a = s.journey?.area;
   return a?.zone ? a.zone + (a.depth && !a.peace ? " " + a.depth + "階" : "") : s.map.name;
+}
+
+/** Show local dungeon depth when available, and the campaign floor for peaceful stops. */
+export function arrivalName(s:GameSnapshot) {
+  const area=s.journey?.area;
+  return area?.zone && area.depth && !area.peace ? areaName(s) : areaName(s)+"　"+s.floor+"階";
 }
 
 export function actorAction(s: GameSnapshot) {
@@ -176,9 +182,19 @@ export function visitHtml(
       : "";
   const rows = sell
     ? s.inventory.map((item, i) => {
-        const disabled = !!j.debt || !!item.contents?.length || j.accessory === item.id;
-        return `<li>${library.spriteHtml(item.artKey, "item", 34)}<span>${h(itemDisplayName(item))}</span>
-      <button type="button" data-action="sell" data-index="${slotOfIndex(s, i)}" ${disabled ? "disabled" : ""}>${disabled ? "売却不可" : salePrice(item) + "Gで売る"}</button></li>`;
+        const slot=slotOfIndex(s,i);
+        const equipped=j.accessory===item.id;
+        const packed=!!item.contents?.length;
+        const confirm=packed || equipped;
+        const ready=confirm && modal.inspect===slot;
+        const price=salePrice(item);
+        return `<li class="sale${ready?" pending":""}">${library.spriteHtml(item.artKey,"item",34)}
+          <span>${h(itemDisplayName(item))}
+            ${packed ? "<small>中身"+item.contents!.length+"点込み</small>" : equipped ? "<small>装備中</small>" : ""}</span>
+          ${item.unknown ? `<button type="button" data-action="appraise" data-index="${slot}" ${j.debt || j.gold<APPRAISAL_PRICE?"disabled":""}>鑑定 ${APPRAISAL_PRICE}G</button>` : ""}
+          <button type="button" data-action="${confirm && !ready?"check-sale":"sell"}" data-index="${slot}" ${j.debt ? "disabled" : ""}>${j.debt ? "精算後に売却" : ready ? (packed?"中身ごと売る":"外して売る") : price+"Gで売る"}</button>
+          ${ready ? `<div class="sale-check"><span>${packed ? h(item.contents!.map(x=>itemDisplayName(x)+" "+salePrice(x)+"G").join("、"))+" と本体" : "装備を外して売却"} ・ 合計 ${price}G</span>
+            <button type="button" data-action="check-sale" data-index="${slot}">やめる</button></div>`:""}</li>`;
       })
     : npc.offers
         .map((item, i) => ({ item, i }))

@@ -29,38 +29,24 @@
 #overlay.title .scenario-name {
   line-height: 1.2;
 }
-#travel-book {
-  position: absolute;
-  right: 6px;
-  top: 6px;
-  max-width: 58%;
+.journey-status {
+  width: 100%;
   display: flex;
   align-items: center;
-  gap: 8px;
-  background: rgb(6 16 25 / 89%);
-  color: #ebf3ff;
-  border: 1px solid #445d6d;
-  border-radius: 5px;
-  padding: 5px 9px;
-  font-size: clamp(11px, 1.4vw, 14px);
+  justify-content: space-between;
+  gap: 12px;
   font-weight: 700;
-  touch-action: manipulation;
+  font-size: 16px;
+  text-align: left;
+  margin-bottom: 10px;
+  padding: 10px 14px;
+  background: linear-gradient(100deg,#172e3c,#172331);
+  color: #edf5ff;
+  border: 1px solid #416075;
+  border-radius: 9px;
 }
-#travel-book[hidden] {
-  display: none;
-}
-#travel-book span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-#travel-book b {
-  color: var(--gold);
-  flex: none;
-}
-#travel-book.warning b {
-  color: #ff9681;
-}
+.journey-status small { display: block; margin-top: 3px; color: #afc9d9; font-weight: 500; }
+.journey-status b { color: var(--gold); white-space: nowrap; }
 #field .king-act {
   color: #b0f7d7;
   border: 1px solid #388165;
@@ -76,6 +62,7 @@
   font-size: clamp(20px, 4vw, 34px);
 }
 #banner.story span {
+  text-wrap: balance;
   max-width: 38em;
   padding: 4px 10px;
   border-radius: 6px;
@@ -305,6 +292,9 @@
   padding: 6px 10px;
   color: #9fecdd;
 }
+.shop-list .pending { flex-wrap: wrap; background: #192936; }
+.shop-list .pending [data-action="sell"] { color: #ffdd92; border-color: #aa8043; }
+.sale-check { width: 100%; display: flex; gap: 6px; align-items: center; font-size: 12px; color: #ffdc9a; padding: 3px 6px; }
 .shop-advice {
   color: #a5bccc;
   font-size: 12px;
@@ -411,12 +401,6 @@
   #overlay.title .scenario-choice {
     min-height: 34px;
     padding: 7px 9px;
-  }
-  #travel-book {
-    top: 3px;
-    right: 3px;
-    padding: 4px 6px;
-    gap: 5px;
   }
 }
 @media (max-height: 540px) {

@@ -97,6 +97,19 @@
 .st-record-title h2 { margin-top: 3px; font-size: clamp(19px, 2.5vw, 30px); overflow-wrap: anywhere; }
 .st-draft { flex: none; color: #b6c8d9; font-size: 12px; border: 1px solid var(--st-line); border-radius: 30px; padding: 5px 10px; }
 .st-draft.pending { border-color: #80613d; color: var(--st-gold); background: #362a1b; }
+.st-fields button.st-spell {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  background: radial-gradient(ellipse at 35% 55%,#1b3048,#0d1723);
+  color: #b6f7e6;
+  font-size: 13px;
+  border: 1px solid var(--st-line);
+}
+.st-spell canvas { width: min(58%,220px); height: auto; image-rendering: pixelated; }
+.st-spell:disabled { display: none; }
 .st-group {
   min-width: 0;
   margin: 0 0 12px;

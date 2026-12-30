@@ -1,4 +1,6 @@
 import { describeClause, GROUPS, readProgram, VERBS, type AbilityBonus } from "./adventure";
+import { ELEMENTS, BAGS, BAG_DETAILS, holyWater, affinity, elementalDamage } from "./discovery";
+import type { Monster } from "./adventure";
 import { isStatus, STATUS } from "./status";
 import type { ItemCategory, ItemProperties } from "./types";
 import { EFFECT_RULES, ITEM_KINDS } from "./itemRules";
@@ -23,22 +25,26 @@ export function itemCategoryLabel(category: ItemCategory): string {
 }
 
 /** Describe the consequence before the player commits a throw, especially for healing herbs. */
-export function throwSummary(item: ItemProperties, who?:AbilityBonus): string {
-  if (item.category === "ammo") return `1本で${(item.attack ?? 0)+(who?.trait==="bow" ? who.bonus ?? 1 : 0)}ダメージ`;
+export function throwSummary(item: ItemProperties, who?: AbilityBonus, target?: Pick<Monster,"weak"|"resist"|"undead">): string {
+  if (item.unknown) return "未識別・効果不明";
+  if (holyWater(item)) return target ? (target.undead ? "一撃で浄化" : "敵のHPを回復") : "アンデッドを一撃で浄化。ほかの敵はHP回復";
+  const damage = (raw: number) => elementalDamage(raw, affinity(item.element, target));
+  if (item.category === "ammo") return `1本で${damage((item.attack ?? 0) + (who?.trait === "bow" ? who.bonus ?? 1 : 0))}ダメージ`;
   if (item.category === "herb" && item.effect && EFFECT_RULES[item.effect.type].thrown === "effect") {
     const { type, amount } = item.effect;
     if (isStatus(type)) return `敵に${EFFECT_RULES[type].label}・${amount}ターン`;
-    if (type === "blast") return `${amount}ダメージ`;
+    if (type === "blast") return `${damage(amount)}ダメージ`;
     if (type === "heal") return `敵のHPを${amount}回復`;
     if (type === "teleport") return "敵をワープさせる";
     return "敵を強くする";
   }
-  return `${THROW_DAMAGE}ダメージ`;
+  return `${damage(THROW_DAMAGE)}ダメージ`;
 }
 
 /** A few words for a bag slot, such as "HP+12" or "攻撃+3". */
 export function itemSummary(item: DescribedItem, who?:AbilityBonus): string {
   const plus = item.plus ?? 0;
+  if (item.unknown) return "未識別 ・ "+(item.group ? GROUPS[item.group] : itemCategoryLabel(item.category));
   if (item.group==="key") return "宝箱用 · 進行には不要";
   if (item.effect?.type==="invoke" && item.program) {
     const block=readProgram(item.program)[0];
@@ -68,8 +74,10 @@ export function itemSummary(item: DescribedItem, who?:AbilityBonus): string {
       return `防御力+${amount}（永続）`;
     case "maxHpUp":
       return `最大HP+${amount}`;
+    case "identify": return "未識別品を1つ鑑定";
     case "store":
-      return `収納 ${item.contents?.length ?? 0}/${amount}`;
+      return (item.storage ? BAGS[item.storage] : "収納")+" "+(item.contents?.length??0)+"/"+amount+
+        (item.fuel===undefined ? "" : " ・ 残"+item.fuel+"回");
     case "fuse":
       return `合成 · 強さ+${amount}`;
     case "weaponUp":
@@ -91,7 +99,12 @@ export function itemSummary(item: DescribedItem, who?:AbilityBonus): string {
 
 /** Plain sentences explaining exactly what an item does. */
 export function describeItem(item: DescribedItem, who?:AbilityBonus): string[] {
+  if (item.unknown) return ["まだ正体がわからない。使って効果が出るか、識別の巻物・識別の袋・店の鑑定で同じ種類がすべて判明する。"];
   const notes=describeBase(item,who);
+  if (item.element) notes.push(holyWater(item) ? "アンデッドに投げれば必ず命中し、一撃で浄化する。他の敵は回復する。" :
+    item.category==="armor" ? ELEMENTS[item.element]+"のダメージを半減する。" :
+    ELEMENTS[item.element]+"属性。弱点ならダメージ1.5倍、耐性なら半分。");
+  if (item.capacityGain) notes.push("最大満腹度も"+item.capacityGain+"増える（上限255）。");
   if (item.group==="key") return ["対応する宝箱の隣で使うと開けられる。鍵はなくなる。","店の限定品に必要なときは持っているだけでよい。階段は鍵なしで使える。"];
   if (item.group==="accessory") notes.push("バッグのまま身につける。装身具は同時に1つまで。");
   if (item.program?.includes("/self/silence/")) notes.push("敵に気づかれにくくなる。戦いを避けすぎると経験値が不足するので、育てたい時は外そう。");
@@ -136,8 +149,11 @@ function describeBase(item: DescribedItem, who?:AbilityBonus): string[] {
     case "fuse":
       return [`武器同士か防具同士を合成する。高いほうの基本値に両方の強化値と${amount}を足す。`,
         "残す装備の名前と会心率を引き継ぐ。素材とこの道具はなくなる。"];
+    case "identify": return ["未識別の道具を選ぶと、この冒険中は同じ種類の正体がすべてわかる。"];
     case "store":
-      return [`道具を${amount}個までしまえる。出し入れは自由。収納道具は入らない。`];
+      return [(item.fuel===0 ? "効果は使い切った。今は保存のみ。" : BAG_DETAILS[item.storage??"keep"]+
+        (item.fuel===undefined ? "" : " 残り"+item.fuel+"回。")),
+        "道具を"+amount+"個までしまえる。中から直接使える。入れ物は入らない。"];
     case "teleport":
       return [`${TELEPORT_MIN_DISTANCE}歩以上離れた、どこかの空いている場所へワープする。危ない戦いから逃げるのに便利。`];
     case "blast":

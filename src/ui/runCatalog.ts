@@ -12,7 +12,15 @@ export async function restoreRun(
   progress: (percent: number) => void,
 ): Promise<GameEngine> {
   const commands = SuspendStore.commands(stored);
-  const prior = stored.engineVersion === ENGINE_VERSION || (stored.engineVersion === "0.16.0" && stored.prior) ? stored.prior : { hash: stored.contentHash, count: commands.length };
+  // An already migrated run contains a prefix from the oldest engine plus the actions
+  // taken since its first upgrade. Neither part can be replayed with today's rules.
+  const prior = stored.engineVersion === ENGINE_VERSION ? stored.prior : {
+    hash: (stored.engineVersion === "0.16.0" || stored.engineVersion === "0.17.0") && stored.prior
+      ? stored.prior.hash : stored.contentHash,
+    count: commands.length,
+    ...(stored.engineVersion === "0.16.0" && stored.prior && { fieldAt: stored.prior.count }),
+    ...(stored.engineVersion === "0.17.0" && stored.prior && { kingdomAt: stored.prior.count }),
+  };
   const replay = GameEngine.rebuild(catalog, { scenarioId: stored.scenarioId, seed: stored.seed, commands, prior });
   let deadline = performance.now() + 20;
   let step = replay.next();
@@ -43,7 +51,7 @@ export class RunCatalogs {
   }
 
   forSave(run: RunIdentity): RunCatalog | undefined {
-    const oldEngine = run.engineVersion === "0.12.0" || run.engineVersion === "0.15.0" || run.engineVersion === "0.16.0";
+    const oldEngine = run.engineVersion === "0.12.0" || run.engineVersion === "0.15.0" || run.engineVersion === "0.16.0" || run.engineVersion === "0.17.0";
     if (!oldEngine && (run.engineVersion !== ENGINE_VERSION || run.contentHash !== this.current.hash)) return;
     const hash = oldEngine ? run.contentHash : run.prior?.hash;
     if (!hash || hash === this.current.hash) return this.current;

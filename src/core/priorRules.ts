@@ -7,12 +7,37 @@ import { contentHash } from "./gameSerialization";
 const FIRST = "507d94f7";       // 0.12.0
 const CONTINUED = "b2e44aee";  // 0.12.0 weights, already resumed by 0.15.0
 const MOBILE = "e4088308";      // 0.15.0
-const KINGDOM = "c7717054";     // 0.17.0
+export const KINGDOM = "c7717054";     // 0.17.0
 export const FIELD = "7aec40dc";       // 0.16.0
+const DISCOVERY = "d35e3819"; // 0.18.0
 const oldChance = [
   0, 0, 0, 20, 10, 10, 20, 25, 0, 0, 20, 0, 0, 0, 20,
   15, 15, 8, 6, 6, 8, 6, 6, 15, 15, 15, 30, 30, 10,
 ];
+
+/** Undo only the exact published data delta. Keep the player's live inventory, position and RNG
+ * when the last recorded action has been replayed under these rules. */
+function kingdomCatalog(pack: ContentPack): ContentCatalog | undefined {
+  const oldBags = ["木綿の小袋","革の道具袋","旅人の背負い袋","密猟者の鞄","行商の背箱","仕分け袋",
+    "銀の保管箱","魔術師の鞄","星屑の袋","月織り袋","王家の宝箱"];
+  const entities = pack.entities.map((entity): EntityDefinition => {
+    const no = Number(entity.id.slice(-3));
+    if (entity.kind === "player" && no >= 3 && no <= 194) return {...entity,fullness:140};
+    if (entity.monster) {
+      const {element,weak,resist,undead,...monster}=entity.monster;
+      return {...entity,monster};
+    }
+    if (!entity.item) return entity;
+    const {alias,element,visual,storage,fuel,capacityGain,...item}=entity.item;
+    if (no===122) return {...entity,name:"照明の巻物",item:{...item,effect:{type:"invoke",amount:0},
+      program:"use/self/reveal/1",description:"読むと術が発動する。一度きり。"}};
+    return {...entity,name:oldBags[no-208] ?? entity.name,item};
+  });
+  const scenarios = pack.scenarios.map(({unidentified,...s})=>s.id!=="scenario-002" ? s : {...s,
+    floors:s.floors.map(f=>({...f,itemSpawns:f.itemSpawns.filter(i=>!["item-122","item-091"].includes(i.definitionId))}))});
+  const before = {...pack,entities,scenarios};
+  return contentHash(before)===KINGDOM ? new ContentCatalog(before) : undefined;
+}
 
 // Reconstruct the anonymous slots of the old 100-row distribution only when both
 // fingerprints match. No user workbook is ever rewritten or silently substituted.
@@ -47,6 +72,10 @@ function fieldCatalog(pack: ContentPack): ContentCatalog | undefined {
 export function priorCatalog(current: ContentCatalog, hash: string): ContentCatalog | undefined {
   const currentHash = contentHash(current.pack);
   if (hash === currentHash) return current;
+  if (currentHash === DISCOVERY && [KINGDOM, FIELD, FIRST, CONTINUED, MOBILE].includes(hash)) {
+    const kingdom = kingdomCatalog(current.pack);
+    return kingdom && priorCatalog(kingdom,hash);
+  }
   if (currentHash === KINGDOM && [FIELD, FIRST, CONTINUED, MOBILE].includes(hash)) {
     const field = fieldCatalog(current.pack);
     return field && priorCatalog(field, hash);

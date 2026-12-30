@@ -151,7 +151,7 @@ export function imitate(w: World, events: GameEvent[]): boolean {
     if (talent === "pull" || talent === "push") displace(w, target, player.position, power + 1, events, talent === "pull");
     if (talent === "rust" && target.stats) target.stats.defense = Math.max(0, target.stats.defense - power);
     if (talent === "rob" || talent === "steal") journey(state).gold += power;
-    w.damage(player, target, damage, ABILITIES[talent], events);
+    w.damage(player, target, damage, ABILITIES[talent], events, def.monster?.element);
   } else {
     w.say("正面の直線上に敵がいない。", events);
     return false;
@@ -180,7 +180,7 @@ export function enemyTalent(w: World, actor: EntityInstance, spec: Monster, even
   if (w.random(100, "talent:" + actor.id, events) >= spec.chance) return false;
   actor.facing = directionToward(actor.position, player.position) ?? actor.facing;
   const say = () => w.say(actor.name + "の" + ABILITIES[ability] + "！", events, "danger", actor);
-  const damage = (amount: number) => w.damage(actor, player, amount, ABILITIES[ability], events);
+  const damage = (amount: number) => w.damage(actor, player, amount, ABILITIES[ability], events, spec.element);
   if (isStatus(ability)) {
     if (player.statuses?.[ability]) return false;
     w.status(player, ability, Math.min(3, power), actor.id, events);
@@ -265,7 +265,7 @@ export function enemyTalent(w: World, actor: EntityInstance, spec: Monster, even
       if (close) return false;
       const spots = DIRECTIONS.map((d) => DIRECTION_DELTAS[d])
         .map((d) => ({ x: player.position.x + d.x, y: player.position.y + d.y }))
-        .filter((p) => !w.blocker(p) && w.step(player.position, p));
+        .filter((p) => !w.blocker(p) && !w.resident(p) && w.step(player.position, p));
       if (!spots.length) return false;
       teleport(w, actor, spots[w.random(spots.length, "leap", events)], events);
       say();

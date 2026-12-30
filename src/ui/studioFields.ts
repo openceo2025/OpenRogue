@@ -1,4 +1,5 @@
 import { ABILITIES, GROUPS, ROLES, TRAITS } from "../core/adventure";
+import { ELEMENTS, VFX, BAGS, BAG_DETAILS, needsFuel, type BagPower } from "../core/discovery";
 import { blockAction, blockForm } from "./studioBlocks";
 import { isStatus } from "../core/status";
 import { EFFECT_RULES, ITEM_KINDS } from "../core/itemRules";
@@ -73,7 +74,7 @@ export function recordForm(project: Project, kind: EntityKind, cells: CellUpdate
       group("成長量（レベルアップ時）", num(cells, "hpPerLevel", "最大HP +", 0, 999) +
         num(cells, "attackPerLevel", "攻撃力 +", 0, 99) + num(cells, "defensePerLevel", "防御力 +", 0, 99)) +
       group("探索", num(cells, "regen", "HPが1回復する間隔", 0, 100) +
-        num(cells, "bagSize", "バッグの枠数", 1, 40, true) + num(cells, "fullness", "満腹度の最大値", 1, 9999, true) +
+        num(cells, "bagSize", "バッグの枠数", 1, 40, true) + num(cells, "fullness", "初期の最大満腹度", 1, 255, true) +
         (cells.fullness === undefined ? "" : num(cells, "hungerTurns", "空腹になる歩調", 1, 1000, true)),
       "回復間隔が0なら自然回復なし。満腹度が空欄なら空腹なし。数値の間隔はターン数です。")
     }</details>`;
@@ -84,6 +85,12 @@ export function recordForm(project: Project, kind: EntityKind, cells: CellUpdate
       select(cells,"ability","特技",Object.entries(ABILITIES),true) +
       num(cells,"power","特技の強さ",1,999,true)+num(cells,"chance","発動率（%）",1,100,true)+
       num(cells,"trap","仕掛ける罠の番号",1,255,true) + select(cells,"flesh","肉の元になる品",itemRefs(),true)) +
+    group("属性と弱点",
+      select(cells,"element","攻撃の属性",Object.entries(ELEMENTS),true) +
+      select(cells,"weak","弱点（1.5倍）",Object.entries(ELEMENTS),true) +
+      select(cells,"resist","耐性（半減）",Object.entries(ELEMENTS),true) +
+      select(cells,"undead","アンデッド",[["true","聖水で一撃"]],true),
+      "弱点と耐性は別々の属性にします。アンデッドは投げた聖属性の回復薬で浄化されます。") +
     group("行動と戦利品", select(cells, "ai", "行動パターン", ENEMY_AI.map((ai) => [ai, AI[ai]])) +
       select(cells, "speed", "1ターンの行動回数", [[1, "1回"], [2, "2回"]]) +
       num(cells, "accuracy", "攻撃が当たる確率（%）", 1, 100, true) +
@@ -101,11 +108,26 @@ export function recordForm(project: Project, kind: EntityKind, cells: CellUpdate
     : category === "weapon"
       ? num(cells, "attack", "装備中の攻撃力 +", 0, 99) + num(cells, "critical", "会心率 +（%）", 0, 50, true)
       : num(cells, "defense", "装備中の防御力 +", 0, 99);
+  const storage = cells.storage as BagPower | undefined;
+  const power = cells.effect==="store" ? group("入れ物の効果",
+    select(cells,"storage","入れたとき",Object.entries(BAGS),true) +
+      (needsFuel(storage) ? num(cells,"fuel","効果の回数",1,99) : ""),
+    BAG_DETAILS[storage??"keep"]) : "";
+  const visual = cells.visual ?? (category==="scroll" ? "nova" : "");
+  const presentation = group("属性・識別・演出",
+    select(cells,"element",category==="armor"?"軽減する属性":"属性",Object.entries(ELEMENTS),true) +
+    (canHide(cells)?textField("alias","未識別の仮名",32):"") +
+    (cells.effect==="food"?num(cells,"capacityGain","最大満腹度の増加量",1,255,true):"") +
+    (cells.effect && cells.effect!=="store" && cells.group!=="accessory" && cells.group!=="key" ? select(cells,"visual","使用時の演出",Object.entries(VFX),true) +
+      `<button type="button" class="st-spell" data-studio="preview-fx" ${visual?"":"disabled"}>
+        <canvas width="408" height="264" aria-hidden="true"></canvas><span>▶ 演出を試す</span>
+      </button>`:""),
+    canHide(cells)?"未識別を使う冒険では、同じ品目の仮名と絵を抽選。空欄なら常に正体がわかります。":"");
   return group("道具の設定", name + select(cells,"group","品目",Object.entries(GROUPS),true) + select(cells, "category", "基本動作", ITEM_CATEGORIES.map((c) => [c, ITEM_KINDS[c].label])) + details +
     num(cells,"price","店の価格",1,99999,true) + num(cells,"sound","効果音番号",1,255,true) +
     (cells.effect==="invoke" && cells.group!=="accessory" && cells.group!=="key" ? num(cells,"charges","使用回数",1,99,true):"") +
     field("description", "調べたときの説明（任意）",
-      `<textarea id="${idFor("description")}" name="description" maxlength="200" rows="2">${fill(cells, "description")}</textarea>`, true)) + blockForm(project,cells);
+      `<textarea id="${idFor("description")}" name="description" maxlength="200" rows="2">${fill(cells, "description")}</textarea>`, true)) + power + presentation + blockForm(project,cells);
 }
 
 export function fieldValue(control: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement): string | number | undefined {
@@ -115,8 +137,27 @@ export function fieldValue(control: HTMLInputElement | HTMLSelectElement | HTMLT
   return control.value;
 }
 
+function canHide(cells:CellUpdates){
+  return (cells.category==="herb" || cells.category==="scroll" || cells.group==="accessory" || cells.group==="staff") &&
+    !!cells.effect && !["store","identify","weaponUp","armorUp","fuse"].includes(String(cells.effect)) &&
+    !String(cells.name).includes("{enemy}");
+}
+
 /** The same columns the workbook applies per category; a category switch can't leave unrelated values. */
 export function updateField(cells: CellUpdates, field: string, value: ReturnType<typeof fieldValue>): boolean {
+  const refresh=changeField(cells,field,value);
+  if (field==="category" || field==="effect" || field==="group" || field==="storage") {
+    if(cells.effect!=="store")delete cells.storage;
+    if(!needsFuel(cells.storage as BagPower|undefined))delete cells.fuel;
+    else cells.fuel??=3;
+    if(cells.effect!=="food")delete cells.capacityGain;
+    if(!canHide(cells))delete cells.alias;
+    if(!cells.effect || cells.effect==="store" || cells.group==="accessory" || cells.group==="key")delete cells.visual;
+  }
+  return refresh || field==="storage";
+}
+
+function changeField(cells:CellUpdates,field:string,value:ReturnType<typeof fieldValue>):boolean{
   const previous = cells.category ?? "consumable";
   cells[field] = value;
   if (field==="group") {

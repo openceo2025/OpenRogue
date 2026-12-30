@@ -1,5 +1,7 @@
 import { ART_FACINGS, facingStart, framesPerFacing } from "../core/directionalArt";
 import Phaser from "phaser";
+import { type Visual } from "../core/discovery";
+import { ART_WIDTH, ART_HEIGHT, drawSpell, spellDuration } from "./spellArt";
 import { STATUS, STATUS_TYPES, isStatus } from "../core/status";
 import { splitPassedTurns } from "./passedTurns";
 import { contacts } from "../ui/field";
@@ -75,6 +77,9 @@ export class RogueScene extends Phaser.Scene {
   private marker?: Phaser.GameObjects.Graphics;
   private ground?: Phaser.GameObjects.Graphics;
   private lightImage?: Phaser.GameObjects.Image;
+  private spellImage?: Phaser.GameObjects.Image;
+  private spellTexture?: Phaser.Textures.CanvasTexture;
+  private spellTween?: Phaser.Tweens.Tween;
   private lightTexture?: Phaser.Textures.CanvasTexture;
   private lighting = true;
   private lightPosition = "";
@@ -215,6 +220,8 @@ export class RogueScene extends Phaser.Scene {
   }
 
   showFloor(snapshot: GameSnapshot): void {
+    this.spellTween?.stop();
+    this.spellImage?.setVisible(false);
     this.guide([]);
     this.settle();
     this.snapshot = snapshot;
@@ -329,12 +336,15 @@ export class RogueScene extends Phaser.Scene {
           enemyAttackAt = enemyPhase = anchor + 130;
           end = Math.max(end, enemyPhase);
           break;
-        case "ItemUsed":
-          source = "item";
-          at(0, () => this.itemUseEffect(event.effect));
-          anchor = 180;
-          end = Math.max(end, 500);
+        case "ItemUsed": {
+          const delay = thrown ? anchor : 0;
+          if (!thrown) source = "item";
+          const visual = event.visual;
+          at(delay, () => visual ? this.spell(visual, event.at ?? snapshot.player.position, snapshot) : this.itemUseEffect(event.effect));
+          if (!thrown) anchor = 180;
+          end = Math.max(end, delay + 500);
           break;
+        }
         case "StatusApplied":
           at(anchor, () => {
             const view = this.actors.get(event.actorId);
@@ -565,8 +575,10 @@ export class RogueScene extends Phaser.Scene {
         view = this.createView(entity);
         this.actors.set(entity.id, view);
       }
-      if (view.entity.artKey !== entity.artKey) {
-        const key=this.textureKey(entity.artKey,entity.kind);
+      // A walk can finish on the turn a transformation expires. Check the actual texture,
+      // since the move tween may already have set view.entity to the new snapshot.
+      const key = this.textureKey(entity.artKey, entity.kind);
+      if (view.sprite.texture.key !== key) {
         view.sprite.stop().setTexture(key,0).setFlipX(false);
         const art = this.artByTexture.get(key)!;
         view.scale = TILE/art.size;
@@ -652,7 +664,7 @@ export class RogueScene extends Phaser.Scene {
     this.lightPosition = position;
   }
 
-  /** Townspeople never obstruct a corridor, even in a one-cell-wide custom village. */
+  /** Residents are separate from the combat actor list. Their final positions come from the turn. */
   private presentArea(s:GameSnapshot) {
     const layer = this.signs;
     if (!layer) return;
@@ -672,7 +684,7 @@ export class RogueScene extends Phaser.Scene {
       let view = this.residents.get(i);
       if (!view) {
         view = this.createView({id:"resident-"+i,name:local.name,definitionId:idOf("player",person.no),artKey:local.artKey,
-          position:person,blocks:false,kind:"player",facing:"south"});
+          position:person,blocks:!!(j.area.peace || j.area.court),kind:"player",facing:"south"});
         view.sprite.setDepth(8);
         this.residents.set(i,view);
       }
@@ -698,8 +710,9 @@ export class RogueScene extends Phaser.Scene {
       rect(7,-12,5,28,0xffd565);rect(-16,0,32,4,0x502125);
       rect(-5,-3,10,10,0xffe18d);rect(-2,0,4,5,0x50322a);
     }
+    // A detection scroll can find a trap beyond sight. Only its symbol pierces the fog.
     for (const t of j.traps) {
-      if (!known(t)) continue;
+      if (!t.seen) continue;
       const {x,y}=center(t);
       layer.lineStyle(4,t.ally?0x67ffe2:0xff846e,seen(t)?1:.5).strokeTriangle(x,y-18,x-17,y+14,x+17,y+14);
       layer.fillStyle(0xffde88).fillRect(x-2,y-7,4,10).fillRect(x-2,y+6,4,4);
@@ -823,7 +836,7 @@ export class RogueScene extends Phaser.Scene {
 
   private flyItem(event: ItemThrownEvent, snapshot: GameSnapshot): number {
     const definition = this.pack.entities.find(item => item.id === event.definitionId);
-    const key = this.textureKey(definition?.artKey, "item");
+    const key = this.textureKey(event.artKey ?? definition?.artKey, "item");
     const start = center(snapshot.player.position);
     const visible: Position[] = [];
     for (const point of event.path) {
@@ -1050,6 +1063,37 @@ export class RogueScene extends Phaser.Scene {
       },
     });
     this.actorTweens.add(tween);
+  }
+
+  // A single low-resolution texture is reused across casts. The turn stream never waits on it.
+  private spell(key:Visual, position:Position, snapshot:GameSnapshot) {
+    if (!this.spellTexture) {
+      const texture=this.textures.createCanvas("spell-effect",ART_WIDTH,ART_HEIGHT);
+      if (!texture) return;
+      this.spellTexture=texture;
+      this.spellImage=this.add.image(0,0,texture).setScale(2).setDepth(29);
+    }
+    const layer=this.spellImage!;
+    const texture=this.spellTexture;
+    this.spellTween?.stop();
+    const at=center(position);
+    layer.setPosition(at.x,at.y).setVisible(true);
+    const marks=(snapshot.journey?.traps ?? []).filter(t=>t.seen && !t.ally)
+      .map(t=>({x:t.x-position.x,y:t.y-position.y}));
+    const duration=spellDuration(key);
+    let frame=-1;
+    const paint=(t:number)=>{
+      const step=Math.floor(t*duration/28);
+      if (frame===step) return;
+      frame=step;
+      drawSpell(texture.getContext(),key,t,marks);
+      texture.refresh();
+    };
+    paint(0);
+    this.spellTween=this.tweens.addCounter({
+      from:0,to:1,duration,onUpdate:tween=>paint(tween.progress),
+      onComplete:()=>layer.setVisible(false),
+    });
   }
 
   private itemUseEffect(effect: ItemEffectType): void {

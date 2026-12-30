@@ -1,3 +1,5 @@
+import { affinity, elementalDamage } from "../core/discovery";
+import type { Monster } from "../core/adventure";
 import { actionCount } from "../core/status";
 import { chebyshevDistance, clearStep, directionToward } from "../core/geometry";
 import { criticalDamage, enemyHitChance, playerHitChance, strikeRange } from "../core/melee";
@@ -31,7 +33,7 @@ export interface Contact {
 }
 
 /** Enemy rows by definition id, for the hit chances the snapshot does not carry. */
-export type EnemyRows = ReadonlyMap<string, { accuracy?: number; evasion?: number; monster?: { ability?:string; power:number } }>;
+export type EnemyRows = ReadonlyMap<string, { accuracy?: number; evasion?: number; monster?: { ability?:string; power:number } & Pick<Monster,"element"|"weak"|"resist"|"undead"> }>;
 
 /**
  * Never inspect an enemy outside current sight or use its hidden AI target. Pass the enemy rows wherever hit chances
@@ -43,7 +45,11 @@ export function contacts(snapshot: GameSnapshot, enemies: EnemyRows = new Map())
   const open = ({ x, y }: Position) =>
     snapshot.visible[y]?.[x] === "1" && openTiles.has(snapshot.map.cells[y][x]);
   const result: Contact[] = [];
-  const hasAmmo = !player.statuses?.confuse && snapshot.inventory.some(item => item.category === "ammo");
+  const form = snapshot.journey?.form;
+  const transformed = form ? enemies.get("enemy-"+String(form).padStart(3,"0"))?.monster : undefined;
+  const range = (raw: ReturnType<typeof strikeRange>, ratio:number) =>
+    ({min:elementalDamage(raw.min,ratio), max:elementalDamage(raw.max,ratio)});
+  const hasAmmo = !form && !player.statuses?.confuse && snapshot.inventory.some(item => item.category === "ammo");
   const lines = new Map<Direction, string | undefined>();
   const firstOnLine = (direction: Direction) => {
     if (!lines.has(direction)) lines.set(direction, visibleFlight(snapshot, direction).target?.id);
@@ -55,20 +61,23 @@ export function contacts(snapshot: GameSnapshot, enemies: EnemyRows = new Map())
     if (!direction) continue;
     const distance = chebyshevDistance(player.position, enemy.position);
     const reachable = enemy.blocks && distance === 1 && clearStep(player.position, enemy.position, open);
-    const incoming = strikeRange(enemy.stats.attack, combat.defense);
     const row = enemies.get(enemy.definitionId);
+    const incomingRatio = affinity(row?.monster?.element,transformed,snapshot.equipment.armor?.element);
+    const raw = strikeRange(enemy.stats.attack, combat.defense);
+    const incoming = range(raw,incomingRatio);
+    const outgoingRatio = affinity(transformed?.element ?? snapshot.equipment.weapon?.element,row?.monster);
     const actions = actionCount(enemy, snapshot.turn);
     result.push({
       enemy, distance, direction, reachable,
       targeted: reachable && direction === player.facing,
       inLine: enemy.id === firstOnLine(player.facing),
       aimable: hasAmmo && enemy.id === firstOnLine(direction),
-      outgoing: strikeRange(combat.attack, enemy.stats.defense+(snapshot.journey && row?.monster?.ability==="guard"?row.monster.power:0)),
+      outgoing: range(strikeRange(combat.attack, enemy.stats.defense+(snapshot.journey && row?.monster?.ability==="guard"?row.monster.power:0)),outgoingRatio),
       incoming,
       outgoingChance: playerHitChance(row),
       incomingChance: Math.max(0,enemyHitChance(row)-(snapshot.journey?.trait==="dance" ? snapshot.journey.bonus??1 : 0)),
       actions,
-      danger: reachable && criticalDamage(incoming.max) * actions >= (player.stats?.hp ?? Infinity),
+      danger: reachable && elementalDamage(criticalDamage(raw.max),incomingRatio) * actions >= (player.stats?.hp ?? Infinity),
     });
   }
   return result.sort((a, b) =>

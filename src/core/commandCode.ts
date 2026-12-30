@@ -12,7 +12,7 @@ import type { Direction, EquipmentSlot, ItemLocation, LooseItem } from "./types"
  */
 
 export const COMMAND_CODE_VERSION = 1;
-export const MAX_TOKEN_LENGTH = 4;
+export const MAX_TOKEN_LENGTH = 5;
 const PREFIX = `${COMMAND_CODE_VERSION}:`;
 
 const DIGITS: Record<Direction, string> = {
@@ -62,6 +62,14 @@ export function encodeCommand(command: GameCommand): string {
       return `u${slotCharacter(command.slot)}`;
     case "SelectAmmo":
       return `q${slotCharacter(command.slot)}`;
+    case "IdentifyItem":
+      return "j" + locationCode(command.tool) + locationCode(command.target);
+    case "UseStored": {
+      const {target,material,container,index}=command;
+      if(material!==undefined && target===undefined)throw new CommandCodeError("A material needs a target.");
+      return (material!==undefined?"G":target!==undefined?"T":"S") + locationCode(container)+slotCharacter(index,MAX_STORAGE)
+        + (target!==undefined ? locationCode(target):"")+(material!==undefined ? locationCode(material):"");
+    }
     case "ImproveItem":
       return `i${locationCode(command.tool)}${locationCode(command.target)}`;
     case "FuseItems":
@@ -140,6 +148,13 @@ export function decodeTokens(tokens: string): GameCommand[] {
     } else if (marker === "u" || marker === "d" || marker === "e" || marker === "f" || marker === "q") {
       commands.push({ type: ({ u: "UseItem", d: "DropItem", e: "ExchangeFloor", f: "Throw", q: "SelectAmmo" } as const)[marker], slot: readSlot(tokens, index + 1) });
       index += 2;
+    } else if (marker==="j"){
+      commands.push({type:"IdentifyItem",tool:readLoose(tokens,index+1),target:readLocation(tokens,index+2)});
+      index+=3;
+    } else if(marker==="S"||marker==="T"||marker==="G"){
+      commands.push({type:"UseStored",container:readLoose(tokens,index+1),index:readSlot(tokens,index+2,MAX_STORAGE),
+        ...(marker!=="S" && {target:readLocation(tokens,index+3)}),...(marker==="G" && {material:readLocation(tokens,index+4)})});
+      index+=marker==="G"?5:marker==="T"?4:3;
     } else if (marker === "i" || marker === "g" || marker === "b" || marker === "r") {
       const tool = readLoose(tokens, index + 1);
       if (marker === "r") commands.push({ type: "TakeItem", container: tool, index: readSlot(tokens, index + 2, MAX_STORAGE) });

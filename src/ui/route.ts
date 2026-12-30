@@ -63,7 +63,9 @@ function explore(
   const { map, explored, player } = snapshot;
   const floors = new Set(snapshot.tiles.filter((tile) => !tile.blocks).map((tile) => tile.id));
   const open = ({ x, y }: Position) => explored[y]?.[x] === "1" && floors.has(map.cells[y][x]);
-  const exact = open(goal) && (allowStairs || map.cells[goal.y][goal.x] !== goalTileId);
+  const j = snapshot.journey;
+  const resident = (p: Position) => (j?.area.peace || j?.area.court) && j.people.some(person => positionsEqual(person,p));
+  const exact = open(goal) && !resident(goal) && (allowStairs || map.cells[goal.y][goal.x] !== goalTileId);
   if (!exact && !closest) return undefined;
   const index = ({ x, y }: Position) => y * map.width + x;
   const point = (id: number) => ({ x: id % map.width, y: Math.floor(id / map.width) });
@@ -81,7 +83,7 @@ function explore(
     for (const direction of DIRECTIONS) {
       const delta = DIRECTION_DELTAS[direction];
       const to = { x: from.x + delta.x, y: from.y + delta.y };
-      if (!clearStep(from, to, open)) continue;
+      if (!clearStep(from, to, open) || resident(to)) continue;
       const id = index(to);
       if (parent[id] !== -1 || (id !== target && map.cells[to.y][to.x] === goalTileId)) continue;
       if (closest && distance(to) < nearest) {

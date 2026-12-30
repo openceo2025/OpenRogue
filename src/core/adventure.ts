@@ -114,6 +114,10 @@ export function promotionLevel(person?: Person): number | undefined {
 }
 
 export interface Monster {
+  element?: import("./discovery").Element;
+  weak?: import("./discovery").Element;
+  resist?: import("./discovery").Element;
+  undead?: boolean;
   family: string;
   rank: number;
   type: "line" | "single" | "unique";
@@ -124,6 +128,12 @@ export interface Monster {
   flesh?: number;
 }
 export interface Programmable {
+  element?: import("./discovery").Element;
+  visual?: import("./discovery").Visual;
+  storage?: import("./discovery").BagPower;
+  fuel?: number;
+  capacityGain?: number;
+  alias?: string;
   group?: Group;
   program?: string;
   /** Charges, provenance and upgrades are independent, per physical item. */

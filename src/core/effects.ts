@@ -33,7 +33,7 @@ export function displace(
   let p = actor.position;
   for (let i = 0; i < Math.min(amount, 10); i++) {
     const at = { x: p.x + dx, y: p.y + dy };
-    if (!w.step(p, at) || w.blocker(at)) break;
+    if (!w.step(p, at) || w.blocker(at) || w.resident(at)) break;
     p = at;
   }
   if (p !== actor.position) teleport(w, actor, p, events);
@@ -128,7 +128,7 @@ function apply(w: World, item: InventoryItem, actor: EntityInstance, clause: Cla
   if (isStatus(verb)) return w.status(actor, verb, Math.min(99, value), reason, events);
   switch (verb) {
     case "damage":
-      w.damage(player, actor, value, item.name, events);
+      w.damage(player, actor, value, item.name, events, item.element);
       break;
     case "heal": {
       const before = actor.stats?.hp ?? 0;
@@ -232,6 +232,7 @@ export function invoke(
       apply(w, item, actor, clause, value, events);
     }
   }
+  if (done && (trigger==="use" || trigger==="throw")) w.identify(item,events);
   if (trigger === "use" && !done) w.say(item.name + "は効果を発揮しなかった。", events, "info", item);
 }
 

@@ -20,6 +20,7 @@ export type ItemEffectType =
   | "armorUp"
   | "fuse"
   | "store"
+  | "identify"
   | "teleport"
   | "blast"
   | "reveal"
@@ -60,6 +61,8 @@ export interface ItemEffect {
 
 /** What an item is and does, shared by item definitions, items on the floor, and items in the bag. */
 export interface ItemProperties extends Programmable {
+  /** Only present in the masked player view. */
+  unknown?: true;
   category: ItemCategory;
   /** Flavor text shown when the item is inspected. */
   description?: string;
@@ -220,6 +223,7 @@ export interface ScenarioDefinition {
   goalTileId: string;
   /** Offered on the title screen, along with the start scenario. */
   listed: boolean;
+  unidentified?: boolean;
   floors: FloorDefinition[];
 }
 

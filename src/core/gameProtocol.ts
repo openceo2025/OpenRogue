@@ -16,7 +16,7 @@ import type {
   StatusType,
 } from "./types";
 
-export const ENGINE_VERSION = "0.17.0";
+export const ENGINE_VERSION = "0.18.0";
 export const GAME_SAVE_VERSION = 3;
 export const GAME_REPLAY_VERSION = 3;
 export const DEFAULT_GAME_SEED = 0x6d2b79f5;
@@ -43,7 +43,7 @@ export type GameStat = keyof Stats;
  * An enemy that attacks the player turns the player toward it. Stepping onto the stairs only stops
  * there; Descend takes them.
  */
-export const VISITS = ["talk", "buy", "credit", "pay", "sell"] as const;
+export const VISITS = ["talk", "buy", "credit", "pay", "sell", "appraise"] as const;
 export type VisitAction = typeof VISITS[number];
 export type GameCommand =
   | { type: "ChooseHero"; no: number }
@@ -60,6 +60,8 @@ export type GameCommand =
   | { type: "ImproveItem"; tool: LooseItem; target: ItemLocation }
   | { type: "FuseItems"; tool: LooseItem; target: ItemLocation; material: ItemLocation }
   | { type: "StoreItem"; container: LooseItem; source: ItemLocation }
+  | { type: "IdentifyItem"; tool: LooseItem; target: ItemLocation }
+  | { type: "UseStored"; container: LooseItem; index: number; target?: ItemLocation; material?: ItemLocation }
   | { type: "TakeItem"; container: LooseItem; index: number }
   | { type: "DropItem"; slot: number }
   | { type: "Unequip"; slot: EquipmentSlot; to?: number }
@@ -145,6 +147,7 @@ export interface ItemPickedUpEvent extends DomainEventBase {
 
 export interface ItemThrownEvent extends DomainEventBase {
   type: "ItemThrown";
+  artKey?: string;
   actorId: string;
   itemId: string;
   definitionId: string;
@@ -172,6 +175,8 @@ export interface ItemUsedEvent extends DomainEventBase {
   itemId: string;
   definitionId: string;
   effect: ItemEffectType;
+  visual?: import("./discovery").Visual;
+  at?: Position;
 }
 
 export interface ItemEquippedEvent extends DomainEventBase {
@@ -378,6 +383,8 @@ export interface SerializableGameState {
   actionsLeft: number;
   /** The player's fullness, when the player record has fullness. */
   fullness?: number;
+  fullnessMax?: number;
+  identified?: string[];
   /** The first turn the player spent on the current floor; natural spawns count from it. */
   floorStartTurn: number;
   status: GameStatus;
@@ -394,6 +401,10 @@ export interface GameCommandResult {
 
 /** Replay exactly this many old commands before switching to the current workbook and rules. */
 export interface PriorRules {
+  /** An earlier game was continued on 0.16 before this suspend. */
+  fieldAt?: number;
+  /** A pre-0.17 prefix was already extended under kingdom rules. */
+  kingdomAt?: number;
   hash: string;
   count: number;
 }

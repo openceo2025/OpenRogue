@@ -30,6 +30,7 @@ export const EFFECT_RULES: Record<ItemEffectType, EffectRule> = {
   weaponUp: { label: "武器を強化", maxAmount: 999, thrown: "damage", needsEquipment: "weapon" },
   armorUp: { label: "防具を強化", maxAmount: 999, thrown: "damage", needsEquipment: "armor" },
   fuse: { label: "武器・防具を合成", maxAmount: 99, thrown: "damage" },
+  identify: { label: "道具を識別", maxAmount: 0, thrown: "damage" },
   store: { label: "道具を収納", maxAmount: MAX_STORAGE, thrown: "damage" },
   teleport: { label: "ワープ", maxAmount: 0, thrown: "effect" },
   blast: { harmful: true, label: "見えている敵にダメージ", maxAmount: 999, thrown: "effect" },

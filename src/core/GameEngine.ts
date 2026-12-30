@@ -1,11 +1,12 @@
 import type { ContentCatalog } from "./content";
 import {
-  checkBill, chooseHero, enterArea, idOf, journey, openCache, promote, resolveName, trait,
+  checkBill, chooseHero, enterArea, safeSeat, idOf, journey, openCache, promote, resolveName, trait,
   viewJourney, visit, type World,
 } from "./expedition";
 import { equippedTrigger, expireForms, invoke, restoreForm, searchFront } from "./effects";
 import { encounterStats, enemyTalent, imitate, stepTrap } from "./encounters";
-import { FIELD, priorCatalog } from "./priorRules";
+import { Discoveries, affinity, elementalDamage, ELEMENTS, holyWater, type Element } from "./discovery";
+import { FIELD, KINGDOM, priorCatalog } from "./priorRules";
 import {
   chebyshevDistance,
   clearStep,
@@ -54,9 +55,10 @@ import {
 import { criticalDamage, enemyHitChance, playerHitChance, strikeRange } from "./melee";
 import { itemDisplayName, TELEPORT_MIN_DISTANCE } from "./itemText";
 import { STATUS, STATUS_TYPES, actionCount, active, deadline, incapacitated, isStatus } from "./status";
+import { storePower } from "./storage";
 import { EFFECT_RULES } from "./itemRules";
 import {
-  addToBag, bagItem, capacity, carriedItem, compareItems, indexOfSlot, isGear, moveInBag,
+  addToBag, bagItem, capacity, carriedItem, compareItems, indexOfSlot, isGear, moveInBag, groupAmmo,
   quickShot, removeFromBag, slotOfIndex, stackIndex, upgradedPlus,
 } from "./inventory";
 import { landingCell, traceFlight } from "./throwing";
@@ -129,11 +131,30 @@ export class GameEngine {
     return no ? this.catalog.entities.get(idOf("player",no)) ?? this.originalHero : this.originalHero;
   }
 
+  private discoveries!: Discoveries;
+  private get fullnessLimit() { return this.state.fullnessMax ?? this.playerDefinition.fullness; }
+
+  private identify(item: InventoryItem, events?: GameEvent[]): boolean {
+    const reveal = this.discoveries.learn(this.state, item.definitionId);
+    if (!reveal) return false;
+    // Underfoot items and objects in flight may already be detached copies.
+    item.name = reveal.to;
+    item.artKey = reveal.artKey;
+    if (events) this.logMessage({ text: reveal.from + "は「" + reveal.to + "」だった！",
+      speakerName: reveal.to, artKey: reveal.artKey, tone: "loot" }, events);
+    return true;
+  }
+
+  private resident(at: Position) {
+    if (!this.classic) return this.state.journey?.people.find(p => positionsEqual(p, at));
+  }
+
   private world(): World {
     const state = this.state;
     const player = this.player();
     return {
-      state, player, catalog:this.catalog, hero:this.playerDefinition,
+      state, player, catalog:this.catalog, hero:this.playerDefinition, classic:this.classic,
+      resident:at=>!!this.resident(at), identify:(item,events)=>this.identify(item,events),
       area:this.scenario.floors[state.floor-1], goal:this.scenario.goalTileId,
       spawn:(id,p)=>this.instantiate(id,p), item:id=>this.createInventoryItem(id),
       reachable:p=>this.reachable(p),
@@ -143,13 +164,13 @@ export class GameEngine {
       say:(text,e,tone="info",speaker=player,sound)=>this.logMessage({
         text, speakerName:speaker.name, artKey:speaker.artKey, tone, ...(sound && {soundKey:idOf("sound",sound)}),
       },e),
-      damage:(a,b,n,c,e)=>this.dealDamage(a,b,n,false,c,e),
+      damage:(a,b,n,c,e,element)=>this.dealDamage(a,b,n,false,c,e,undefined,element),
       heal:(actor,n,reason,e)=>{
         if (actor.stats) this.writeStat(actor,"hp",Math.min(actor.stats.maxHp,actor.stats.hp+n),reason,e);
       },
       status:(actor,s,n,reason,e)=>this.applyStatus(actor,s,n,reason,e),
       feed:(amount,e)=>{
-        if (state.fullness !== undefined) this.setFullness(Math.max(0,Math.min(this.playerDefinition.fullness ?? 0,state.fullness+amount)),"effect",e);
+        if (state.fullness !== undefined) this.setFullness(Math.max(0,Math.min(this.fullnessLimit ?? 0,state.fullness+amount)),"effect",e);
       },
     };
   }
@@ -166,6 +187,7 @@ export class GameEngine {
     private readonly catalog: ContentCatalog,
     scenarioId: string,
     options: GameEngineOptions = {},
+    private readonly classic = false,
   ) {
     const scenario = catalog.scenarios.get(scenarioId);
     if (!scenario) throw new Error(`Unknown scenario ${scenarioId}`);
@@ -243,19 +265,40 @@ export class GameEngine {
     if (!original || (prior && (!Number.isInteger(prior.count) || prior.count < 0 || prior.count > commands.length))) {
       throw new SessionIntegrityError("Unknown earlier rules or invalid command boundary.");
     }
-    let engine = new GameEngine(original, scenarioId, { seed });
-    engine.legacy = !!prior && prior.hash !== FIELD;
+    const field = prior?.fieldAt;
+    const bridge = prior?.kingdomAt;
+    if (field !== undefined && (!Number.isInteger(field) || field < 0 || field > (bridge ?? prior!.count)
+        || prior!.hash === FIELD || prior!.hash === KINGDOM)) {
+      throw new SessionIntegrityError("Invalid field command boundary.");
+    }
+    if (bridge !== undefined && (!Number.isInteger(bridge) || bridge < 0 || bridge > prior!.count || prior!.hash === KINGDOM)) {
+      throw new SessionIntegrityError("Invalid kingdom command boundary.");
+    }
+    let engine = new GameEngine(original, scenarioId, { seed }, !!prior);
+    engine.legacy = !!prior && ![FIELD, KINGDOM].includes(prior.hash);
     for (let i = 0; i <= commands.length; i++) {
+      if (prior && (i === field || i === bridge)) {
+        const historical = priorCatalog(catalog, i === bridge ? KINGDOM : FIELD);
+        if (!historical) throw new SessionIntegrityError("Unknown intermediate content.");
+        const next = new GameEngine(historical, scenarioId, { seed }, true);
+        next.state = engine.state;
+        next.commands = engine.commands;
+        next.prior = { hash: prior.hash, count: i };
+        engine = next;
+      }
       if (prior && i === prior.count) {
-        // Keep the actual floor, items, RNG and entity ids. Only future decisions use the new tables.
         const next = new GameEngine(catalog, scenarioId, { seed });
         next.state = engine.state;
         next.commands = engine.commands;
         next.prior = { ...prior };
+        if (prior.hash === KINGDOM || bridge !== undefined) next.updateKingdomState();
         engine = next;
       }
       if (i === commands.length) break;
-      if (prior && i < prior.count && ["ChooseHero","Visit","OpenCache","Imitate","Revert"].includes(commands[i].type)) {
+      const c = commands[i];
+      if ((prior && prior.hash !== KINGDOM && i < (bridge ?? prior.count) &&
+          ["ChooseHero","Visit","OpenCache","Imitate","Revert"].includes(c.type)) ||
+          (engine.classic && (c.type === "UseStored" || c.type === "IdentifyItem" || (c.type === "Visit" && c.action === "appraise")))) {
         throw new SessionIntegrityError("New command before the earlier rules boundary.");
       }
       if (engine.legacy && ["SelectAmmo", "ImproveItem", "FuseItems", "StoreItem", "TakeItem"].includes(commands[i].type)) {
@@ -267,6 +310,36 @@ export class GameEngine {
       if ((i + 1) % 64 === 0) yield i + 1;
     }
     return engine;
+  }
+
+  /** Preserve previously known items (including the old light scroll and plain bags).
+   * Do not reroll a floor, a keeper's stock, a hidden trap or the next random number. */
+  private updateKingdomState() {
+    const state = this.state;
+    if (state.fullness !== undefined) state.fullness = Math.min(state.fullness,this.fullnessLimit ?? 255);
+    const adapt = (held: InventoryItem | EntityInstance) => {
+      const data = "position" in held ? held.item : held;
+      if (!data) return;
+      const latest = this.catalog.entities.get(held.definitionId)?.item;
+      if (latest) {
+        if (latest.element) data.element = latest.element;
+        if (latest.visual) data.visual = held.definitionId === "item-122" ? "atlas" : latest.visual;
+        if (latest.capacityGain) data.capacityGain = latest.capacityGain;
+        this.discoveries.learn(state,held.definitionId);
+      }
+      data.contents?.forEach(adapt);
+    };
+    state.entities.forEach(adapt);
+    state.inventory.forEach(adapt);
+    Object.values(state.equipment).forEach(adapt);
+    if (state.journey?.stolen) adapt(state.journey.stolen.item);
+    const w = this.world();
+    for (const p of state.journey?.people ?? []) {
+      if (!this.blockingEntityAt(p) && safeSeat(w,p)) continue;
+      const to = this.openPositions(p,1).sort((a,b)=>chebyshevDistance(a,p)-chebyshevDistance(b,p))
+        .find(cell=>safeSeat(w,cell));
+      if (to) Object.assign(p,to);
+    }
   }
 
   priorRules(): PriorRules | undefined {
@@ -301,6 +374,13 @@ export class GameEngine {
     }
     if (this.state.status !== "playing") {
       this.emit(events, { type: "CommandIgnored", command: recordedCommand, reason: "scenario-ended" });
+    } else if (!this.classic && this.state.journey?.form && (
+        ["UseItem","UseFloor","UseStored","OpenCache","Throw","ThrowFloor","SelectAmmo",
+          "ImproveItem","IdentifyItem","FuseItems","Unequip"].includes(recordedCommand.type) ||
+        (recordedCommand.type === "StoreItem" && !["keep","sort"].includes(this.locatedItem(recordedCommand.container)?.storage ?? "keep"))
+    )) {
+      this.ignore(recordedCommand,"cannot-use",events);
+      this.world().say("変身中は道具を使えない。「変身解除」で元の姿に戻ろう。",events);
     } else {
       switch (recordedCommand.type) {
         case "ChooseHero":
@@ -336,6 +416,10 @@ export class GameEngine {
         case "Descend":
           this.executeDescend(events);
           break;
+        case "UseStored":
+          if (recordedCommand.target !== undefined) this.improveItem(recordedCommand, events);
+          else this.executeUseItem(recordedCommand,events);
+          break;
         case "UseItem":
         case "UseFloor":
           this.executeUseItem(recordedCommand, events);
@@ -350,6 +434,7 @@ export class GameEngine {
           break;
         }
         case "ImproveItem":
+        case "IdentifyItem":
         case "FuseItems":
           this.improveItem(recordedCommand, events);
           break;
@@ -371,12 +456,13 @@ export class GameEngine {
           this.exchangeFloor(recordedCommand, events);
           break;
         case "SortBag":
+          if (!this.classic) groupAmmo(this.state);
           this.state.inventory.sort(compareItems);
           delete this.state.bagSlots;
           this.emit(events, { type: "BagArranged", operation: "sort" });
           break;
         case "MoveItem":
-          if (recordedCommand.to >= this.bagSize() || !moveInBag(this.state, recordedCommand.from, recordedCommand.to)) {
+          if (recordedCommand.to >= this.bagSize() || !moveInBag(this.state, recordedCommand.from, recordedCommand.to, !this.classic)) {
             this.ignore(recordedCommand, "no-item", events);
           } else this.emit(events, { type: "BagArranged", operation: "move" });
           break;
@@ -435,6 +521,11 @@ export class GameEngine {
 
   snapshot(): GameSnapshot {
     const entities = this.state.entities.map(cloneEntity);
+    const inventory = this.state.inventory.map(cloneInventoryItem);
+    if (this.scenario.unidentified) {
+      for (const item of inventory) this.discoveries.mask(this.state, item);
+      for (const entity of entities) if (entity.item) this.discoveries.mask(this.state, entity);
+    }
     const player = entities.find((entity) => entity.kind === "player");
     if (!player) throw new Error("Player is missing.");
     return {
@@ -449,12 +540,12 @@ export class GameEngine {
       tiles: [...this.catalog.tiles.values()].map((tile) => ({ ...tile })),
       entities,
       player,
-      inventory: this.state.inventory.map(cloneInventoryItem),
+      inventory,
       ...(this.state.ammoId && { ammoId: this.state.ammoId }),
       ...(this.state.bagSlots && { bagSlots: [...this.state.bagSlots] }),
       bagSize: this.bagSize(),
-      ...(this.state.fullness !== undefined && this.playerDefinition.fullness !== undefined
-        ? { fullness: { value: this.state.fullness, max: this.playerDefinition.fullness } }
+      ...(this.state.fullness !== undefined && this.fullnessLimit !== undefined
+        ? { fullness: { value: this.state.fullness, max: this.fullnessLimit } }
         : {}),
       onStairs: this.onStairs(),
       equipment: cloneEquipment(this.state.equipment),
@@ -534,6 +625,7 @@ export class GameEngine {
       status: "playing",
       random: createRandomState(seed),
     };
+    this.discoveries = new Discoveries(this.catalog, this.state.random.seed, this.scenario.unidentified);
     const player = this.instantiate(this.playerDefinition.id, { x: 0, y: 0 });
     if (this.playerDefinition.weaponId) this.state.equipment.weapon = this.createInventoryItem(this.playerDefinition.weaponId);
     if (this.playerDefinition.armorId) this.state.equipment.armor = this.createInventoryItem(this.playerDefinition.armorId);
@@ -579,6 +671,7 @@ export class GameEngine {
     this.state.explored = Array.from({ length: map.height }, () => "0".repeat(map.width));
     player.position = { ...map.playerStart };
     this.state.entities = [player];
+    if (this.state.journey) this.state.journey.people = [];
     if (definition.kind === "fixed") {
       for (const placement of definition.placements) {
         if (floor.peace && this.catalog.entities.get(placement.definitionId)?.kind === "enemy") continue;
@@ -611,6 +704,7 @@ export class GameEngine {
       kind: definition.kind,
       name: resolveName(this.catalog,definition),
       artKey: definition.artKey,
+      ...this.discoveries.appearance(this.state, definition.id),
       position: { x: position.x, y: position.y },
       facing: DEFAULT_FACING,
       stats: encounterStats(definition,this.scenario.floors[this.state.floor-1].scale),
@@ -631,6 +725,7 @@ export class GameEngine {
       definitionId: definition.id,
       name: resolveName(this.catalog,definition),
       artKey: definition.artKey,
+      ...this.discoveries.appearance(this.state, definition.id),
       plus: 0,
       ...cloneItemProperties(definition.item),
     };
@@ -652,7 +747,10 @@ export class GameEngine {
     if (confused) direction = this.confusedDirection(player, events);
     const delta = DIRECTION_DELTAS[direction];
     const target = { x: player.position.x + delta.x, y: player.position.y + delta.y };
-    const blocker = this.canStep(player.position, target) ? this.blockingEntityAt(target) : undefined;
+    const person = this.resident(target);
+    const area = this.scenario.floors[this.state.floor - 1];
+    const blocker = this.canStep(player.position, target) ? this.blockingEntityAt(target) ??
+      (person && (area.peace || area.court) ? { id: idOf("player", person.no) } : undefined) : undefined;
     if (!this.canStep(player.position, target) || blocker) {
       // Bumping into a wall or an enemy only turns to face it; attacking is a separate command.
       this.face(player, direction, events);
@@ -666,6 +764,7 @@ export class GameEngine {
       if (confused) this.spendAction(events);
       return;
     }
+    if (person) Object.assign(person, player.position);
     this.moveEntity(player, target, events);
     if (this.state.journey?.traps.length) stepTrap(this.world(),player,events);
     if (this.state.status !== "playing") return;
@@ -763,17 +862,40 @@ export class GameEngine {
     this.emit(events, { type: "ItemDropped", itemId: id, definitionId, at: { ...position }, droppedById: this.player().id });
   }
 
-  /** Floor items never need a spare bag slot. Validate first, then consume or swap in place. */
-  private executeUseItem(command: Extract<GameCommand, { type: "UseItem" | "UseFloor" }>, events: GameEvent[]): void {
+  /** Reference the owning object, even when the container is underfoot and the bag is full. */
+  private stored(command: Extract<GameCommand,{type:"UseStored"}>) {
+    const container = this.locatedItem(command.container);
+    const owner = command.container === "floor" ? this.itemAt(this.player().position)?.item : container;
+    const item = owner?.contents?.[command.index];
+    if (!container || !capacity(container) || !owner || !item || capacity(item)) return;
+    return {item, replace:(next?: InventoryItem)=>{
+      const contents = owner.contents!;
+      if (next) contents[command.index] = next;
+      else contents.splice(command.index,1);
+      if (!contents.length) delete owner.contents;
+    }};
+  }
+
+  private used(item:InventoryItem,events:GameEvent[],at?:Position) {
+    const effect = item.effect!;
+    const visual = item.visual ?? (item.category==="scroll" ? "nova" : undefined);
+    this.emit(events, {type:"ItemUsed",actorId:this.player().id,itemId:item.id,definitionId:item.definitionId,
+      effect:effect.type,...(visual && !this.classic && {visual}),...(at && {at:{...at}})});
+  }
+
+  private executeUseItem(command: Extract<GameCommand, { type: "UseItem" | "UseFloor" | "UseStored" }>, events: GameEvent[]): void {
     const player = this.player();
     const floor = command.type === "UseFloor" ? this.itemAt(player.position) : undefined;
     const index = command.type === "UseItem" ? indexOfSlot(this.state, command.slot) : -1;
-    const item = floor ? carriedItem(floor) : this.state.inventory[index];
+    const stored = command.type==="UseStored" ? this.stored(command) : undefined;
+    const item = stored?.item ?? (floor ? carriedItem(floor) : this.state.inventory[index]);
     if (!item) return this.ignore(command, "no-item", events);
+    if (command.type === "UseStored" && item.category === "ammo") return this.executeThrow(command,events);
     if (item.category === "weapon" || item.category === "armor") {
       const slot = item.category;
       const previous = this.state.equipment[slot];
-      if (floor) {
+      if (stored) stored.replace(previous);
+      else if (floor) {
         this.removeFloorItem(floor, "used", events);
         if (previous) this.placeItem(previous, player.position, events);
       } else if (previous) this.state.inventory[index] = previous;
@@ -783,7 +905,7 @@ export class GameEngine {
         type: "ItemEquipped", actorId: player.id, itemId: item.id, definitionId: item.definitionId, slot,
         ...(previous && { replacedItemId: previous.id }),
       });
-      const swapped = previous ? `${itemDisplayName(previous)}は${floor ? "足元に置いた" : "バッグに戻した"}。` : "";
+      const swapped = previous ? `${itemDisplayName(previous)}は${floor ? "足元に置いた" : stored ? "入れ物に戻した" : "バッグに戻した"}。` : "";
       this.logMessage(
         { text: `${itemDisplayName(item)}を装備した。${swapped}`, speakerName: item.name, artKey: item.artKey, soundKey: "se.equip", tone: "loot" },
         events,
@@ -792,23 +914,25 @@ export class GameEngine {
     } else {
       if (item.group === "accessory") {
         const j = journey(this.state);
-        if (floor) {
+        if (floor || stored) {
           if (this.state.inventory.length >= this.bagSize()) return this.ignore(command,"bag-full",events);
-          this.removeFloorItem(floor,"picked-up",events);
+          if (floor) this.removeFloorItem(floor,"picked-up",events);
+          else stored!.replace();
           addToBag(this.state,item);
         }
+        this.identify(item,events);
         if (j.accessory === item.id) delete j.accessory;
         else j.accessory = item.id;
         this.world().say(item.name+(j.accessory ? "を身につけた。" : "を外した。"),events,"loot",item,item.sound);
         return;
       }
       if (item.program?.startsWith("use/self/unlock/")) {
-        if (openCache(this.world(),events,item,floor)) this.spendAction(events);
+        if (openCache(this.world(),events,item,floor,stored?.replace)) this.spendAction(events);
         else this.ignore(command,"cannot-use",events);
         return;
       }
       const effect = item.effect;
-      if (!effect || effect.type === "fuse" || effect.type === "store") return this.ignore(command, "cannot-use", events);
+      if (!effect || effect.type === "fuse" || effect.type === "identify" || effect.type === "store") return this.ignore(command, "cannot-use", events);
       const needs = EFFECT_RULES[effect.type].needsEquipment;
       if (needs && !this.state.equipment[needs]) {
         this.ignore(command, "nothing-equipped", events);
@@ -821,9 +945,11 @@ export class GameEngine {
       if (item.charges && item.charges > 1) {
         item.charges--;
         if (floor?.item) floor.item.charges = item.charges;
-      } else if (floor) this.removeFloorItem(floor, "used", events);
+      } else if (stored) stored.replace();
+      else if (floor) this.removeFloorItem(floor, "used", events);
       else removeFromBag(this.state, index);
-      this.emit(events, { type: "ItemUsed", actorId: player.id, itemId: item.id, definitionId: item.definitionId, effect: effect.type });
+      if (effect.type!=="invoke") this.identify(item,events);
+      this.used(item,events);
       this.applyItemEffect(player, item, events);
     }
     if (this.state.status === "playing") this.spendAction(events);
@@ -846,16 +972,33 @@ export class GameEngine {
     }
   }
 
-  private improveItem(command: Extract<GameCommand, { type: "ImproveItem" | "FuseItems" }>, events: GameEvent[]): void {
-    const tool = this.locatedItem(command.tool);
-    const target = this.locatedItem(command.target);
-    const material = command.type === "FuseItems" ? this.locatedItem(command.material) : undefined;
-    if (!tool?.effect || !isGear(target) || (command.type === "FuseItems" && !material)) return this.ignore(command, "cannot-use", events);
+  private improveItem(command: Extract<GameCommand, { type: "ImproveItem" | "IdentifyItem" | "FuseItems" | "UseStored" }>, events: GameEvent[]): void {
+    const stored = command.type === "UseStored" ? this.stored(command) : undefined;
+    const tool = command.type === "UseStored" ? stored?.item : this.locatedItem(command.tool);
+    const target = command.target !== undefined && this.locatedItem(command.target);
+    const materialAt = "material" in command ? command.material : undefined;
+    const material = materialAt !== undefined ? this.locatedItem(materialAt) : undefined;
+    if (!tool?.effect || !target || tool.id === target.id || (materialAt !== undefined && !material)) {
+      return this.ignore(command,"cannot-use",events);
+    }
+    const consume = () => {
+      if (command.type==="UseStored") stored!.replace();
+      else this.removeLocated(command.tool,tool,events);
+      this.used(tool,events);
+    };
+    if (tool.effect.type==="identify") {
+      if ((command.type!=="IdentifyItem" && command.type!=="UseStored") || material || !this.identify(target,events)) {
+        return this.ignore(command,"cannot-use",events);
+      }
+      consume();
+      this.spendAction(events);
+      return;
+    }
+    if (command.type==="IdentifyItem" || !isGear(target)) return this.ignore(command, "cannot-use", events);
     const plus = upgradedPlus(tool, target, material);
     if (plus === undefined) return this.ignore(command, "cannot-use", events);
-    this.removeLocated(command.tool, tool, events);
-    if (command.type === "FuseItems" && material) this.removeLocated(command.material, material, events);
-    this.emit(events, { type: "ItemUsed", actorId: this.player().id, itemId: tool.id, definitionId: tool.definitionId, effect: tool.effect.type });
+    consume();
+    if (materialAt!==undefined && material) this.removeLocated(materialAt, material, events);
     target.plus = plus;
     if (command.target === "floor") this.itemAt(this.player().position)!.plus = plus;
     this.emit(events, { type: "ItemUpgraded", itemId: target.id, slot: target.category, plus, ...(material && { materialId: material.id }) });
@@ -878,6 +1021,7 @@ export class GameEngine {
       this.removeLocated(command.source, item, events);
       contents.push(item);
       owner.contents = contents;
+      storePower(this.world(),container,owner,item,events);
     } else {
       const stack = stackIndex(this.state, item);
       if (stack < 0 && this.state.inventory.length >= this.bagSize()) return this.ignore(command, "bag-full", events);
@@ -985,14 +1129,15 @@ export class GameEngine {
   }
 
   /** A throw is one action, even on a miss. Only the last arrow uses the original stack id. */
-  private executeThrow(command: Extract<GameCommand, { type: "Throw" | "ThrowFloor" }>, events: GameEvent[]): void {
+  private executeThrow(command: Extract<GameCommand, { type: "Throw" | "ThrowFloor" | "UseStored" }>, events: GameEvent[]): void {
     const player = this.player();
     const floor = command.type === "ThrowFloor" ? this.itemAt(player.position) : undefined;
     const index = command.type === "Throw" ? indexOfSlot(this.state, command.slot) : -1;
-    const item = floor ? carriedItem(floor) : this.state.inventory[index];
+    const stored = command.type==="UseStored" ? this.stored(command) : undefined;
+    const item = stored?.item ?? (floor ? carriedItem(floor) : this.state.inventory[index]);
     if (!item) return this.ignore(command, "no-item", events);
     if (item.contents?.length) return this.ignore(command, "cannot-use", events);
-    if (!this.legacy && !floor && item.category === "ammo") this.state.ammoId = item.id;
+    if (!this.legacy && !floor && !stored && item.category === "ammo") this.state.ammoId = item.id;
     let projectile = item;
     const split = item.category === "ammo" && (item.count ?? 1) > 1;
     if (split) {
@@ -1000,16 +1145,19 @@ export class GameEngine {
       const remaining = (item.count ?? 1) - 1;
       if (floor?.item) floor.item.count = remaining;
       else item.count = remaining;
-    } else if (!floor) removeFromBag(this.state, index);
+    } else if (stored) stored.replace();
+    else if (!floor) removeFromBag(this.state, index);
 
     if (active(player, "confuse", this.state.turn)) this.face(player, this.confusedDirection(player, events), events);
     const direction = player.facing;
     const canStep = (from: Position, to: Position) => this.canStep(from, to);
     const flight = traceFlight(player.position, direction, canStep, (at) => this.blockingEntityAt(at));
     const { path, end, target } = flight;
-    const hit = target && this.rollHit(player, target, events);
+    const purify = target && holyWater(projectile) && this.catalog.entities.get(target.definitionId)?.monster?.undead;
+    const hit = target && (purify || this.rollHit(player, target, events));
     this.emit(events, {
       type: "ItemThrown", actorId: player.id, itemId: projectile.id, definitionId: projectile.definitionId,
+      ...(this.discoveries.appearance(this.state,projectile.definitionId) && {artKey:projectile.artKey}),
       path, end, direction, outcome: target ? (hit ? "hit" : "evaded") : flight.outcome === "wall" ? "wall" : "range",
       ...(target && { targetId: target.id }),
     });
@@ -1019,7 +1167,12 @@ export class GameEngine {
       speakerName: player.name, artKey: projectile.artKey, soundKey: "se.swing", tone: "combat",
     }, events);
     if (target && hit) {
-      this.hitWithItem(player, target, projectile, events);
+      if (projectile.category==="herb") this.identify(projectile,events);
+      if (purify && target.stats) {
+        this.world().say(projectile.name+"の聖なる光が"+target.name+"を浄化した！",events,"loot",projectile);
+        this.used(projectile,events,target.position);
+        this.dealDamage(player,target,target.stats.hp,false,projectile.name,events,"throw");
+      } else this.hitWithItem(player, target, projectile, events);
       invoke(this.world(),projectile,"throw",events,target,end);
     } else {
       if (target) this.logMessage({ text: `${target.name}には当たらなかった。`, speakerName: target.name, artKey: target.artKey, tone: "combat" }, events);
@@ -1028,7 +1181,7 @@ export class GameEngine {
         this.spendAction(events);
         return;
       }
-      const landing = landingCell(end, canStep, (at) => !this.itemAt(at) && this.tileAt(at)?.id !== this.scenario.goalTileId);
+      const landing = landingCell(end, canStep, (at) => !this.resident(at) && !this.itemAt(at) && this.tileAt(at)?.id !== this.scenario.goalTileId);
       if (landing) this.placeItem(projectile, landing, events);
       else this.logMessage({ text: `${projectile.name}は見えなくなった。`, speakerName: player.name, artKey: projectile.artKey, tone: "info" }, events);
     }
@@ -1039,7 +1192,7 @@ export class GameEngine {
     const effect = item.category === "herb" && item.effect && EFFECT_RULES[item.effect.type].thrown === "effect" ? item.effect : undefined;
     if (!effect || effect.type === "blast") {
       const damage = item.category === "ammo" ? item.attack!+trait(this.playerDefinition,"bow") : effect?.amount ?? THROW_DAMAGE;
-      this.dealDamage(player, target, damage, false, item.name, events, "throw");
+      this.dealDamage(player, target, damage, false, item.name, events, "throw", item.element);
       return;
     }
     const stats = target.stats;
@@ -1143,7 +1296,7 @@ export class GameEngine {
           return;
         }
         say(`雷が敵${targets.length}体に落ちた！`);
-        for (const target of targets) this.dealDamage(player, target, amount, false, item.name, events);
+        for (const target of targets) this.dealDamage(player, target, amount, false, item.name, events, undefined, item.element);
         return;
       }
       case "reveal":
@@ -1152,13 +1305,18 @@ export class GameEngine {
         say(`${this.state.map.name}の地図が明らかになった。`);
         return;
       case "food": {
-        const max = this.playerDefinition.fullness;
+        const max = this.fullnessLimit;
         const before = this.state.fullness;
         if (max === undefined || before === undefined) {
           say(`${item.name}を食べた。おいしい。`);
           return;
         }
-        const value = Math.min(max, before + amount);
+        const limit = Math.min(255, max + (item.capacityGain ?? 0));
+        if (limit > max) {
+          this.state.fullnessMax = limit;
+          say("最大満腹度が" + limit + "に上がった！");
+        }
+        const value = Math.min(limit, before + amount);
         this.setFullness(value, reason, events);
         say(value > before ? `${item.name}を食べた。満腹度が${value - before}回復した。` : `${item.name}を食べたが、もうおなかいっぱいだ。`);
         return;
@@ -1270,7 +1428,7 @@ export class GameEngine {
    */
   private digest(events: GameEvent[]): boolean {
     if (this.scenario.floors[this.state.floor-1].peace) return false;
-    const max = this.playerDefinition.fullness;
+    const max = this.fullnessLimit;
     const fullness = this.state.fullness;
     if (max === undefined || fullness === undefined) return false;
     const player = this.player();
@@ -1310,7 +1468,7 @@ export class GameEngine {
     const previousValue = this.state.fullness;
     if (previousValue === undefined || previousValue === value) return;
     this.state.fullness = value;
-    this.emit(events, { type: "FullnessChanged", previousValue, value, max: this.playerDefinition.fullness ?? value, reason });
+    this.emit(events, { type: "FullnessChanged", previousValue, value, max: this.fullnessLimit ?? value, reason });
   }
 
   /**
@@ -1420,9 +1578,16 @@ export class GameEngine {
     let damage = min === max ? min : min + this.randomInt(max - min + 1, "damage", events);
     const critical = this.randomInt(100, "critical", events) < this.criticalChance(attacker);
     if (critical) damage = criticalDamage(damage);
-    this.dealDamage(attacker, defender, Math.max(1, damage), critical, attacker.name, events);
+    const element = attacker.kind === "player" ? this.playerForm()?.element ?? this.state.equipment.weapon?.element :
+      this.catalog.entities.get(attacker.definitionId)?.monster?.element;
+    this.dealDamage(attacker, defender, Math.max(1, damage), critical, attacker.name, events,undefined,element);
     if (this.state.status!=="playing") return;
     if (attacker.kind==="player") equippedTrigger(this.world(),"hit",events,defender);
+  }
+
+  private playerForm() {
+    const form = this.state.journey?.form;
+    return form ? this.catalog.entities.get(idOf("enemy",form))?.monster : undefined;
   }
 
   private dealDamage(
@@ -1433,8 +1598,16 @@ export class GameEngine {
     sourceName: string,
     events: GameEvent[],
     source?: "throw",
+    element?: Element,
   ): void {
     if (!defender.stats?.hp || this.state.status!=="playing") return;
+    const playerHit = defender.kind==="player";
+    const ratio = affinity(element,playerHit ? this.playerForm() : this.catalog.entities.get(defender.definitionId)?.monster,
+      playerHit ? this.state.equipment.armor?.element : undefined);
+    if (element) {
+      amount = elementalDamage(amount,ratio);
+      sourceName += "【"+ELEMENTS[element]+(ratio>1?"・弱点":ratio<1?"・軽減":"")+"】";
+    }
     defender.stats.hp = Math.max(0, defender.stats.hp - amount);
     this.emit(events, {
       type: "DamageDealt",
@@ -1519,7 +1692,7 @@ export class GameEngine {
     const spec = this.state.journey && this.catalog.entities.get(enemy.definitionId)?.monster;
     const chance = Math.min(100,(this.scenario.floors[this.state.floor - 1].dropRate ?? drop.chance)+trait(this.playerDefinition,"luck"));
     if (this.randomInt(100, `drop:${enemy.id}`, events) >= chance) return;
-    const vacant = (at: Position) => !this.itemAt(at) && this.tileAt(at)?.id !== this.scenario.goalTileId;
+    const vacant = (at: Position) => !this.resident(at) && !this.itemAt(at) && this.tileAt(at)?.id !== this.scenario.goalTileId;
     if (this.legacy && !vacant(enemy.position)) return;
     const cell = landingCell(enemy.position, (from, to) => this.canStep(from, to), vacant);
     if (!cell) return;
@@ -1647,7 +1820,7 @@ export class GameEngine {
         enemy.position,
         enemy.target,
         (from, to) => this.canStep(from, to),
-        (position) => !this.blockingEntityAt(position),
+        (position) => !this.blockingEntityAt(position) && (answering || !this.resident(position)),
         answering ? this.state.map.width * this.state.map.height : undefined,
       );
       if (step && !this.blockingEntityAt(step)) this.moveEntity(enemy, step, events);
@@ -1665,6 +1838,12 @@ export class GameEngine {
 
   private moveEntity(entity: EntityInstance, to: Position, events: GameEvent[]): void {
     const from = { ...entity.position };
+    const resident = this.resident(to);
+    if (resident) {
+      // A guardian following the stair call may have to pass a stationary traveller.
+      if (this.state.journey?.bossId !== entity.id) return;
+      Object.assign(resident, from);
+    }
     entity.facing = directionToward(from, to) ?? entity.facing;
     entity.position = { ...to };
     this.emit(events, { type: "ActorMoved", actorId: entity.id, from, to: { ...to }, facing: entity.facing });
@@ -1747,6 +1926,7 @@ export class GameEngine {
   /** Walkable, empty cells that are not goal tiles and are at least minDistance steps from a position. */
   private openPositions(awayFrom: Position, minDistance: number): Position[] {
     const occupied = new Set(this.state.entities.map((entity) => `${entity.position.x},${entity.position.y}`));
+    if (!this.classic) for (const p of this.state.journey?.people ?? []) occupied.add(`${p.x},${p.y}`);
     const positions: Position[] = [];
     const { map } = this.state;
     for (let y = 0; y < map.height; y += 1) {
@@ -1826,6 +2006,12 @@ function assertGameCommand(command: GameCommand): void {
     case "Imitate":
     case "Revert":
       return;
+    case "UseStored":
+      if(isLoose(command.container) && isSlot(command.index) && command.index<MAX_STORAGE &&
+        (command.target===undefined||isLocation(command.target)) &&
+        (command.material===undefined||(command.target!==undefined && isLocation(command.material)))) return;
+      break;
+    case "IdentifyItem":
     case "ImproveItem":
       if (isLoose(command.tool) && isLocation(command.target)) return;
       break;
@@ -1903,6 +2089,10 @@ function cloneCommand(command: GameCommand): GameCommand {
       return { type: command.type, slot: command.slot };
     case "DropEquipment":
       return { type: "DropEquipment", slot: command.slot };
+    case "UseStored":
+      return {type:command.type, container:command.container, index:command.index,
+        ...(command.target!==undefined && {target:command.target}), ...(command.material!==undefined && {material:command.material})};
+    case "IdentifyItem":
     case "ImproveItem":
       return { type: command.type, tool: command.tool, target: command.target };
     case "FuseItems":
@@ -1983,6 +2173,8 @@ function cloneState(state: SerializableGameState): SerializableGameState {
     turn: state.turn,
     actionsLeft: state.actionsLeft,
     ...(state.fullness !== undefined ? { fullness: state.fullness } : {}),
+    ...(state.fullnessMax !== undefined && { fullnessMax: state.fullnessMax }),
+    ...(state.identified && { identified: [...state.identified] }),
     floorStartTurn: state.floorStartTurn,
     status: state.status,
     random: { ...state.random },

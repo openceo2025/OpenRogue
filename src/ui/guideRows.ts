@@ -1,3 +1,4 @@
+import { monsterTraits, VFX } from "../core/discovery";
 import { ABILITIES, GROUPS, HAZARDS, ROLES, TRAITS, promotionLevel } from "../core/adventure";
 import { idOf, resolveName } from "../core/expedition";
 import { describeItem, itemCategoryLabel } from "../core/itemText";
@@ -101,6 +102,8 @@ export function guideRows(c: ContentCatalog, kind: Shelf): GuideEntry[] {
               name = resolveName(c, e);
               if (i.price) facts.push(i.price + " G" + (i.charges ? "　使用 " + i.charges + "回" : ""));
               facts.push(...describeItem({ ...i, name }));
+              if (i.alias) facts.push("未識別の冒険では仮名で登場");
+              if (i.visual) facts.push("演出　"+VFX[i.visual]);
               if (e.name.includes("{enemy}")) facts.push("元の魔物の番号を道具ごとに記憶します。");
             }
             if (stats)
@@ -116,6 +119,8 @@ export function guideRows(c: ContentCatalog, kind: Shelf): GuideEntry[] {
             if (m) {
               group = { line: "系統種", single: "独立種", unique: "固有種" }[m.type];
               facts.unshift(m.family + (m.type === "line" ? "　段階 " + m.rank : "") + "　経験値 " + (e.exp ?? 0));
+              const attributes=monsterTraits(m);
+              if (attributes) facts.push(attributes);
               if (m.ability) facts.push("特技　" + ABILITIES[m.ability] + "　効果量 " + m.power);
               if (e.drop) facts.push("戦利品　" + nameOf(e.drop.itemId).replaceAll("{enemy}", () => e.name));
             }

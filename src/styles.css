@@ -658,6 +658,8 @@ code {
 /* Floating layers over the play area. */
 #banner {
   position: absolute;
+  width: 94%;
+  text-align: center;
   top: 12%;
   left: 50%;
   display: grid;
@@ -669,6 +671,10 @@ code {
 }
 
 #banner strong {
+  white-space: nowrap;
+  max-width: 100%;
+  text-overflow: ellipsis;
+  overflow: hidden;
   color: #fff;
   font-size: clamp(26px, 5vw, 42px);
   font-weight: 900;
@@ -1677,6 +1683,7 @@ table.controls td {
 #actions .dash small { font-size: .78em; opacity: .9; }
 #actions .shoot { grid-area: shoot; color: var(--gold); border-color: #a47d45; }
 #actions .shoot small { font-size: .9em; }
+#actions [data-pad="revert"] { background: #213a39; color: #bcf9d8; border-color: #43836a; }
 #actions .dash.active, #dpad button.chosen {
   border-color: #ffd996;
   background: var(--gold);
@@ -1689,7 +1696,7 @@ table.controls td {
 #app.aiming #field [data-action="confirm-aim"] { color: var(--gold); }
 #app.aiming #field [disabled] { opacity: .48; }
 
-#pad, #info-panel, #field { touch-action: none; -webkit-touch-callout: none; }
+#pad, #status-bar, #info-panel, #field, #message-strip { touch-action: none; -webkit-touch-callout: none; }
 
 .walk-stick {
   position: fixed;

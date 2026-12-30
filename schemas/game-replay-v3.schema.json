@@ -38,6 +38,8 @@
       "type": "object", "additionalProperties": false, "required": ["hash", "count"],
       "properties": {
         "hash": { "type": "string", "pattern": "^[0-9a-f]{8}$" },
+        "fieldAt": { "type": "integer", "minimum": 0, "maximum": 100000 },
+        "kingdomAt": { "type": "integer", "minimum": 0, "maximum": 100000 },
         "count": { "type": "integer", "minimum": 0, "maximum": 100000 }
       }
     },
@@ -62,7 +64,7 @@
           "properties": {
             "type": { "const": "Visit" },
             "index": { "type": "integer", "minimum": 0, "maximum": 3 },
-            "action": { "enum": ["talk", "buy", "credit", "pay", "sell"] },
+            "action": { "enum": ["talk", "buy", "credit", "pay", "sell", "appraise"] },
             "slot": { "type": "integer", "minimum": 0, "maximum": 39 }
           }
         },
@@ -75,7 +77,7 @@
           "additionalProperties": false,
           "required": ["type", "tool", "target"],
           "properties": {
-            "type": { "const": "ImproveItem" },
+            "type": { "enum": ["ImproveItem", "IdentifyItem"] },
             "tool": { "$ref": "#/$defs/loose" },
             "target": { "$ref": "#/$defs/location" }
           }
@@ -99,6 +101,19 @@
             "type": { "const": "StoreItem" },
             "container": { "$ref": "#/$defs/loose" },
             "source": { "$ref": "#/$defs/location" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["type", "container", "index"],
+          "dependentRequired": { "material": ["target"] },
+          "properties": {
+            "type": { "const": "UseStored" },
+            "container": { "$ref": "#/$defs/loose" },
+            "index": { "type": "integer", "minimum": 0, "maximum": 7 },
+            "target": { "$ref": "#/$defs/location" },
+            "material": { "$ref": "#/$defs/location" }
           }
         },
         {

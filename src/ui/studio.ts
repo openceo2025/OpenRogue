@@ -1,6 +1,7 @@
 import type { LoadedGameContent } from "../core/content";
 import { describeClause, GROUPS, readProgram, ROLES } from "../core/adventure";
 import { resolveName } from "../core/expedition";
+import { previewSpell } from "../scene/spellArt";
 import { blockAction, blockChange } from "./studioBlocks";
 import { commitRecord, copyTargets, editableDrawing, entityCells, exportProject, nextFree, numberOf, startProject, STUDIO_MAX_BYTES, StudioIssue, trialContent, type Project, type RecordEdit, type StudioSources, type Trial } from "../core/studio";
 import type { EntityDefinition, EntityKind } from "../core/types";
@@ -435,6 +436,10 @@ export class Studio {
     const button = (event.target as HTMLElement).closest<HTMLButtonElement>("button[data-studio]");
     if (!button || button.disabled || this.importing) return;
     const action = button.dataset.studio;
+    if (action==="preview-fx") {
+      this.previewEffect();
+      return;
+    }
     if (action==="block") {
       const op=button.dataset.blockAction;
       if (!op) return;
@@ -634,6 +639,7 @@ export class Studio {
     if (!control.closest("#studio-edit-form") || !control.name) return;
     const refresh = updateField(this.current.cells, control.name, fieldValue(control));
     this.markDirty();
+    if (control.name==="visual") this.previewEffect();
     if (refresh) {
       const host = this.dialog.querySelector<HTMLElement>("#studio-fields");
       const details = host?.querySelector("details")?.open;
@@ -643,6 +649,16 @@ export class Studio {
         if (control instanceof HTMLSelectElement) this.dialog.querySelector<HTMLElement>(`#${control.id}`)?.focus();
       }
     }
+  }
+
+  private previewEffect() {
+    const cells=this.current.cells;
+    const visual=cells.visual ?? (cells.category==="scroll"?"nova":undefined);
+    const button=this.dialog.querySelector<HTMLButtonElement>(".st-spell");
+    if(!button)return;
+    button.disabled=!visual;
+    const canvas=button.querySelector("canvas");
+    previewSpell(canvas,visual);
   }
 
   private save(): boolean {

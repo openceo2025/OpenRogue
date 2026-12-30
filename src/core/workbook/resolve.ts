@@ -566,6 +566,7 @@ function composeScenario(units: Units, id: string): ScenarioDefinition | undefin
     playerDefinitionId: row.playerDefinitionId,
     goalTileId: row.goalTileId,
     listed: row.listed,
+    ...(row.unidentified && { unidentified: true }),
     floors: floors.floors,
   };
 }

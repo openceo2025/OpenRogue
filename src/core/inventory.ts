@@ -2,7 +2,7 @@ import { MAX_STACK } from "./gameProtocol";
 import { positionsEqual } from "./geometry";
 import type { EntityInstance, GameSnapshot, InventoryItem, ItemCategory, ItemEffectType } from "./types";
 
-type Bag = Pick<GameSnapshot, "inventory" | "bagSlots">;
+type Bag = Pick<GameSnapshot, "inventory" | "bagSlots" | "ammoId">;
 
 /**
  * Keep the inventory dense for old runs and bots. Once a player drags an item, its visible
@@ -44,11 +44,42 @@ export function addToBag(bag: Bag, item: InventoryItem, to?: number): number {
   return slot;
 }
 
-export function moveInBag(bag: Bag, from: number, to: number): boolean {
+/** A dragged stack fills its destination first. Extra arrows stay in the original slot. */
+export function mergeCount(from: InventoryItem, to?: InventoryItem) {
+  if (!to || from.category !== "ammo" || to.category !== "ammo" || to.definitionId !== from.definitionId ||
+      from.id === to.id || from.plus !== to.plus) return 0;
+  return Math.max(0, Math.min(from.count ?? 1, MAX_STACK - (to.count ?? 1)));
+}
+
+function mergeInto(bag: Bag, index: number, target: InventoryItem) {
+  const source = bag.inventory[index];
+  const count = mergeCount(source, target);
+  if (!count) return false;
+  target.count = (target.count ?? 1) + count;
+  source.count = (source.count ?? 1) - count;
+  if (!source.count) {
+    if (bag.ammoId === source.id) bag.ammoId = target.id;
+    removeFromBag(bag, index);
+  }
+  return true;
+}
+
+export function groupAmmo(bag: Bag) {
+  for (let i = 0; i < bag.inventory.length; i++) {
+    const target = bag.inventory[i];
+    if (target.category !== "ammo") continue;
+    for (let k = bag.inventory.length - 1; k > i && (target.count ?? 1) < MAX_STACK; k--) {
+      mergeInto(bag, k, target);
+    }
+  }
+}
+
+export function moveInBag(bag: Bag, from: number, to: number, combine = true): boolean {
   const index = indexOfSlot(bag, from);
   if (index < 0 || from === to) return false;
   const slots = manualSlots(bag);
   const other = slots.indexOf(to);
+  if (other >= 0 && combine && mergeInto(bag,index,bag.inventory[other])) return true;
   if (other >= 0) slots[other] = from;
   slots[index] = to;
   return true;

@@ -1,11 +1,12 @@
+import { changesItem } from "../core/storage";
 import { readProgram } from "../core/adventure";
 import { visibleFlight } from "../core/throwing";
 import { positionsEqual } from "../core/geometry";
 import type { GameCommand } from "../core/gameProtocol";
-import { bagItem, capacity, isGear, underfoot, upgradedPlus } from "../core/inventory";
+import { bagItem, capacity, isGear, mergeCount, slotOfIndex, underfoot, upgradedPlus } from "../core/inventory";
 import type { Direction, EquipmentSlot, GameSnapshot, InventoryItem, ItemLocation, LooseItem } from "../core/types";
 
-export type ItemSource = { kind: "floor" } | { kind: "bag"; slot: number } | { kind: "equipment"; slot: EquipmentSlot };
+export type ItemSource = { kind: "floor"; inside?: number } | { kind: "bag"; slot: number; inside?: number } | { kind: "equipment"; slot: EquipmentSlot };
 export type Throwable = Exclude<ItemSource, { kind: "equipment" }>;
 export interface ThrowAim {
   source: Throwable;
@@ -16,6 +17,7 @@ export interface ThrowAim {
 
 /** Aiming an item is only a preview. The chosen turn and use are ordinary commands. */
 export function aimedEffect(item:InventoryItem): ThrowAim["effect"] {
+  if (item.unknown && item.group==="staff") return "line";
   if (item.effect?.type !== "invoke" || !item.program || item.group==="accessory") return;
   for (const {trigger,target} of readProgram(item.program)) {
     if (trigger==="use" && (target==="line" || target==="front" || target==="friend")) return target;
@@ -37,11 +39,9 @@ export function aimGuide(s:GameSnapshot, aim:ThrowAim) {
 }
 
 export function sourceItem(snapshot: GameSnapshot, source: ItemSource): InventoryItem | undefined {
-  switch (source.kind) {
-    case "floor": return underfoot(snapshot);
-    case "bag": return bagItem(snapshot, source.slot);
-    case "equipment": return snapshot.equipment[source.slot];
-  }
+  if (source.kind==="equipment") return snapshot.equipment[source.slot];
+  const owner = source.kind==="floor" ? underfoot(snapshot) : bagItem(snapshot,source.slot);
+  return source.inside===undefined ? owner : owner?.contents?.[source.inside];
 }
 
 export function readSource(value: string | undefined): ItemSource | undefined {
@@ -54,6 +54,9 @@ export function readSource(value: string | undefined): ItemSource | undefined {
 export { quickShot } from "../core/inventory";
 
 export function useCommand(source: ItemSource): GameCommand {
+  if (source.kind!=="equipment" && source.inside!==undefined) {
+    return {type:"UseStored",container:itemLocation(source),index:source.inside};
+  }
   switch (source.kind) {
     case "floor": return { type: "UseFloor" };
     case "bag": return { type: "UseItem", slot: source.slot };
@@ -82,7 +85,7 @@ export function itemLocation(source: ItemSource): ItemLocation {
 
 export function targeted(item: InventoryItem): boolean {
   const effect = item.effect?.type;
-  return effect === "weaponUp" || effect === "armorUp" || effect === "fuse" || effect === "store";
+  return effect === "identify" || effect === "weaponUp" || effect === "armorUp" || effect === "fuse" || effect === "store";
 }
 
 /** The tap chooser, grid highlights and drag gestures all check the same eligible destinations. */
@@ -90,6 +93,8 @@ export function canTarget(snapshot: GameSnapshot, selection: Targeting, source: 
   const tool = sourceItem(snapshot, selection.tool);
   const target = sourceItem(snapshot, source);
   if (!tool || !target || tool.id === target.id) return false;
+  if (snapshot.journey?.form && !(capacity(tool) && ["keep","sort"].includes(tool.storage??"keep"))) return false;
+  if (tool.effect?.type==="identify") return !!target.unknown;
   if (capacity(tool)) return !capacity(target) && (tool.contents?.length ?? 0) < capacity(tool);
   if (tool.effect?.type !== "fuse") return upgradedPlus(tool, target) !== undefined;
   if (!isGear(target)) return false;
@@ -101,7 +106,18 @@ export function canTarget(snapshot: GameSnapshot, selection: Targeting, source: 
     .some(item => item && item.id !== target.id && item.category === target.category);
 }
 
-export function fuseCommand({ tool, base, material }: Fusion): Extract<GameCommand, { type: "FuseItems" }> {
+export function mergeDestination(snapshot: GameSnapshot, held:InventoryItem) {
+  const index = snapshot.inventory.findIndex(other=>mergeCount(held,other)>0);
+  return index<0 ? undefined : slotOfIndex(snapshot,index);
+}
+
+export function toolCommand(tool:Throwable, target:ItemSource, identify:boolean):GameCommand {
+  if (tool.inside!==undefined) return {type:"UseStored",container:itemLocation(tool),index:tool.inside,target:itemLocation(target)};
+  return {type:identify ? "IdentifyItem" : "ImproveItem",tool:itemLocation(tool),target:itemLocation(target)};
+}
+
+export function fuseCommand({ tool, base, material }: Fusion): GameCommand {
+  if (tool.inside!==undefined) return {type:"UseStored",container:itemLocation(tool),index:tool.inside,target:itemLocation(base),material:itemLocation(material)};
   return { type: "FuseItems", tool: itemLocation(tool), target: itemLocation(base), material: itemLocation(material) };
 }
 
@@ -115,7 +131,15 @@ export function transfer(snapshot: GameSnapshot, from: ItemSource, to: ItemSourc
     return canTarget(snapshot, { tool: to }, from)
       ? { type: "StoreItem", container: itemLocation(to), source: itemLocation(from) } : undefined;
   }
-  if (from.kind !== "equipment" && targeted(item) && isGear(target) && !capacity(item)) {
+  if (snapshot.journey?.form) {
+    if (from.kind==="equipment" || to.kind==="equipment") return;
+    if (to.kind==="floor" && from.kind==="bag") return target ? {type:"ExchangeFloor",slot:from.slot} : dropCommand(from);
+    if (from.kind==="floor" && to.kind==="bag") return target ? {type:"ExchangeFloor",slot:to.slot} : {type:"PickUp",to:to.slot};
+    if (from.kind==="bag" && to.kind==="bag") return {type:"MoveItem",from:from.slot,to:to.slot};
+    return;
+  }
+  if (from.kind!=="equipment" && item.effect?.type==="identify" && target?.unknown) return toolCommand(from,to,true);
+  if (from.kind !== "equipment" && targeted(item) && isGear(target) && !capacity(item) && item.effect?.type!=="identify") {
     return upgradedPlus(item, target) !== undefined ? { type: "ImproveItem", tool: itemLocation(from), target: itemLocation(to) } : undefined;
   }
   if (to.kind === "equipment") return item.category === to.slot ? useCommand(from) : undefined;
@@ -141,7 +165,7 @@ export function dragOperation(snapshot: GameSnapshot, from: ItemSource, to: Item
   const held = sourceItem(snapshot, from);
   const target = sourceItem(snapshot, to);
   if (!held || held.id === target?.id) return;
-  if (from.kind !== "equipment" && held.effect?.type === "fuse" && isGear(target)) {
+  if (!snapshot.journey?.form && from.kind !== "equipment" && held.effect?.type === "fuse" && isGear(target)) {
     return canTarget(snapshot, { tool: from }, to)
       ? { kind: "fusion", tool: from, label: "合成 · 素材を選ぶ" }
       : { kind: "blocked", label: target.category === "weapon" ? "武器がもう1つ必要" : "防具がもう1つ必要" };
@@ -155,7 +179,12 @@ export function dragOperation(snapshot: GameSnapshot, from: ItemSource, to: Item
   }
   const action = { kind: "apply", command } as const;
   switch (command.type) {
-    case "StoreItem": return { ...action, label: "収納" };
+    case "MoveItem": {
+      const count = mergeCount(held,target);
+      return {...action,label:count ? "まとめる ＋"+count+"本" : target ? "入れ替え" : "移動"};
+    }
+    case "StoreItem": return { ...action, label: target && changesItem(target,held) ? "変化を確認" : "収納" };
+    case "IdentifyItem": return {...action,label:"識別 · 1回行動",spends:true};
     case "ImproveItem": return { ...action, label: `強化 +${held.effect!.amount} · 1回行動`, spends: true };
     case "UseFloor":
     case "UseItem": return { ...action, label: "装備" };

@@ -1,3 +1,4 @@
+import { holyWater } from "./discovery";
 import { incapacitated, isStatus } from "./status";
 import { EFFECT_RULES } from "./itemRules";
 import type { ContentCatalog } from "./content";
@@ -161,6 +162,8 @@ export class PlaytestBot {
 
   choose(snapshot: GameSnapshot): GameCommand {
     const player = snapshot.player;
+    if (snapshot.journey?.form) return { type: "Revert" };
+    const town = snapshot.journey?.area.peace || snapshot.journey?.area.court;
     const stats = player.stats;
     if (!stats) return { type: "Wait" };
     const blocked = (position: Position) => {
@@ -168,6 +171,8 @@ export class PlaytestBot {
       return !tileId || this.catalog.tiles.get(tileId)?.blocks !== false;
     };
     const canStep = (from: Position, to: Position) => clearStep(from, to, (cell) => !blocked(cell));
+    const enter = (from: Position, to: Position) => canStep(from,to) &&
+      !(town && snapshot.journey?.people.some(p=>p.x===to.x && p.y===to.y));
     // Only what stands next to the player blocks a path: farther enemies move, may be out of sight, and are fought on the way.
     const occupied = (position: Position) =>
       chebyshevDistance(position, player.position) === 1 &&
@@ -190,9 +195,8 @@ export class PlaytestBot {
       const slot = slotOf(suitable);
       if (slot >= 0) return { type: "UseItem", slot };
       if (!stored.some(suitable)) return;
-      if (snapshot.inventory.length >= snapshot.bagSize) return storeSpare();
       const index = snapshot.inventory.findIndex(item => item.contents?.some(suitable));
-      return { type: "TakeItem", container: slotOfIndex(snapshot, index), index: snapshot.inventory[index].contents!.findIndex(suitable) };
+      return { type: "UseStored", container: slotOfIndex(snapshot, index), index: snapshot.inventory[index].contents!.findIndex(suitable) };
     };
     const bonus = (item: InventoryItem | undefined, stat: "attack" | "defense") => (item ? (item[stat] ?? 0) + item.plus : -1);
     const visibleEnemies = snapshot.entities.filter(
@@ -299,6 +303,21 @@ export class PlaytestBot {
         if (direction) return direction === player.facing ? { type: "Throw", slot: herb } : { type: "Turn", direction };
       }
     }
+    if (visibleEnemies.length) {
+      const water = slotOf(holyWater);
+      if (water >= 0) {
+        const direction = [player.facing,...DIRECTIONS].find(dir=>{
+          const target=visibleFlight(snapshot,dir).target;
+          return target && this.catalog.entities.get(target.definitionId)?.monster?.undead;
+        });
+        if (direction) return direction===player.facing ? {type:"Throw",slot:water} : {type:"Turn",direction};
+      }
+      const wand = slotOf(item=>item.group==="staff" && !!item.program?.includes("use/line/damage/"));
+      if (wand>=0 && (health < .6 || !adjacent.length)) {
+        const direction = [player.facing,...DIRECTIONS].find(dir=>visibleFlight(snapshot,dir).target);
+        if (direction) return direction===player.facing ? {type:"UseItem",slot:wand} : {type:"Turn",direction};
+      }
+    }
     if (adjacent.length > 0) {
       const target = adjacent.reduce((weakest, enemy) => ((enemy.stats?.hp ?? 0) < (weakest.stats?.hp ?? 0) ? enemy : weakest));
       return faceAndAttack(player, target);
@@ -319,6 +338,19 @@ export class PlaytestBot {
       return command;
     }
     if (health < restUnder && visibleEnemies.length === 0 && !starving) return { type: "Wait" };
+    // Discoveries use only the same hints as the bag. Never look up a hidden item by its row.
+    if (!visibleEnemies.length && !starving) {
+      const unknown = slotOf(item=>!!item.unknown);
+      if (unknown>=0) {
+        const tool = slotOf(item=>item.effect?.type==="identify");
+        if (tool>=0) return {type:"IdentifyItem",tool,target:unknown};
+        const pouch = slotOf(item=>item.storage==="identify" && capacity(item)>(item.contents?.length??0));
+        if (pouch>=0) return {type:"StoreItem",container:pouch,source:unknown};
+        // Try a potion or scroll somewhere quiet, away from an encounter.
+        const experiment = slotOf(item=>!!item.unknown && (item.category==="scroll" || item.category==="herb"));
+        if (experiment>=0 && health>=.65) return {type:"UseItem",slot:experiment};
+      }
+    }
     const reveal = use(["reveal"]);
     if (reveal) return reveal;
 
@@ -329,7 +361,8 @@ export class PlaytestBot {
       const item = entity.item;
       if (fitsStack(entity)) return true;
       if (trip && item) {
-        if (item.group==="key" || item.group==="device" || item.group==="storage") return false;
+        if (item.group==="storage") return item.storage==="identify" && !copies(entity.definitionId);
+        if (item.group==="key" || item.group==="device") return false;
         if (item.group==="accessory") return !trip.accessory;
         if (item.group==="staff" || item.effect?.type==="invoke" && !item.program?.includes("/eat/")) return false;
       }
@@ -361,7 +394,7 @@ export class PlaytestBot {
       const chosen = snapshot.entities.find((entity) => entity.id === this.itemTarget && entity.kind === "item" && wanted(entity));
       for (const item of chosen ? [chosen, ...items] : items) {
         if (snapshot.inventory.length >= snapshot.bagSize && !fitsStack(item)) continue;
-        const step = findFirstStep(player.position, item.position, canStep, (position) => !occupied(position), 2000);
+        const step = findFirstStep(player.position, item.position, enter, (position) => !occupied(position), 2000);
         if (step) {
           this.itemTarget = item.id;
           return move(player.position, step);
@@ -374,10 +407,10 @@ export class PlaytestBot {
     if (trip?.bossId && snapshot.onStairs) return { type: "Wait" };
     const stairs = this.findExploredGoal(snapshot);
     if (stairs) {
-      const step = findFirstStep(player.position, stairs, canStep, (position) => !occupied(position), 20000);
+      const step = findFirstStep(player.position, stairs, enter, (position) => !occupied(position), 20000);
       if (step) return move(player.position, step);
     }
-    const frontier = stepTowardUnexplored(snapshot, canStep, occupied);
+    const frontier = stepTowardUnexplored(snapshot, enter, occupied);
     return frontier ? move(player.position, frontier) : { type: "Wait" };
   }
 

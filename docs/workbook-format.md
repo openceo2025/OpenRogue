@@ -87,6 +87,28 @@ The workshop shows compatible verbs. `friend` heals the friendly actor in front.
 - `guard/attacker/damage/5/30` gives a shield a 30% retaliation chance. Reflected damage cannot trigger recursive retaliation.
 - `use/self/eat/30|use/self/shape/24` on item 112 feeds and transforms the player. Set a starting `sourceNo` and put `{enemy}` in the name. A monster dropping meat supplies its own number. The instance keeps its source separately from its upgrades and charges.
 
+### Identification, affinities and storage (engine 0.18)
+
+These optional format 4 columns are read by header name. A missing or empty column keeps the earlier behavior. An invalid value rejects the affected row. The workshop and spreadsheet use the same keys.
+
+- Set `scenarios.unidentified` to `TRUE` to shuffle the names and art of items with an `alias`. Each group (or category without a group) gets a separate shuffle based on the adventure seed. This consumes no combat or floor rolls. A new seed can give the same name to a different item. Identification is per record for the rest of the adventure, including copies on the floor or in storage. The built-in campaign and shaft enable this option.
+- Using an item with an observable effect or wearing an accessory identifies it. The `identify` effect and the `identify` storage power reveal one selected unknown type. A merchant can appraise one for 30 gold while the account is settled. Identification does not carry into another adventure.
+- Valid elements are `fire`, `ice`, `storm`, `wind`, `earth`, `water`, `holy` and `shadow`. Weakness multiplies damage by 1.5. Resistance or armor matching the incoming element halves it once and takes priority over weakness. Round down, keeping at least 1 for a positive attack. A transformed hero uses the monster's affinities. Throwing a healing herb with `element=holy` at an `undead` target bypasses evasion and deals its remaining HP. Living enemies receive the usual healing on a hit.
+- Visual choices are `scan`, `atlas`, `bolt`, `nova`, `ember`, `frost`, `breeze`, `sleep`, `haste`, `slow`, `confusion`, `seal`, `quake`, `tide`, `heal`, `blessing`, `warp` and `sight`. A visual changes presentation only. For example, `use/self/detect/8` searches for traps and `visual=scan` displays rings, even if there is nothing new to find. The workshop previews the same animation as the field.
+
+| `items.storage` for `effect=store` | On insertion | `fuel` |
+| --- | --- | --- |
+| empty or `keep` | Store the item unchanged | empty |
+| `identify` | Reveal an unknown type | empty |
+| `sort` | Merge ammunition and sort the contents | empty |
+| `change` | Replace the item with another random record, excluding keys and containers. The interface asks first. | 1–99 |
+| `heal`, `meal` | Restore up to 30 HP or 20 fullness respectively | 1–99 |
+| `arrows`, `recharge` | Add 5 projectiles or 2 charges respectively, up to 99 | 1–99 |
+| `forge`, `master` | Upgrade a weapon or armor by 1 or 2 respectively | 1–99 |
+| `copy` | Duplicate an uncharged herb, scroll or food if there is another free space. Keys are excluded. | 1–99 |
+
+The container spends one unit of fuel only when the power works. Spent containers continue to store items. Taking an object out never invokes the power. `UseStored` can act on an entry in a carried or underfoot container, with optional target and material positions for tools. Swapping a weapon or armor returns the previous gear to that entry. An accessory must occupy a bag slot to be worn. Selling the container pays the sum of its own sale price and its contents. The player confirms packed sales and removal of a worn accessory.
+
 ## What an Override Replaces
 
 An override workbook uses the same sheet names. Each of these parts replaces the part with the same number in the default workbook on its own:
@@ -172,6 +194,7 @@ A field sheet.
 | `player` | yes | Player number |
 | `goalTile` | yes | Tile number of the stairs. Taking them from a floor leads to the next floor, or clears the scenario on the last floor. |
 | `listed` | no | `TRUE` offers the scenario on the title screen. Empty means `FALSE`. The `startScenario` of the game sheet is always offered as a main choice. An opening court takes priority in the interface. |
+| `unidentified` | no | `TRUE` enables per-run disguises on rows with an `alias`. Defaults to `FALSE`. |
 
 Every scenario needs its floors in the `floors` sheet.
 
@@ -244,7 +267,7 @@ A field sheet with the hand-drawn layout of a map.
 | `bagSize` | no | How many items the bag holds, 1–40, or 20 when empty |
 | `weapon` | no | Item number of the weapon equipped at the start; the item's category must be `weapon` |
 | `armor` | no | Item number of the armor equipped at the start; the item's category must be `armor` |
-| `fullness` | no | The most fullness, 1–9999, which a run starts with. Empty: the player never gets hungry. |
+| `fullness` | no | Starting fullness and initial maximum, 1–255. Leave empty to disable hunger. |
 | `hungerTurns` | no | Turns to lose 1 fullness, 1–1000, or 10 when empty. Used only with `fullness`. |
 | `art` | no | Number of another player whose drawing this player uses (see [Borrowed Drawings](#borrowed-drawings)) |
 | `colors` | with `art` | Palette key swaps for the borrowed drawing, such as `b>r c>o` |
@@ -265,6 +288,9 @@ A field sheet with the hand-drawn layout of a map.
 | `dropChance` | with `drop` | Chance of leaving the drop, 1–100 percent |
 | `accuracy` | no | Chance that its attacks hit the player, 1–100 percent, or 100 when empty |
 | `evasion` | no | Chance that the player's attacks miss it, 0–99 percent, or 0 when empty |
+| `element` | no | Element of attacks. An empty field gives neutral damage. |
+| `weak`, `resist` | no | One weakness and one resistance. They cannot name the same element. |
+| `undead` | no | `TRUE` makes this enemy vulnerable to purification by thrown holy water. |
 | `art` | no | Number of another enemy whose drawing this enemy uses (see [Borrowed Drawings](#borrowed-drawings)) |
 | `colors` | with `art` | Palette key swaps for the borrowed drawing, such as `b>r c>o` |
 
@@ -278,19 +304,24 @@ Every enemy attacks the player when it is next to them and not cut off by a wall
 | `name` | yes | Text, up to 60 characters |
 | `category` | no | `consumable` (when empty), `herb`, `scroll`, `food`, `ammo`, `weapon`, or `armor` |
 | `effect` | consumable, herb, scroll, food | One of the effects below |
-| `amount` | depends | 1–99 turns for a status, 1–99 points for `fuse`, 1–8 slots for `store` and 1–999 for other numeric effects. Leave empty for `teleport` and `reveal`. |
+| `amount` | depends | 1–99 turns for a status, 1–99 points for `fuse`, 1–8 slots for `store` and 1–999 for other numeric effects. Leave empty for `teleport`, `reveal`, `identify` and `invoke`. |
 | `attack` | weapon or ammo | Weapon bonus while equipped (0–99) or damage per projectile (1–99) |
 | `critical` | no | Weapons only: extra chance of a critical hit, 0–50 percent |
 | `defense` | armor | Defense bonus while equipped, 0–99 |
 | `count` | no | Ammo only. 1–99 per bundle, default 1. Older sheets can omit the column. |
 | `description` | no | Flavor text shown when the item is inspected, up to 200 characters |
+| `element` | no | Element of damage or of the damage the armor resists. |
+| `alias` | no | A temporary name of up to 32 characters for a herb, scroll, staff or accessory. Leave blank for targeted tools, storage, names containing `{enemy}` and always-known items. |
+| `visual` | no | One visual key from the list above. Scrolls default to `nova`. |
+| `storage`, `fuel` | depends | Only with `effect=store`. Choose a power and supply fuel only for limited powers. |
+| `capacityGain` | no | Only with `effect=food`. Raise maximum fullness by 1–255 before eating, capped at 255. |
 | `art` | no | Number of another item whose drawing this item uses (see [Borrowed Drawings](#borrowed-drawings)) |
 | `colors` | with `art` | Palette key swaps for the borrowed drawing, such as `b>r c>o` |
 
 A cell that belongs to another category, such as `effect` on a weapon, is a mistake.
 
 Throwing costs one action. A projectile travels in one of eight directions, up to 10 cells, stopping
-at walls, blocked corners or the first enemy. The enemy's `evasion` applies. A hit consumes the object.
+at walls, blocked corners or the first enemy. The enemy's `evasion` applies except when purifying undead with holy water. A hit consumes the object.
 An evaded or blocked shot lands at the closest reachable free spot (excluding stairs) if one exists.
 An `ammo` shot consumes one unit, deals its `attack` in damage and ignores defense.
 Bundles of the same record combine on pickup only when the total fits in 99 units.
@@ -308,11 +339,12 @@ ordinary `consumable` records and unread scrolls. Unequip worn gear before throw
 | `armorUp` | Adds `amount` to the chosen armor in the bag, on the ground or in use. |
 | `fuse` | Combine two weapons or two pieces of armor. Keep the first item’s name and critical chance. Use the higher base attack or defense, both upgrade bonuses and `amount` (1–99). Consume the second item and tool only on confirmation. |
 | `store` | Reusable storage for `amount` items (1–8). An ammunition bundle uses one space. Storage cannot be nested. A loaded container cannot be thrown. Its contents follow it when dropped, exchanged or carried downstairs. |
+| `identify` | Choose an unknown item in the bag or underfoot. Consume the scroll and one action on success. |
 | `invoke` | Runs the validated item blocks. See Item groups and effect blocks above. |
 | `teleport` | Moves the player to a random empty tile at least 8 steps away |
 | `blast` | Deals `amount` damage to every enemy the player can see, ignoring defense |
 | `reveal` | Marks the whole floor as explored |
-| `food` | Restores `amount` fullness, up to the player's `fullness`. A player without fullness just eats it. |
+| `food` | Restores `amount` fullness, up to the current maximum. A player without fullness just eats it. |
 | `sleep` | No actions, even when hit |
 | `paralyze` | No actions until hit for damage or the effect expires. Hunger and misses do not break it. |
 | `confuse` | Movement, attacks and throws use a direction chosen by the seeded random stream. A blocked move still costs an action. |
@@ -419,7 +451,9 @@ These rules are fixed in the engine and apply to every workbook:
 - **Bag and equipment:** the player carries as many items as the player's `bagSize` (20 when empty) and has one weapon slot and one armor slot. Items are picked up by walking onto them. Equipping swaps the bag item with whatever was equipped.
 - **Items underfoot** — Floor items follow the same use costs as carried ones. Taking an item into a free slot, consuming it or putting an item down costs one action. Swapping it with a bag item or equipping it costs no time. Equipping from the floor leaves the old gear there.
 - **Targeted tools** — `ImproveItem` and `FuseItems` consume the tool on success. Gear can be in the bag, equipped or underfoot. The base stays in place. The other piece is consumed even if equipped. `StoreItem` moves an item into a container in the bag or on the floor. `TakeItem` returns it to the bag, stacking ammunition when possible.
-- **Ammunition** — `SelectAmmo` chooses a bundle by its current bag position. The selection follows the item through sorting, rearrangement and suspension. If that bundle leaves the bag, the next available bundle in slot order is selected.
+- **Ammunition** — `SelectAmmo` chooses a bundle by its current bag position. The selection follows the item through sorting, rearrangement and suspension. Moving a bundle onto another of the same record and upgrade fills the destination to 99 and leaves excess in the original slot. Sorting consolidates bundles too. When a selected bundle is used up in a merge, selection follows the receiving bundle. When it leaves the bag otherwise, selection goes to the next available bundle.
+- **Standing and walking** — On `peace` or `court` floors, residents occupy their tile and walking into one costs no action. Other floors let the player swap places with a friendly actor. A touch on an adjacent, reachable enemy sends the normal turn and attack commands.
+- **Forms** — Transformed players may move, collect, exchange, drop and rearrange items or take them from storage. Revert for free to use items, activate powered storage, equip gear or throw.
 - **Stairs** — Stepping onto the goal tile costs one action and stops there. The separate descent command advances to the next turn on the new floor without an intervening enemy phase. On the last floor it ends the adventure. The game asks first unless the player turns off confirmation.
 
 ## How the Override Workbook Is Applied

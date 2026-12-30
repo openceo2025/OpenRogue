@@ -45,7 +45,7 @@ function write(cells: CellUpdates, rows: Clause[]) {
   cells.program = rows.map((c) => [c.trigger, c.target, c.verb, c.value, c.chance].join("/")).join("|");
   if (rows.some((c) => c.trigger === "use") || cells.group === "accessory") {
     cells.effect = "invoke";
-    delete cells.amount;
+    for(const field of ["amount","storage","fuel","capacityGain"]) delete cells[field];
   }
   if (rows.some((c) => c.verb === "shape")) cells.sourceNo ??= 4;
   if (rows.some((c) => c.verb === "trap")) cells.trapNo ??= 1;
@@ -63,12 +63,12 @@ export function blockAction(cells: CellUpdates, action: string, index = 0) {
       description: "食べると素材になった魔物に変身する。",
       program: "use/self/eat/30|use/self/shape/24",
     });
-    for (const k of ["charges", "attack", "defense", "amount", "count", "critical", "trapNo"]) delete cells[k];
+    for (const k of ["charges", "attack", "defense", "amount", "count", "critical", "trapNo","fuel","alias","capacityGain","storage","visual","element"]) delete cells[k];
     return;
   }
   if (action === "key") {
     Object.assign(cells, { category: "consumable", group: "key", effect: "invoke", program: "use/self/unlock/1" });
-    for (const k of ["charges", "attack", "defense", "amount", "count", "critical", "trapNo"]) delete cells[k];
+    for (const k of ["charges", "attack", "defense", "amount", "count", "critical", "trapNo","fuel","alias","capacityGain","storage","visual","element"]) delete cells[k];
     return;
   }
   if (action === "add" && rows.length < 4) {
