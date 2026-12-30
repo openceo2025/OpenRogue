@@ -1,4 +1,4 @@
-import { VISITS, MAX_BAG_SIZE, MAX_STORAGE, type GameCommand } from "./gameProtocol";
+import { HAND_COMMANDS, VISITS, MAX_BAG_SIZE, MAX_STORAGE, type GameCommand } from "./gameProtocol";
 import type { Direction, EquipmentSlot, ItemLocation, LooseItem } from "./types";
 
 /**
@@ -39,6 +39,17 @@ export class CommandCodeError extends Error {
 /** The token of one command, without the version prefix. */
 export function encodeCommand(command: GameCommand): string {
   switch (command.type) {
+    case "Lift":
+    case "SetDown":
+    case "BagHand":
+    case "ThrowHand":
+    case "HarvestTrap":
+    case "BuyHand":
+    case "ReturnHand":
+    case "ReturnGoods":
+    case "OpenDoor":
+    case "FootMode":
+      return "Z"+slotCharacter(HAND_COMMANDS.indexOf(command.type),HAND_COMMANDS.length);
     case "ChooseHero":
       if (!Number.isInteger(command.no) || command.no < 1 || command.no > 255) throw new CommandCodeError("Unknown hero.");
       return "H" + command.no.toString(16).padStart(2, "0");
@@ -124,6 +135,9 @@ export function decodeTokens(tokens: string): GameCommand[] {
     if (marker === "H" && /^[0-9a-f]{2}$/.test(tokens.slice(index+1, index+3)) && tokens.slice(index+1,index+3) !== "00") {
       commands.push({type:"ChooseHero", no:parseInt(tokens.slice(index+1,index+3), 16)});
       index += 3;
+    } else if (marker === "Z") {
+      commands.push({type:HAND_COMMANDS[readSlot(tokens,index+1,HAND_COMMANDS.length)]});
+      index+=2;
     } else if (marker === "V") {
       commands.push({type:"Visit", index:readSlot(tokens,index+1,4), action:VISITS[readSlot(tokens,index+2,VISITS.length)], slot:readSlot(tokens,index+3)});
       index += 4;

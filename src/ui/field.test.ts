@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { GameEngine } from "../core/GameEngine";
 import { enemy, loadTestContent, smallGrid, withChanges } from "../core/fixtures/testWorkbooks";
 import { criticalDamage, strikeRange } from "../core/melee";
-import { contacts, nextTarget } from "./field";
+import { attackPreview, contacts, nextTarget } from "./field";
 
 function game() {
   const defaults = withChanges((book) => {
@@ -13,6 +13,18 @@ function game() {
 }
 
 describe("field contacts", () => {
+  it("lights the actual floor squares in reach, never a wall or a remembered square", () => {
+    const s=game().snapshot();
+    s.equipment.weapon={id:"w",definitionId:"item-037",artKey:"item-037",name:"槍",plus:0,category:"weapon",pattern:"spear"};
+    expect(attackPreview(s,"east").map(t=>t.at)).toEqual([{x:2,y:1},{x:3,y:1}]);
+    s.visible[1]="01100";
+    expect(attackPreview(s,"east").map(t=>t.at)).toEqual([{x:2,y:1}]);
+    s.map.cells[1][2]="tile-002";
+    expect(attackPreview(s,"east")).toEqual([]);
+    s.equipment.weapon.pattern="circle";
+    expect(attackPreview(s).map(t=>t.at)).toEqual([{x:1,y:2}]);
+  });
+
   it("cycles only adjacent targets with free turns, without rolling attacks", () => {
     const engine = game();
     const before = engine.snapshot();
@@ -63,6 +75,22 @@ describe("field contacts", () => {
     snapshot.entities.push({ ...right.enemy, id: "nearby", position: { x: 2, y: 1 } });
     expect(contacts(snapshot).find(e => e.distance === 2)?.aimable).toBe(false);
     expect(nextTarget(contacts(snapshot))?.enemy.id).toBe("nearby");
+  });
+
+  it("accounts for defensive marks after criticals and for surviving one full-HP blow", () => {
+    const s=game().snapshot();
+    s.combat.defense=0;
+    const worst=criticalDamage(strikeRange(6,0).max)-2;
+    s.equipment.armor={id:"a",definitionId:"item-015",artKey:"item-015",name:"盾",plus:0,category:"armor",seal:"guard"};
+    s.player.stats!.hp=worst*2;
+    expect(contacts(s)[0].danger).toBe(true);
+    s.player.stats!.hp++;
+    expect(contacts(s)[0].danger).toBe(false);
+    s.equipment.armor.seal="sturdy";
+    s.player.stats!.hp=s.player.stats!.maxHp=3;
+    expect(contacts(s)[0].danger).toBe(true);
+    for(const e of s.entities)if(e.kind==="enemy")e.speed=1;
+    expect(contacts(s)[0].danger).toBe(false);
   });
 
   it("does not turn to a lone enemy that is already targeted", () => {

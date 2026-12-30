@@ -92,8 +92,9 @@ export class SuspendStore {
         || typeof engineVersion !== "string" || typeof contentHash !== "string") throw new Error("Invalid save.");
       const { prior } = meta;
       if (prior !== undefined && (!prior || !Number.isSafeInteger(prior.count) || prior.count < 0 || prior.count > MAX_SESSION_COMMANDS
-        || (prior.fieldAt !== undefined && (!Number.isSafeInteger(prior.fieldAt) || prior.fieldAt < 0 || prior.fieldAt > (prior.kingdomAt ?? prior.count)))
-        || (prior.kingdomAt !== undefined && (!Number.isSafeInteger(prior.kingdomAt) || prior.kingdomAt < 0 || prior.kingdomAt > prior.count))
+        || (prior.fieldAt !== undefined && (!Number.isSafeInteger(prior.fieldAt) || prior.fieldAt < 0 || prior.fieldAt > (prior.kingdomAt ?? prior.discoveryAt ?? prior.count)))
+        || (prior.kingdomAt !== undefined && (!Number.isSafeInteger(prior.kingdomAt) || prior.kingdomAt < 0 || prior.kingdomAt > (prior.discoveryAt ?? prior.count)))
+        || (prior.discoveryAt !== undefined && (!Number.isSafeInteger(prior.discoveryAt) || prior.discoveryAt < 0 || prior.discoveryAt > prior.count))
         || typeof prior.hash !== "string" || !/^[a-f0-9]{8}$/.test(prior.hash))) throw new Error("Invalid historical rules.");
       const identity = { scenarioId, seed, engineVersion, contentHash, ...(prior && { prior }) };
       if (version === 1 && typeof meta.before === "string") {

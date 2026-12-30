@@ -7,6 +7,7 @@ import type { ContentCatalog } from "../core/content";
 import type { GameSnapshot, Position, EntityDefinition, FloorDefinition } from "../core/types";
 import type { ArtLibrary } from "./art";
 import { escapeHtml as h } from "./html";
+import { counter, inside } from "../core/market";
 import "./kingdom.css";
 
 export type KingdomModal =
@@ -97,7 +98,7 @@ export function neighbors(snapshot: GameSnapshot) {
   const front = { x: player.position.x + delta.x, y: player.position.y + delta.y };
   return (j?.people ?? [])
     .map((p, index) => ({ p, index }))
-    .filter(({ p }) => nextTo(snapshot, p))
+    .filter(({ p,index }) => (j?.shop?.staff[0]===index && counter(j.shop,player.position)) || nextTo(snapshot, p))
     .sort(
       (a, b) =>
         Number(positionsEqual(b.p, front)) - Number(positionsEqual(a.p, front)) ||
@@ -169,6 +170,7 @@ export function visitHtml(
     return `${header}${receipt}
     <div class="king-done"><button type="button" class="primary-button" data-action="close-modal">${npc.role === "king" ? "使命を受けて出発" : "ありがとう"}</button></div>`;
   const chance = escapeChance(bio?.rank ?? 1, j.trait === "stealth" ? (j.bonus ?? 1) : 0);
+  const market=j.shop?.staff.includes(index)?j.shop:undefined;
   const canPay = j.debt && j.keeper === index;
   const full = s.inventory.length >= s.bagSize;
   const inspected = modal.inspect !== undefined && !sell ? npc.offers[modal.inspect] : undefined;
@@ -205,7 +207,7 @@ export function visitHtml(
       ${library.spriteHtml(item.artKey, "item", 34)}<span>${h(item.name)}<small>${item.price} G</small>
         ${item.pass ? `<small class="shop-perk">${item.locked ? "要 " + h(item.pass) : "限定品 · 提示のみ"}</small>` : ""}</span></button>
       <button type="button" data-action="buy" data-index="${i}" ${item.locked || full || item.price > j.gold ? "disabled" : ""}>買う</button>
-      <button type="button" class="credit" data-action="credit" data-index="${i}" ${item.locked || full || (j.debt && !canPay) ? "disabled" : ""}>後払い</button></li>`,
+      <button type="button" class="credit" data-action="credit" data-index="${i}" ${item.locked || full || (j.debt && !canPay) || (market&&!inside(market,s.player.position)) ? "disabled" : ""}>後払い</button></li>`,
         );
   return `${header}
     <div class="shop-tabs"><div class="king-switch">
@@ -215,10 +217,11 @@ export function visitHtml(
     ${preview || (!sell ? '<div class="shop-advice">品名をタップで効果を表示　品数 ' + npc.offers.length + "</div>" : "")}
     <ul class="shop-list">${rows.join("") || "<li>品物がありません</li>"}</ul>
     ${receipt}
-    <p class="shop-bill${j.debt ? " owes" : ""}">後払いで3マス離れると盗みになります。<br>店主 Lv.${bio?.rank ?? 1}　気づかれずに逃げる確率 ${chance}%</p>
+    <p class="shop-bill${j.debt ? " owes" : ""}">${market?`店主 Lv.${bio?.rank??1}　${market.staff.length}人 · 緑が全員の死角<br>値札の上で「持つ」。バッグに入れると出口をふさぎます。`:`後払いで3マス離れると盗みになります。<br>店主 Lv.${bio?.rank ?? 1}　気づかれずに逃げる確率 ${chance}%`}</p>
     <div class="shop-bottom">
       ${canPay ? `<button type="button" data-action="pay" class="primary-button" ${j.debt! > j.gold ? "disabled" : ""}>${j.debt} G を精算</button>` : ""}
-      <button type="button" data-action="close-modal" class="secondary-button">${j.debt ? "未払いで閉じる" : "店を出る"}</button>
+      ${market && canPay ? '<button type="button" class="secondary-button" data-action="return-goods">返品</button>' : ""}
+      <button type="button" data-action="close-modal" class="secondary-button">${j.debt ? "閉じる" : market?"買い物を終える":"店を出る"}</button>
     </div>`;
 }
 
@@ -330,7 +333,9 @@ export function journalHtml(s: GameSnapshot, catalog: ContentCatalog, library: A
         : ""
     }
     ${boss ? `<p class="shop-bill owes">${h(boss.name)}を倒すと階段が開きます。階段で待つと主が近づいてきます。</p>` : ""}
-    ${j.cache ? `<p class="shop-bill">${j.opened ? "宝箱を開けました。" : h(j.cacheKey ?? "鍵") + "で開く宝箱があります。開けなくても進めます。"}</p>` : ""}
+    ${j.shop ? `<p class="shop-bill">この階に道具屋があります。店主は${j.shop.staff.length}人。緑の床が全員の死角です。</p>` : ""}
+    ${j.vault ? `<p class="shop-bill">${j.vault.opened?"宝物庫の扉を開けました。":"この階に任意の宝物庫があります。宝の鍵かシーフの技で開けられます。"}</p>` : ""}
+    ${j.cache || j.vault ? `<p class="shop-bill">${j.vault ? "宝物庫の扉" : "宝箱"}　${j.opened ? "解錠済み" : j.lockpick ? "鍵なしで解錠できます。" : h(j.cacheKey ?? "鍵") + "で開けます。開けずに進むこともできます。"}</p>` : ""}
     <div class="journal-actions">
       ${neighborsHere.join("")}
       ${nearCache(s) ? '<button type="button" data-action="cache">宝箱を開ける</button>' : ""}

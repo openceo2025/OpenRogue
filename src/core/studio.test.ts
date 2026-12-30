@@ -7,6 +7,8 @@ import { commitTile,commitEncounters,commitRecord, editableDrawing, entityCells,
 import type { EntityKind } from "./types";
 import { parseFods, writeFods } from "./workbook/fods";
 import { recordId } from "./workbook/records";
+import { setFloor, setRow } from "./workbook/edit";
+import { loadGameContent } from "./content";
 
 const sources: StudioSources = {
   defaults: { text: readFileSync("public/content/default/default.fods", "utf8"), source: "default.fods", baseUrl: "content/default/" },
@@ -24,6 +26,55 @@ function clone(project: Project, kind: EntityKind, no: number, fields = {}) {
 }
 
 describe("the workbook-backed creator studio", () => {
+  it("round trips attack shapes, innate and tool seals, a lockpicker and the floor's shop and vault", () => {
+    let project = startProject(sources);
+    for (const [kind, number, changes] of [
+      ["item", 37, { pattern:"circle", seal:"drain", element:"storm" }],
+      ["item", 195, { imprint:"quick" }],
+      ["item", 239, { program:"use/self/curse/1" }],
+      ["player", 3, { lockpick:true }],
+    ] as const) {
+      const def = project.content.catalog.entities.get(recordId(kind,number))!;
+      project = commitRecord(project, { kind, number, cells: { ...entityCells(def), ...changes } });
+    }
+    const id = "scenario-004";
+    const original = project.content.catalog.scenarios.get(id)!.floors;
+    const { enemies, items, enemySpawns, itemSpawns } = original[3];
+    project = commitEncounters(project,id,4,4,{ enemies, items:items+1, enemySpawns, itemSpawns });
+    const { content } = startProject(sources,exportProject(project));
+    const { catalog } = content;
+    expect(content.report.fallbacks).toEqual([]);
+    expect(catalog.entities.get("item-037")?.item).toMatchObject({pattern:"circle",seal:"drain",element:"storm"});
+    expect(catalog.entities.get("item-195")?.item?.imprint).toBe("quick");
+    expect(catalog.entities.get("item-239")?.item?.program).toBe("use/self/curse/1");
+    expect(catalog.entities.get("player-003")?.person?.lockpick).toBe(true);
+    const edited=catalog.scenarios.get(id)!.floors;
+    expect(edited[3]).toEqual({...original[3],items:items+1});
+    expect(edited[3].vault).toBe(true);
+    expect(edited.filter(f=>f.assistant)).toEqual(original.filter(f=>f.assistant));
+    expect(edited[1].wares).toEqual(original[1].wares);
+  });
+
+  it("falls back by record for invalid equipment, bad keepers and malformed displays", () => {
+    const read=(book:ReturnType<typeof parseFods>)=>loadGameContent(sources.defaults,{...sources.override!,text:writeFods(book)});
+    const book=parseFods(sources.override!.text);
+    setRow(book,"items",37,{name:"違反",category:"weapon",attack:1,seal:"sturdy"});
+    setRow(book,"items",13,{name:"盾",category:"armor",defense:1,pattern:"spear"});
+    setRow(book,"items",10,{name:"試作の剣",category:"weapon",attack:5,pattern:"twin"});
+    setRow(book,"players",195,{...entityCells(startProject(sources).content.catalog.entities.get("player-195")!),
+      role:"villager",pass:undefined,special:undefined,stock:undefined});
+    setFloor(book,2,1,{cells:{map:1,enemies:0,items:0,shop:3,wares:"16,35"}});
+    setFloor(book,3,1,{cells:{map:1,enemies:0,items:0,shop:195,wares:"16,16"}});
+    const {catalog,report}=read(book);
+    const rejected=report.fallbacks.map(f=>f.id);
+    expect(rejected).toEqual(["item-013","item-037","player-195","scenario-002-floors","scenario-003-floors"]);
+    expect(report.fallbacks.every(f=>f.issues[0].cell)).toBe(true);
+    expect(catalog.entities.get("item-037")?.item?.pattern).toBe("spear");
+    expect(catalog.entities.get("item-010")?.name).toBe("試作の剣");
+    expect(catalog.entities.get("player-195")?.person?.role).toBe("merchant");
+    expect(catalog.scenarios.get("scenario-002")?.floors).toHaveLength(99);
+  });
+
   it("keeps a floor's drop rate when an encounter edit copies the whole scenario to an old override", () => {
     const book = parseFods(sources.override!.text);
     const floors = book.sheets.find(sheet => sheet.name === "floors")!;

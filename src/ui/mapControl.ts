@@ -35,7 +35,7 @@ export function slideDirection(snapshot: GameSnapshot, direction: Direction, hor
   for (const candidate of choices) {
     const d = DIRECTION_DELTAS[candidate];
     const at = { x: from.x + d.x, y: from.y + d.y };
-    if ((snapshot.journey?.area.peace || snapshot.journey?.area.court) && snapshot.journey.people.some(p=>positionsEqual(p,at))) continue;
+    if (snapshot.journey?.people.some(p=>(snapshot.journey?.area.peace || snapshot.journey?.area.court || p.facing) && positionsEqual(p,at))) continue;
     if (open(at) && !snapshot.entities.some(entity => entity.blocks && positionsEqual(entity.position, at)
         && snapshot.visible[at.y]?.[at.x] === "1")) return candidate;
   }

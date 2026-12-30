@@ -15,6 +15,7 @@ export const GROUPS = {
   storage: "収納具",
   device: "設置具",
   key: "キーアイテム",
+  treasure: "宝物",
 } as const;
 export const ROLES = {
   hero: "冒険者",
@@ -103,6 +104,7 @@ export interface Person {
   pass?: number;
   special?: number;
   gold?: number;
+  lockpick?: boolean;
   speech?: string;
   stock?: number[];
   gift?: number;
@@ -128,6 +130,13 @@ export interface Monster {
   flesh?: number;
 }
 export interface Programmable {
+  pattern?: import("./armory").Pattern;
+  seal?: import("./armory").Seal;
+  /** Applied to the target by an upgrade tool. */
+  imprint?: import("./armory").Seal;
+  etched?: import("./armory").Seal;
+  cursed?: boolean;
+  prey?: number;
   element?: import("./discovery").Element;
   visual?: import("./discovery").Visual;
   storage?: import("./discovery").BagPower;
@@ -160,6 +169,10 @@ export interface JourneyFloor {
   music?: number;
   key?: number;
   prize?: number;
+  shop?: number;
+  assistant?: number;
+  wares?: number[];
+  vault?: boolean;
   hazard?: number;
   scale?: number;
 }
@@ -183,7 +196,21 @@ export interface SoundDefinition {
   to: number;
   ms: number;
 }
+export type Look = "north" | "south" | "east" | "west";
+export interface Stall extends Position {
+  width:number;
+  height:number;
+  door:Position;
+}
+export interface Market extends Stall {
+  staff:number[];
+  posts:Position[];
+  goods:(Position & { id:string; no:number; price:number })[];
+  unpaid:string[];
+  question?:boolean;
+}
 export interface Resident extends Position {
+  facing?: Look;
   no: number;
   helped?: boolean;
   hp: number;
@@ -198,6 +225,10 @@ export interface Journey {
   gold: number;
   people: Resident[];
   traps: PlacedTrap[];
+  hand?: InventoryItem;
+  keepFloor?: boolean;
+  shop?: Market;
+  vault?: Stall & {opened?:boolean};
   bossId?: string;
   hero?: number;
   oath?: boolean;
@@ -208,6 +239,14 @@ export interface Journey {
   form?: number;
   formUntil?: number;
   silenceUntil?: number;
+  senseUntil?: number;
+  foodUntil?: number;
+  magicUntil?: number;
+  blindUntil?: number;
+  strengthLoss?: number;
+  hexNext?: number;
+  banished?: number[];
+  sanctuary?: Position & {until:number};
   lure?: Position & { until: number };
   thefts?: number;
   rescued?: number;
@@ -222,6 +261,7 @@ export interface JourneyView extends Journey {
   bonus?: number;
   rank?: number;
   profession?: string;
+  lockpick?: boolean;
   formName?: string;
   local: {
     no: number;
@@ -273,6 +313,34 @@ export const VERBS = {
   eat: "満腹度を増やす",
   cleanse: "状態異常を治す",
   silence: "足音を消す",
+  dread: "恐怖で逃がす",
+  dismiss: "特技を封じる",
+  morph: "別の魔物に変える",
+  siphon: "HPを吸収する",
+  butcher: "魔物を肉にする",
+  banish: "同じ魔物を追放する",
+  findFood: "食料を探す",
+  sense: "魔物を探す",
+  alarm: "魔物を呼び寄せる",
+  summon: "魔物を生み出す",
+  sober: "装備の呪いを解く",
+  curse: "装備を呪う",
+  confuseTouch: "次の一撃に混乱を宿す",
+  proof: "盾を防錆加工する",
+  recharge: "杖に魔力を補充する",
+  enchant: "装備中の武器を鍛える",
+  fortify: "装備中の盾を鍛える",
+  dispel: "近くの罠を消す",
+  light: "周囲の地形を照らす",
+  amnesia: "地図を忘れる",
+  sanctuary: "聖域を作る",
+  dig: "正面の壁を掘る",
+  blank: "何も起こさない",
+  slayer: "目の前の種族に特効を付ける",
+  findMagic: "魔法の道具を探知する",
+  blind: "視界を狭める",
+  weaken: "力を弱める",
+  grow: "レベルを1上げる",
 } as const;
 export type Trigger = keyof typeof TRIGGERS;
 export type Target = keyof typeof TARGETS;
@@ -284,7 +352,12 @@ export interface Clause {
   value: number;
   chance: number;
 }
-export const SELF_ACTIONS: Verb[] = ["shape", "reveal", "detect", "eat", "silence", "unlock"];
+export const SELF_ACTIONS: Verb[] = ["shape", "reveal", "detect", "eat", "silence", "unlock","findMagic","blind","weaken","grow",
+  "findFood","sense","alarm","summon","sober","curse","confuseTouch","proof","recharge","enchant","fortify","dispel","light","amnesia","sanctuary","dig","blank","slayer"];
+export const ENEMY_ACTIONS: Verb[] = ["push","pull","swap","dread","dismiss","morph","siphon","butcher","banish"];
+export const NO_AMOUNT:Verb[]=["warp","swap","reveal","trap","cleanse","unlock","morph","butcher","banish",
+  "alarm","summon","sober","curse","proof","amnesia","dig","blank","slayer","grow"];
+export const DURATIONS:Verb[]=["shape","sleep","confuse","slow","haste","paralyze","silence","lure","dread","dismiss","sense","findFood","confuseTouch","sanctuary","findMagic","blind"];
 export const FLOOR_ACTIONS: Verb[] = ["trap", "lure"];
 export const STATUS_ACTIONS: StatusType[] = ["sleep", "slow", "confuse", "paralyze", "haste"];
 export function verbsFor(target: Target): Verb[] {
@@ -292,7 +365,7 @@ export function verbsFor(target: Target): Verb[] {
   if (target === "friend") return ["heal"];
   return keysOf(VERBS).filter(
     (v) =>
-      !FLOOR_ACTIONS.includes(v) && (target === "self" ? !["push", "pull", "swap"].includes(v) : !SELF_ACTIONS.includes(v)),
+      !FLOOR_ACTIONS.includes(v) && (target === "self" ? !ENEMY_ACTIONS.includes(v) : !SELF_ACTIONS.includes(v)),
   );
 }
 export function targetsFor(trigger: Trigger): Target[] {
@@ -343,6 +416,8 @@ export function blockValue(c: Clause, group?: Group, who?: AbilityBonus) {
     spell || (c.verb === "shape" && who?.trait === "wild") || (c.verb === "heal" && who?.trait === "prayer")
       ? (who?.bonus ?? 1)
       : 0;
+  if (NO_AMOUNT.includes(c.verb)) return c.value;
+  if (DURATIONS.includes(c.verb) && c.verb!=="shape" && !STATUS_ACTIONS.includes(c.verb as StatusType)) return Math.min(99,c.value);
   if (STATUS_ACTIONS.includes(c.verb as StatusType)) return Math.min(99, c.value + Math.ceil(bonus / 4));
   if (c.verb === "push" || c.verb === "pull") return Math.min(10, c.value + bonus);
   return c.value + bonus;
@@ -362,7 +437,34 @@ export function describeClause(c: Clause, group?: Group, who?: AbilityBonus): st
   const units = value + "ターン";
   switch (c.verb) {
     case "unlock":
-      return "対応する宝箱を開ける。";
+      return "隣の宝箱か鍵の扉を開ける。";
+    case "dread": return lead+to+"を"+units+"逃げさせる。";
+    case "dismiss": return lead+to+"の特技を"+units+"封じる。";
+    case "morph": return lead+to+"を別の魔物に変える（守護者は除く）。";
+    case "siphon": return lead+to+"からHPを最大"+value+"吸い取る。";
+    case "butcher": return lead+to+"を肉に変える。守護者と店主には効かない。";
+    case "banish": return lead+to+"と同じ魔物をこの階から追放する（守護者は除く）。";
+    case "findFood": return lead+units+"、食料を地図に示す。";
+    case "sense": return lead+units+"、魔物を地図に示す。";
+    case "findMagic": return lead+units+"、地図に巻物・杖・装身具・宝物の位置を紫で示す。";
+    case "blind": return lead+units+"、迷宮で視界が隣のマスまで狭まる。";
+    case "weaken": return lead+"毒で力が"+value+"下がる。解毒か宿で元に戻る。";
+    case "grow": return lead+"レベルが1上がる。";
+    case "alarm": return lead+"この階の魔物を目覚めさせ、自分の位置に呼び寄せる。";
+    case "summon": return lead+"近くに魔物を1体呼ぶ。";
+    case "sober": return lead+"装備の呪いを解く。";
+    case "curse": return lead+"武器か盾を呪い、外せなくする。";
+    case "confuseTouch": return lead+"次に近接攻撃を当てた敵を"+units+"混乱させる。";
+    case "proof": return lead+"装備中の盾を錆びなくする。";
+    case "recharge": return lead+"持っている杖の残り回数を"+value+"増やす。";
+    case "enchant": case "fortify": return lead+"装備中の"+(c.verb==="enchant"?"武器":"盾")+"を＋"+value+"強化する。";
+    case "dispel": return lead+"半径"+value+"マスの敵の罠を消す。";
+    case "light": return lead+"半径"+c.value+"マスの地形を地図に記す。";
+    case "amnesia": return lead+"探索した地図を忘れる。";
+    case "sanctuary": return lead+"今いるマスを"+units+"、敵の近接攻撃から守る。床に置いても有効。";
+    case "dig": return lead+"正面の壁を1マス掘る。外壁や施錠中の部屋は掘れない。";
+    case "blank": return lead+"何も起こらない。";
+    case "slayer": return lead+"正面の魔物の種族に対し、装備中の武器の威力が2倍になる。";
     case "damage":
       return lead + to + "に" + value + "ダメージ" + changes + "。";
     case "heal":

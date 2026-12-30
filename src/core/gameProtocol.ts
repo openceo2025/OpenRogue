@@ -16,7 +16,7 @@ import type {
   StatusType,
 } from "./types";
 
-export const ENGINE_VERSION = "0.18.0";
+export const ENGINE_VERSION = "0.19.0";
 export const GAME_SAVE_VERSION = 3;
 export const GAME_REPLAY_VERSION = 3;
 export const DEFAULT_GAME_SEED = 0x6d2b79f5;
@@ -45,7 +45,11 @@ export type GameStat = keyof Stats;
  */
 export const VISITS = ["talk", "buy", "credit", "pay", "sell", "appraise"] as const;
 export type VisitAction = typeof VISITS[number];
+/** Append new entries only: the position is part of the compact suspend format. */
+export const HAND_COMMANDS = ["Lift","SetDown","BagHand","ThrowHand","HarvestTrap","BuyHand","ReturnHand","ReturnGoods","OpenDoor","FootMode"] as const;
+type HandCommand = { [T in typeof HAND_COMMANDS[number]]: { type:T } }[typeof HAND_COMMANDS[number]];
 export type GameCommand =
+  | HandCommand
   | { type: "ChooseHero"; no: number }
   | { type: "Visit"; index: number; action: VisitAction; slot: number }
   | { type: "OpenCache" }
@@ -105,6 +109,8 @@ export interface AttackMadeEvent extends DomainEventBase {
   type: "AttackMade";
   attackerId: string;
   direction: Direction;
+  /** For a multi-cell swing the hit ray can face away from the wielder. */
+  swingFacing?: Direction;
   at: Position;
   /** hit: it lands; evaded: it was aimed at someone and missed; miss: it struck empty air; wall: it struck a wall. */
   outcome: "hit" | "evaded" | "miss" | "wall";
@@ -405,6 +411,8 @@ export interface PriorRules {
   fieldAt?: number;
   /** A pre-0.17 prefix was already extended under kingdom rules. */
   kingdomAt?: number;
+  /** Number of commands before the switch to 0.18.0 in a previously upgraded run. */
+  discoveryAt?: number;
   hash: string;
   count: number;
 }

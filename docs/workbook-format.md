@@ -64,10 +64,11 @@ The `players` list serves playable forms and friendly actors. A starting court o
 | `trait`, `bonus` | Choose `force`, `guard`, `magic`, `prayer`, `stealth`, `dance`, `frenzy`, `bow`, `luck`, `lore`, `wild` or `vigor`. Bonus is 1–99. |
 | `speech`, `gift`, `gold` | Up to 240 characters of dialogue. An item number for the initial kit or a one-time gift. A king or lost traveller may give 0–99999 gold. |
 | `stock`, `pass`, `special` | Merchants and peddlers can add a restricted offer by filling both `pass` and `special`. This leaves up to seven ordinary stock entries. The customer keeps the pass. |
+| `lockpick` | Optional boolean for `role=hero`. Each form of the built-in thief has this permission. |
 
-On a peaceful floor set `enemies` to zero and clear `spawnTurns`, `traps` and `boss`. Hand-placed enemies are suppressed. Leaving with an unpaid bill can still provoke the shopkeeper. At a distance of three tiles or on attempted departure, a spotted thief faces the keeper as a double-speed hostile actor.
+On a peaceful floor set `enemies` to zero and clear `spawnTurns`, `traps` and `boss`. Hand-placed enemies are suppressed. Leaving with an unpaid bill can still provoke the shopkeeper. A traditional travelling vendor checks credit at a distance of three tiles or on departure. A floor shop uses its doorway and a sight check as described below.
 
-A matching `key` and `prize` create an optional cache. Opening the cache consumes the key. Stairs never inspect the key. A `boss` guards a reachable exit when there is room. Standing on sealed stairs draws the guardian back. Without a reachable placement, the stairs stay open.
+A matching `key` and `prize` create an optional cache. Opening a chest or vault consumes one matching key on success unless the hero has `lockpick`. Stairs never inspect the key. A `boss` guards a reachable exit when there is room. Standing on sealed stairs draws the guardian back. Without a reachable placement, the stairs stay open.
 
 ### Item groups and effect blocks
 
@@ -77,23 +78,25 @@ A matching `key` and `prize` create an optional cache. Opening the cache consume
 | --- | --- |
 | When | `use` for an invoked tool, `hit`, `guard` or `step` for worn equipment, `throw` for a projectile |
 | Target | `self`, `front`, `friend`, `line`, `nearby`, `room`, `attacker` (guard only), `floor` |
-| Action | `damage`, `heal`, `sleep`, `confuse`, `slow`, `haste`, `paralyze`, `push`, `pull`, `swap`, `warp`, `shape`, `lure`, `trap`, `reveal`, `detect`, `eat`, `cleanse`, `silence`, `unlock` |
+| Action | `damage`, `heal`, `sleep`, `confuse`, `slow`, `haste`, `paralyze`, `push`, `pull`, `swap`, `warp`, `shape`, `lure`, `trap`, `reveal`, `detect`, `eat`, `cleanse`, `silence`, `unlock`, `dread`, `dismiss`, `morph`, `siphon`, `butcher`, `banish`, `findFood`, `sense`, `alarm`, `summon`, `sober`, `curse`, `confuseTouch`, `proof`, `recharge`, `enchant`, `fortify`, `dispel`, `light`, `amnesia`, `sanctuary`, `dig`, `blank`, `slayer`, `findMagic`, `blind`, `weaken`, `grow` |
 | Amount | 1–999 for damage, healing and food, 1–10 for pushing and pulling, 1–99 otherwise. Use 1 for actions without a magnitude. |
 | Chance | 1–100 percent, defaults to 100 when omitted. |
 
-The workshop shows compatible verbs. `friend` heals the friendly actor in front. `floor` accepts a lure or a trap. A trap requires `trapNo`. Shape, reveal, detect, eat, silence and unlock require self. A key's unlock block is `use/self/unlock/1` and must stand alone. Omit whitespace.
+The workshop offers the legal verbs for the selected trigger and target. `friend` heals the friendly actor in front. `floor` accepts lure or trap. A trap requires `trapNo`. A key has only `use/self/unlock/1`. Omit whitespace. See `SELF_ACTIONS`, `ENEMY_ACTIONS` and `NO_AMOUNT` in [adventure.ts](../src/core/adventure.ts) for the exact constraints. For instance `use/line/butcher/1/65` targets the first enemy on a ray with a 65% meat effect. Use `use/self/slayer/1` facing a monster to mark the wielded weapon against its family. Bosses cannot be removed by meat conversion, polymorph or a family ban.
 
 - `hit/front/slow/3/40` gives a weapon a 40% chance to slow the struck enemy for three turns.
 - `guard/attacker/damage/5/30` gives a shield a 30% retaliation chance. Reflected damage cannot trigger recursive retaliation.
 - `use/self/eat/30|use/self/shape/24` on item 112 feeds and transforms the player. Set a starting `sourceNo` and put `{enemy}` in the name. A monster dropping meat supplies its own number. The instance keeps its source separately from its upgrades and charges.
 
-### Identification, affinities and storage (engine 0.18)
+### Identification, affinities and storage
 
 These optional format 4 columns are read by header name. A missing or empty column keeps the earlier behavior. An invalid value rejects the affected row. The workshop and spreadsheet use the same keys.
 
 - Set `scenarios.unidentified` to `TRUE` to shuffle the names and art of items with an `alias`. Each group (or category without a group) gets a separate shuffle based on the adventure seed. This consumes no combat or floor rolls. A new seed can give the same name to a different item. Identification is per record for the rest of the adventure, including copies on the floor or in storage. The built-in campaign and shaft enable this option.
 - Using an item with an observable effect or wearing an accessory identifies it. The `identify` effect and the `identify` storage power reveal one selected unknown type. A merchant can appraise one for 30 gold while the account is settled. Identification does not carry into another adventure.
-- Valid elements are `fire`, `ice`, `storm`, `wind`, `earth`, `water`, `holy` and `shadow`. Weakness multiplies damage by 1.5. Resistance or armor matching the incoming element halves it once and takes priority over weakness. Round down, keeping at least 1 for a positive attack. A transformed hero uses the monster's affinities. Throwing a healing herb with `element=holy` at an `undead` target bypasses evasion and deals its remaining HP. Living enemies receive the usual healing on a hit.
+- Valid elements are `fire`, `grass`, `water`, `earth`, `storm`, `wind`, `holy`, `shadow`, `ice`. The original key `wind` now displays as 飛. A neutral attack or defense has multiplier 1. Matching elements halve damage. The following arrows multiply damage, and the reverse directions use their reciprocals. Other pairs are neutral. For the defending hero use the shield element, for a transformed actor use its monster record. A monster with either explicit `weak` or `resist` uses the earlier custom table instead (1.5 for weakness, 0.5 for resistance and 1 otherwise). Round down with a minimum of one for positive damage. Holy healing herbs thrown at an `undead` enemy consume its remaining HP regardless of evasion.
+  - ×2, reverse ½ — `fire → grass → water → fire` and `earth → holy → ice → storm → shadow → wind → earth`.
+  - ×4, reverse ¼ — `fire → ice → water → earth → storm → wind → grass → holy → shadow → fire`.
 - Visual choices are `scan`, `atlas`, `bolt`, `nova`, `ember`, `frost`, `breeze`, `sleep`, `haste`, `slow`, `confusion`, `seal`, `quake`, `tide`, `heal`, `blessing`, `warp` and `sight`. A visual changes presentation only. For example, `use/self/detect/8` searches for traps and `visual=scan` displays rings, even if there is nothing new to find. The workshop previews the same animation as the field.
 
 | `items.storage` for `effect=store` | On insertion | `fuel` |
@@ -208,12 +211,19 @@ The title screen prioritizes a listed opening court. The start scenario and othe
 | `floor` | yes | Floor number, 1–255. A scenario's floors are numbered from 1 without gaps; rows may be in any order. |
 | `map` | yes | Map number for the floor |
 | `dropRate` | no | Percent chance of a drop on this floor, 0–100. Empty uses each enemy’s `dropChance`. Only enemies with a `drop` item take part. |
+| `shop`, `assistant` | no | One or two keeper player numbers. Each must have role `merchant` or `peddler`. An assistant needs a main keeper. The two share one floor store and count toward the four residents. |
+| `wares` | no | 1–8 **distinct** comma-separated item numbers for a floor shop. With no wares the first keeper must supply stock. The ordinary vendor's pass check applies only to a separate vendor, outside floor shops. |
+| `key`, `prize`, `vault` | no | Pair two item numbers for an optional chest. Set `vault=TRUE` to put the prize in a side room behind a locked door. The engine falls back to a chest if no annex fits. The built-in key number is 241. |
 | `spawnTurns` | no | Every this many turns on the floor, one more enemy drawn from the floor's enemy list appears, 1–10000. Empty: no enemy appears after the floor is entered. |
 | `spawnCap` | no | Enemies stop appearing while this many are on the floor, 0–100. Empty: the same as `enemies`. Used only with `spawnTurns`. |
 | `enemies` | yes | How many random enemies to place, 0–100 |
 | `enemy`, `weight` | no | Repeated pairs after `enemies`: an enemy number and how often it is drawn, 1–10000 |
 | `items` | yes | How many random items to place, 0–100 |
 | `item`, `weight` | no | Repeated pairs after `items`: an item number and its weight |
+
+A shop fits in the walled recess of a prepared town or adds a 6 × 5 room to the east. A vault can add a 3 × 3 room to the south. Leave 7 columns or 4 rows respectively below the 200-cell dimension limit and a reachable approach. The original stairs must always be reachable. The game will skip an optional shop if the map cannot accommodate it.
+
+Rarity uses the scenario's random floor-item slots. For each floor multiply `items` by the selected record's share of the total item weight. Sum those expected counts, divide by the number of random slots in the itinerary and multiply by 100. Rank 5 is (0, 0.08] percent, 4 through 0.20, 3 through 0.40, 2 through 1, and 1 above 1. Zero is unranked. Percentages for the current floor use its weights only. Fixed placements, enemy drops, shop stock, chests and vaults are independent.
 
 - **Pairs:** every `enemy` or `item` column must be followed right away by its `weight` column. A floor may leave pairs empty; a pair with only one of its cells filled is a mistake.
 - **Spawn lists:** an entry's chance of being drawn is its weight divided by the total weight of its list. A floor that places enemies or items needs at least one pair of that kind.
@@ -311,12 +321,26 @@ Every enemy attacks the player when it is next to them and not cut off by a wall
 | `count` | no | Ammo only. 1–99 per bundle, default 1. Older sheets can omit the column. |
 | `description` | no | Flavor text shown when the item is inspected, up to 200 characters |
 | `element` | no | Element of damage or of the damage the armor resists. |
+| `pattern` | no | Weapons only. `point` (default), `fan` (front and both 45° neighbors), `twin` (front and back), `circle` (eight adjacent tiles), `spear` (up to two in line). |
+| `seal` | no | Intrinsic trait. The equipment or ammunition must support it. See below. |
+| `imprint` | no | Only a `weaponUp` or `armorUp` tool. Choose a seal from the corresponding category. Replaces the target instance's added mark (`etched`) and preserves its intrinsic seal. |
 | `alias` | no | A temporary name of up to 32 characters for a herb, scroll, staff or accessory. Leave blank for targeted tools, storage, names containing `{enemy}` and always-known items. |
 | `visual` | no | One visual key from the list above. Scrolls default to `nova`. |
 | `storage`, `fuel` | depends | Only with `effect=store`. Choose a power and supply fuel only for limited powers. |
 | `capacityGain` | no | Only with `effect=food`. Raise maximum fullness by 1–255 before eating, capped at 255. |
 | `art` | no | Number of another item whose drawing this item uses (see [Borrowed Drawings](#borrowed-drawings)) |
 | `colors` | with `art` | Palette key swaps for the borrowed drawing, such as `b>r c>o` |
+
+Compatible seals are defined in [armory.ts](../src/core/armory.ts). A shape mark (`reach`, `sweep`) changes the effective attack pattern. A new shape takes precedence over an intrinsic one. Without an added mark, fusion accepts the material's added or intrinsic mark. A weapon's extra damage against a family is a separate per-instance number (`prey`).
+
+| Category | Seals |
+| --- | --- |
+| Weapon | `reach`, `sweep`, `drain`, `butcher`, `undead`, `excavate`, `quick`, `true`, `venom` |
+| Armor | `reflect`, `ward`, `sturdy`, `shelter`, `guard`, `clarity`, `anchor`, `thorns`, `flight`, `hunger` |
+| Ammo | `venom` |
+| Accessory | `harvest`, `quiet`, `hunger`, `seek`, `thrower`, `clarity`, `anchor`, `lucky`, `flight`, `ward`, `force`, `sustain`, `aim`, `guard` |
+
+The group `treasure` can carry both a high price and an invoked effect. To make an elemental gem choose an `element`, set `effect=invoke` and use `use/room/damage/60`. The `harvest` seal lets the wearer collect a revealed trap using a compatible `device` row. The instance retains its original `trapNo`.
 
 A cell that belongs to another category, such as `effect` on a weapon, is a mistake.
 
@@ -443,7 +467,7 @@ These rules are fixed in the engine and apply to every workbook:
 - **Turns** — Moving, attacking, waiting, consuming a tool, manually picking up, throwing and dropping each cost one action. Equipment changes, ammunition selection, sorting, rearranging, storage and exchanging with an item on the floor are free. The default `UseItem` and `UseFloor` commands for a whetstone still target worn gear. `ImproveItem` specifies an explicit target. After the player spends all available actions, enemies act, enemies may appear (see `spawnTurns`), the player gets hungrier, then HP regenerates. When the player cannot act, the same sequence runs automatically until the player can act or the run ends.
 - **Hunger:** a player with `fullness` loses 1 fullness on every turn whose number is a multiple of `hungerTurns`, and is warned at a fifth and a tenth of the most. At 0 the player starves: every turn takes 1 HP instead and HP does not regenerate, until food is eaten. Starving to 0 HP ends the run.
 - **Facing** — Walking into a wall or an enemy normally just turns the player. Confusion is the exception. Turning in place is always free. When an enemy attacks, the player turns toward it.
-- **Attacking** — The attack command swings at the tile the player faces. Even an empty swing costs one action, so the player can let an approaching enemy step in and strike first. A diagonal swing past a wall corner hits the wall.
+- **Attacking** — One swing covers the equipped pattern once, even on an empty swing. Resolve the original occupants of the reachable cells in order. Walls and blocked corners cut off a ray. A creature on the nearer spear cell does not stop the second hit.
 - **Movement:** the player and enemies move in eight directions. A diagonal step cannot cut past the corner of a blocking tile. Both on-screen pads can turn a blocked diagonal into a legal horizontal or vertical step. Replays store the resulting direction.
 - **Sight:** the player sees 8 tiles in every direction, and blocking tiles hide what is behind them. Seen tiles stay on the map.
 - **Combat:** a hit deals attack minus defense (at least 1), varied by up to a quarter either way. The player's attack and defense include the equipped weapon and armor. A hit is critical, for 1.5 times the damage, 8% of the time plus the weapon's `critical` bonus.
@@ -452,7 +476,9 @@ These rules are fixed in the engine and apply to every workbook:
 - **Items underfoot** — Floor items follow the same use costs as carried ones. Taking an item into a free slot, consuming it or putting an item down costs one action. Swapping it with a bag item or equipping it costs no time. Equipping from the floor leaves the old gear there.
 - **Targeted tools** — `ImproveItem` and `FuseItems` consume the tool on success. Gear can be in the bag, equipped or underfoot. The base stays in place. The other piece is consumed even if equipped. `StoreItem` moves an item into a container in the bag or on the floor. `TakeItem` returns it to the bag, stacking ammunition when possible.
 - **Ammunition** — `SelectAmmo` chooses a bundle by its current bag position. The selection follows the item through sorting, rearrangement and suspension. Moving a bundle onto another of the same record and upgrade fills the destination to 99 and leaves excess in the original slot. Sorting consolidates bundles too. When a selected bundle is used up in a merge, selection follows the receiving bundle. When it leaves the bag otherwise, selection goes to the next available bundle.
-- **Standing and walking** — On `peace` or `court` floors, residents occupy their tile and walking into one costs no action. Other floors let the player swap places with a friendly actor. A touch on an adjacent, reachable enemy sends the normal turn and attack commands.
+- **Standing and walking** — On `peace` or `court` floors, residents occupy their tile and walking into one costs no action. On other floors the player swaps places with ordinary friendlies. Floor shopkeepers occupy their tiles. A touch on a reachable enemy sends the normal turn and attack commands.
+- **Hand** — `FootMode` toggles automatic pickup. `Lift` takes only the item underfoot. The single hand position is independent of bag capacity. While carried it prevents melee and ordinary item use. `BagHand` stows the item, `SetDown` puts it down or swaps it with an object at the player's feet, and `ThrowHand` throws. Lifting and stowing cost no time. Putting down and throwing consume actions.
+- **Shop** — Bagging a tagged item blocks the door until payment or `ReturnGoods`. Lifting merchandise reserves its original square. A keeper's rear sector spans ±45° inclusive, and every keeper must miss the player. Check the crossing against the directions visible at the time of the move. Independently draw one cardinal direction per keeper on every new turn, including repeats. A discovery inside the shop requires `BuyHand` or `ReturnHand`. Leaving undetected with the item succeeds, leaving an unpaid bill triggers pursuit. Hand, stock, unpaid IDs, debts and a pending question survive suspension.
 - **Forms** — Transformed players may move, collect, exchange, drop and rearrange items or take them from storage. Revert for free to use items, activate powered storage, equip gear or throw.
 - **Stairs** — Stepping onto the goal tile costs one action and stops there. The separate descent command advances to the next turn on the new floor without an intervening enemy phase. On the last floor it ends the adventure. The game asks first unless the player turns off confirmation.
 

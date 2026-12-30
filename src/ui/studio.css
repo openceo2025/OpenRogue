@@ -151,6 +151,22 @@
 .st-trial-field { max-width: 550px; margin: 10px 0; }
 .st-launch { margin-top: 12px; }
 .st-launch span { margin-left: 5px; }
+.st-technique {
+  display: flex;
+  align-items: center;
+  padding: 10px;
+  gap: 12px;
+  border: 1px solid #39536c;
+  border-radius: 9px;
+  background: #0b192b;
+  color: #deecff;
+  font-size: 13px;
+  line-height: 1.55;
+}
+.st-technique:empty { display: none; }
+.st-technique strong { color: #ffdb8a; }
+.st-technique div { display: grid; gap: 3px; }
+.st-technique .area-diagram { margin: 0; flex: 0 0 60px; }
 #studio-return {
   position: absolute;
   z-index: 3;

@@ -1,0 +1,149 @@
+.item-description .loot-rank,
+.item-description .sale-price {
+  color: #adcfde;
+  margin: 6px 0;
+  font-size: 12px;
+  line-height: 1.45;
+}
+.item-description .sale-price {
+  color: #ffda85;
+}
+.market-strip {
+  width: 100%;
+  min-width: 0;
+  display: flex;
+  gap: 7px;
+  align-items: center;
+}
+.market-name {
+  min-width: 0;
+  flex: 1 1 auto;
+  display: grid;
+  gap: 3px;
+  line-height: 1.25;
+}
+.market-name strong,
+.market-name span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.market-name strong {
+  color: #ffe4a4;
+  font-size: 15px;
+}
+.market-name span {
+  color: #b8d0df;
+  font-size: 12px;
+}
+.market-strip.blind .market-name span {
+  color: #81eabb;
+}
+#field:has(.market-strip) {
+  background: linear-gradient(115deg, #282733, #162034);
+  border-color: #6b5838;
+}
+#field:has(.market-strip.blind) {
+  background: linear-gradient(115deg, #153534, #162435);
+  border-color: #347f69;
+}
+#field .market-strip button {
+  min-width: 45px;
+  padding: 0 10px;
+  margin: 0;
+  font-weight: 700;
+}
+#field .market-strip button.market-primary,
+.modal-actions .market-primary {
+  background: #ffda85;
+  color: #22202b;
+  border: 1px solid #ffeab6;
+  border-bottom: 3px solid #bc8645;
+}
+.market-strip button:disabled,
+.merchant-question button:disabled {
+  opacity: 0.53;
+}
+.modal-card.purchase-card,
+.modal-card.marketHelp-card {
+  max-width: min(420px, 94vw);
+}
+.merchant-question header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.merchant-question h2 {
+  color: #ffdd97;
+  font-size: 17px;
+  margin: 5px 0 0;
+}
+.merchant-question small {
+  color: #adc5df;
+}
+.merchant-question p {
+  font-size: 16px;
+  line-height: 1.75;
+  margin: 18px 0;
+}
+.merchant-question .modal-actions,
+.market-help .modal-actions {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+}
+.merchant-question .modal-actions button,
+.market-help .modal-actions button {
+  border-radius: 8px;
+  padding: 10px;
+  min-height: 48px;
+  font-weight: 800;
+  flex: 1;
+  font-size: 16px;
+}
+.merchant-question [data-action="return-hand"] {
+  background: #2d4056;
+  border: 1px solid #526e89;
+  color: #f0f4ff;
+}
+.market-help p {
+  color: #d5e2ee;
+  line-height: 1.78;
+  font-size: 14px;
+  margin: 12px 0;
+}
+.market-help h2,
+.market-help b {
+  color: #ffdd97;
+}
+[data-action="foot-mode"][aria-pressed="true"] {
+  color: #ffdf94;
+}
+@container (max-width:460px) {
+  .market-strip {
+    gap: 5px;
+  }
+  #field .market-strip button {
+    font-size: 13px;
+    padding: 0 8px;
+  }
+  .market-name strong {
+    font-size: 13px;
+  }
+  .market-name span {
+    font-size: 11px;
+  }
+}
+@container (max-width:355px) {
+  .market-strip .field-icon {
+    display: none;
+  }
+  .market-strip {
+    gap: 4px;
+  }
+  #field .market-strip button {
+    font-size: 12px;
+    min-width: 42px;
+    padding: 0 6px;
+  }
+}

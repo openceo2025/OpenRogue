@@ -66,6 +66,9 @@ export function dashDirection(
 /** Events after which a dash or rest stops: anything the player should see before acting again. */
 export function interrupts(result: GameCommandResult, keepMovingAfterPickup = false): boolean {
   if (result.snapshot.status !== "playing") return true;
+  const {journey:j,player,entities}=result.snapshot;
+  if (j?.shop?.question || (j?.shop && j.hand && j.shop.goods.some(g=>g.id===j.hand?.id))) return true;
+  if(j?.keepFloor && entities.some(e=>e.item && e.position.x===player.position.x && e.position.y===player.position.y)) return true;
   const playerId = result.snapshot.player.id;
   const collecting = keepMovingAfterPickup && result.events.some(event => event.type === "ItemPickedUp");
   return result.events.some((event) => {

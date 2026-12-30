@@ -169,7 +169,7 @@ export function entityCells(entity: EntityDefinition): CellUpdates {
   if (item) Object.assign(cells, {
     visual:item.visual, element:item.element, alias:item.alias, storage:item.storage, fuel:item.fuel, capacityGain:item.capacityGain,
     group:item.group, program:item.program, charges:item.charges, sourceNo:item.sourceNo, trapNo:item.trapNo,
-    price:item.price, sound:item.sound,
+    price:item.price, sound:item.sound, pattern:item.pattern, seal:item.seal, imprint:item.imprint,
     description: item.description, category: item.category,
     effect: item.effect?.type, amount: item.effect && effectAmount(item.effect.type) ? item.effect.amount : undefined,
     attack: item.attack, defense: item.defense, critical: item.critical, count: item.count,
@@ -279,7 +279,10 @@ export function commitEncounters(project: Project, scenarioId: string, first: nu
   scenario.floors.forEach((f,index)=>{
     const used=index+1>=first&&index+1<=last?{...f,...changes}:f;
     const cells: CellUpdates = { map: numberOf(f.mapId), enemies: used.enemies, items: used.items };
-    for (const field of FLOOR_OPTIONAL_COLUMNS) cells[field] = f[field];
+    for (const field of FLOOR_OPTIONAL_COLUMNS) {
+      const value = f[field];
+      cells[field] = Array.isArray(value) ? value.join(",") : value;
+    }
     setFloor(book, numberOf(scenarioId), index + 1, {
       cells, enemySpawns: pairs(used.enemySpawns), itemSpawns: pairs(used.itemSpawns),
     });

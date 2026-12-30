@@ -145,6 +145,9 @@ export interface EntityInstance {
   target?: Position;
   /** Inclusive last affected turn; omitted when no effects remain. */
   statuses?: Partial<Record<StatusType, number>>;
+  poisonUntil?: number;
+  fearUntil?: number;
+  sealedUntil?: number;
 }
 
 export interface TileDefinition {

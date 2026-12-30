@@ -1,3 +1,4 @@
+import { PATTERNS, SEALS } from "../armory";
 import { BAGS, ELEMENTS, VFX } from "../discovery";
 import { GROUPS, HAZARDS, ROLES, TRAITS, ABILITIES, keysOf } from "../adventure";
 import { escapeXml, type CellValue, type FodsWriteOptions, type Sheet } from "./fods";
@@ -48,7 +49,7 @@ const LISTED_VALUES: Record<string, Record<string, readonly string[]>> = {
   [LIST_SHEETS.trap]: { hazard: keysOf(HAZARDS) },
   [LIST_SHEETS.sound]: { wave: ["sine","triangle","square","sawtooth"] },
   [LIST_SHEETS.map]: { generator: MAP_GENERATORS },
-  [LIST_SHEETS.item]: { storage: keysOf(BAGS), visual: keysOf(VFX), element: keysOf(ELEMENTS), category: ITEM_CATEGORIES, effect: ITEM_EFFECTS, group: keysOf(GROUPS) },
+  [LIST_SHEETS.item]: { pattern: keysOf(PATTERNS), seal: keysOf(SEALS), imprint: keysOf(SEALS), storage: keysOf(BAGS), visual: keysOf(VFX), element: keysOf(ELEMENTS), category: ITEM_CATEGORIES, effect: ITEM_EFFECTS, group: keysOf(GROUPS) },
 };
 
 /**

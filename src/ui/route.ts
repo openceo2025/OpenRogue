@@ -64,7 +64,7 @@ function explore(
   const floors = new Set(snapshot.tiles.filter((tile) => !tile.blocks).map((tile) => tile.id));
   const open = ({ x, y }: Position) => explored[y]?.[x] === "1" && floors.has(map.cells[y][x]);
   const j = snapshot.journey;
-  const resident = (p: Position) => (j?.area.peace || j?.area.court) && j.people.some(person => positionsEqual(person,p));
+  const resident = (p: Position) => j?.people.some(person => (j.area.peace || j.area.court || person.facing) && positionsEqual(person,p));
   const exact = open(goal) && !resident(goal) && (allowStairs || map.cells[goal.y][goal.x] !== goalTileId);
   if (!exact && !closest) return undefined;
   const index = ({ x, y }: Position) => y * map.width + x;

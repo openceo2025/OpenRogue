@@ -4,7 +4,8 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { loadGameContent, type LoadedGameContent } from "./content";
 import { enemy, loadTestContent, player, smallGrid, withChanges } from "./fixtures/testWorkbooks";
 import { GameEngine } from "./GameEngine";
-import { playRun } from "./playtestBot";
+import { defaultMaxSteps, playRun } from "./playtestBot";
+import { MAX_SESSION_COMMANDS } from "./gameProtocol";
 
 /**
  * Whole runs of the built-in game, played by the playtest bot. They catch a save or replay schema that
@@ -23,6 +24,12 @@ beforeAll(() => {
 });
 
 describe("the built-in game played by the bot", () => {
+  it("keeps the appraisal bag and moves on instead of repeatedly dropping it on the way to the stairs", () => {
+    expect(defaultMaxSteps(255)).toBeLessThanOrEqual(MAX_SESSION_COMMANDS);
+    const {result} = playRun(content.catalog, "scenario-004", 12, 1200);
+    expect(result.floor).toBeGreaterThan(11);
+  });
+
   it("saves and restores, and replays, a whole run", () => {
     const { catalog } = content;
     // The first seed whose run ends.

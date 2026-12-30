@@ -5,17 +5,8 @@ import type { SerializableGameState } from "./gameProtocol";
 import { createRandomState, deriveSeed, drawRandomInt } from "./seededRandom";
 
 /** The editor, effects, inspection and book reader share the same choice keys. */
-export const ELEMENTS = {
-  fire: "炎",
-  ice: "氷",
-  storm: "雷",
-  wind: "風",
-  earth: "土",
-  water: "水",
-  holy: "聖",
-  shadow: "闇",
-} as const;
-export type Element = keyof typeof ELEMENTS;
+import { ELEMENTS, type Element, matchup, relations } from "./elements";
+export { ELEMENTS, type Element } from "./elements";
 export const VFX = {
   scan: "探知の波紋",
   atlas: "星の地図",
@@ -68,11 +59,13 @@ export function needsFuel(power?: BagPower) {
   return !!power && power !== "keep" && power !== "sort" && power !== "identify";
 }
 
-export function affinity(element?: Element, monster?: Pick<Monster, "weak" | "resist">, shield?: Element) {
+export function affinity(element?: Element, monster?: Pick<Monster, "weak" | "resist" | "element">, shield?: Element, legacy = false) {
   if (!element) return 1;
-  if (element === shield || monster?.resist === element) return 0.5;
+  if (legacy) return element === shield || monster?.resist === element ? .5 : monster?.weak === element ? 1.5 : 1;
+  if (monster?.resist === element) return .5;
   if (monster?.weak === element) return 1.5;
-  return 1;
+  if (monster?.weak || monster?.resist) return 1;
+  return matchup(element, monster?.element ?? shield);
 }
 export const elementalDamage = (amount: number, ratio: number) => (amount > 0 ? Math.max(1, Math.floor(amount * ratio)) : 0);
 
@@ -83,7 +76,7 @@ export function holyWater(item: ItemProperties) {
 export function monsterTraits(m?: Pick<Monster, "element" | "weak" | "resist" | "undead">) {
   return [
     m?.undead && "アンデッド（聖水で浄化）",
-    m?.element && ELEMENTS[m.element] + "攻撃",
+    m?.element && ELEMENTS[m.element] + "属性 " + relations(m.element,true),
     m?.weak && "弱点 " + ELEMENTS[m.weak],
     m?.resist && "耐性 " + ELEMENTS[m.resist],
   ]
@@ -174,6 +167,7 @@ export class Discoveries {
     state.entities.forEach(reveal);
     state.inventory.forEach(reveal);
     if (state.journey?.stolen) reveal(state.journey.stolen.item);
+    if (state.journey?.hand) reveal(state.journey.hand);
     return { from: alias.name, to: row.name, artKey: row.artKey };
   }
 }

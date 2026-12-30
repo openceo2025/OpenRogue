@@ -1,5 +1,10 @@
+import { bindAtlas, battleAtlas, shapePreview } from "./battleAtlas";
+import { weaponPattern } from "../core/armory";
 import type { ContentCatalog } from "../core/content";
-import { keysOf } from "../core/adventure";
+import { GROUPS, keysOf } from "../core/adventure";
+import { effectLines } from "../core/itemText";
+import { ELEMENTS } from "../core/elements";
+import { percentage, rarity } from "../core/rarity";
 import { scoreURL } from "../core/score";
 import type { ArtLibrary } from "./art";
 import { escapeHtml as h } from "./html";
@@ -7,15 +12,18 @@ import { guideRows, matchesEntry, SHELVES, type Shelf, type GuideEntry } from ".
 import "./guide.css";
 
 export function guideHtml() {
-  return `<header class="modal-head"><h2>王国図鑑</h2>
+  return `<header class="modal-head"><h2>王国図鑑</h2><button type="button" data-atlas aria-pressed="false">属性と間合い</button>
     <button type="button" class="panel-close" data-action="close-modal">閉じる</button></header>
+  ${battleAtlas()}
   <div class="guide-tools">
     <select id="guide-kind" aria-label="図鑑の種類">${keysOf(SHELVES)
-      .map((k) => `<option value="${k}">${SHELVES[k]}</option>`)
+      .map((k) => `<option value="${k}">${SHELVES[k]}</option>` +
+        (k==="item" ? '<option value="effects">道具の効果一覧</option>' : ""))
       .join("")}</select>
     <select id="guide-filter" aria-label="分類"></select>
     <input id="guide-search" type="search" placeholder="名前・番号・効果" aria-label="名前・番号・効果を検索" maxlength="60">
   </div>
+  <div class="guide-effects" aria-label="道具の効果一覧"></div>
   <div class="guide-pages">
     <article class="guide-detail" aria-live="polite"></article>
     <div class="guide-browse">
@@ -32,10 +40,12 @@ export function guideHtml() {
 const perPage = 10;
 export function bindGuide(host: HTMLElement, catalog: ContentCatalog, library: ArtLibrary, fromTitle = false) {
   const root = host.querySelector<HTMLElement>(".guide-card")!;
+  bindAtlas(root);
   const shelf = root.querySelector<HTMLSelectElement>("#guide-kind")!;
   const select = root.querySelector<HTMLSelectElement>("#guide-filter")!;
   const search = root.querySelector<HTMLInputElement>("#guide-search")!;
   const list = root.querySelector<HTMLElement>(".guide-list")!;
+  const effects = root.querySelector<HTMLElement>(".guide-effects")!;
   const card = root.querySelector<HTMLElement>(".guide-detail")!;
   const status = root.querySelector<HTMLElement>(".guide-nav span")!;
   let rows: GuideEntry[] = [],
@@ -55,8 +65,10 @@ export function bindGuide(host: HTMLElement, catalog: ContentCatalog, library: A
         ? `<button type="button" class="guide-open" data-action="${play ? "guide-play" : "guide-edit"}"
       data-id="${h(shelf.value + "-" + e.no)}">${play ? "この物語を選択" : "この番号を工房で開く"} <span aria-hidden="true">›</span></button>`
         : "";
+    const item=e && shelf.value==="item"?catalog.entities.get("item-"+e.no)?.item:undefined;
+    const shape=item?.category==="weapon"?shapePreview(weaponPattern(item)):"";
     card.innerHTML = e
-      ? `<header>${portrait(e, 60)}<div><small>#${h(e.no)}　${h(e.group)}</small><h3>${h(e.name)}</h3></div></header>${action}
+      ? `<header>${portrait(e, 60)}<div><small>#${h(e.no)}　${h(e.group)}</small><h3>${h(e.name)}</h3></div>${shape}</header>${action}
       ${e.facts.map((v) => `<p>${h(v)}</p>`).join("")}
       ${e.score ? '<audio aria-label="試聴" controls preload="none"></audio>' : ""}`
       : "<p>該当なし。分類や検索語を変えてみてください。</p>";
@@ -67,7 +79,38 @@ export function bindGuide(host: HTMLElement, catalog: ContentCatalog, library: A
     }
     card.scrollTop = 0;
   }
+  function compare() {
+    const main=catalog.scenarios.get("scenario-004") ?? catalog.scenarios.get(catalog.pack.entryScenarioId);
+    const groupNames=new Set<string>([...Object.values(GROUPS),...results.map(e=>e.group)]);
+    const groups=[...groupNames].map(group=>{
+      const items=results.filter(e=>e.group===group);
+      if (!items.length) return "";
+      return `<section><h3>${h(group)}<small>${items.length} 種</small></h3>
+        ${items.map(e=>{
+          const def=catalog.entities.get("item-"+e.no)!;
+          const item=def.item!;
+          const rare=main && rarity(main,def.id);
+          const aspect=item.element ? ELEMENTS[item.element]+"属性" : "";
+          const pct=rare?.rank ? "★"+rare.rank+"　"+percentage(rare.percent) : "床抽選なし";
+          const sale=item.group==="treasure" && item.price ? "売値 "+Math.floor(item.price/2)+" G" : undefined;
+          const summary=[aspect,item.charges && item.charges+"回",sale,pct,e.sources?.[0]].filter(Boolean);
+          const name=e.name;
+          return `<article>
+            <div>${portrait(e,36)}</div><div>
+              <b><small>#${e.no}</small> ${h(name)}</b>
+              <small>${h(summary.join(" ・ "))}</small>
+              <p>${effectLines({...item,name}).map(h).join(" ")}</p>
+            </div>
+            ${fromTitle?`<button type="button" data-action="guide-edit" data-id="${def.id}" aria-label="${h(name)}を工房で開く">工房</button>`:""}
+          </article>`;
+        }).join("")}</section>`;
+    }).join("");
+    effects.innerHTML=results.length ? `<p>${results.length}種　割合は${h(main?.name ?? "")}の床抽選1個あたり。店・固定配置・宝箱・戦利品は含みません。</p>`+groups :
+      "<p>該当なし。分類や検索語を変えてみてください。</p>";
+    effects.scrollTop=0;
+  }
   function draw() {
+    if (shelf.value==="effects") return compare();
     const page = results.slice(offset, offset + perPage);
     list.innerHTML = page
       .map(
@@ -86,7 +129,11 @@ export function bindGuide(host: HTMLElement, catalog: ContentCatalog, library: A
     draw();
   }
   function loadShelf() {
-    rows = guideRows(catalog, shelf.value as Shelf);
+    const compareItems=shelf.value==="effects";
+    root.classList.toggle("comparing",compareItems);
+    if (compareItems) card.querySelector("audio")?.pause();
+    else effects.replaceChildren();
+    rows = guideRows(catalog, compareItems ? "item" : shelf.value as Shelf);
     select.replaceChildren(new Option("すべての分類", ""));
     for (const g of new Set(rows.map((e) => e.group))) select.add(new Option(g, g));
     search.value = "";
@@ -106,4 +153,16 @@ export function bindGuide(host: HTMLElement, catalog: ContentCatalog, library: A
     }
   });
   loadShelf();
+}
+
+export function showEffects(host: HTMLElement, category: string) {
+  const shelf = host.querySelector<HTMLSelectElement>("#guide-kind");
+  const filter = host.querySelector<HTMLSelectElement>("#guide-filter");
+  if (!shelf || !filter) return;
+  shelf.value="effects";
+  shelf.dispatchEvent(new Event("change"));
+  if (Object.hasOwn(GROUPS,category)) {
+    filter.value=GROUPS[category as keyof typeof GROUPS];
+    filter.dispatchEvent(new Event("change"));
+  }
 }

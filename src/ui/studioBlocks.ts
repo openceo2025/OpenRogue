@@ -2,7 +2,7 @@ import {
   describeClause,
   TRIGGERS,
   TARGETS,
-  VERBS,
+  VERBS, NO_AMOUNT, DURATIONS,
   readProgram,
   limitFor,
   targetsFor,
@@ -140,7 +140,7 @@ export function blockForm(project: Project, cells: CellUpdates): string {
       ${choose("trigger", "いつ", triggers(cells), TRIGGERS)}
       ${choose("target", "だれに", targetsFor(c.trigger), TARGETS)}
       ${choose("verb", "何をする", verbs(c.target), VERBS)}
-      ${["warp", "swap", "reveal", "trap", "cleanse"].includes(c.verb) ? "" : number("value", ["shape", "sleep", "confuse", "slow", "haste", "paralyze", "silence", "lure"].includes(c.verb) ? "持続ターン" : "強さ・距離", limitFor(c.verb))}
+      ${NO_AMOUNT.includes(c.verb) ? "" : number("value", DURATIONS.includes(c.verb) ? "持続ターン" : "強さ・距離", limitFor(c.verb))}
       ${number("chance", "確率（%）", 100)}
       </div>
       <p class="st-example" data-description="${i}">${h(describeClause(c))}</p>`

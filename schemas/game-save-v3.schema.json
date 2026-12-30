@@ -30,6 +30,7 @@
       "properties": {
         "hash": { "type": "string", "pattern": "^[0-9a-f]{8}$" },
         "fieldAt": { "type": "integer", "minimum": 0, "maximum": 100000 },
+        "discoveryAt": { "type": "integer", "minimum": 0, "maximum": 100000 },
         "kingdomAt": { "type": "integer", "minimum": 0, "maximum": 100000 },
         "count": { "type": "integer", "minimum": 0, "maximum": 100000 }
       }
@@ -82,6 +83,7 @@
         "amount": { "type": "integer", "minimum": 0 }
       }
     },
+    "seal": { "enum": ["reach","sweep","drain","butcher","undead","excavate","reflect","ward","sturdy","shelter","quick","true","harvest","quiet","hunger","seek","thrower","venom","guard","clarity","anchor","thorns","lucky","flight","force","sustain","aim"] },
     "itemProperties": {
       "type": "object",
       "additionalProperties": false,
@@ -90,10 +92,16 @@
         "contents": { "$ref": "#/$defs/contents" },
         "category": { "enum": ["consumable", "herb", "scroll", "food", "ammo", "weapon", "armor"] },
         "description": { "type": "string", "maxLength": 200 },
-        "group": { "enum": ["weapon", "armor", "missile", "medicine", "food", "scroll", "staff", "accessory", "craft", "storage", "device", "key"] },
+        "group": { "enum": ["weapon", "armor", "missile", "medicine", "food", "scroll", "staff", "accessory", "craft", "storage", "device", "key", "treasure"] },
         "program": { "type": "string", "minLength": 1, "maxLength": 240 },
         "charges": { "type": "integer", "minimum": 1, "maximum": 99 },
-        "element": { "enum": ["fire","ice","storm","wind","earth","water","holy","shadow"] },
+        "pattern": { "enum": ["point","fan","twin","circle","spear"] },
+        "seal": { "$ref": "#/$defs/seal" },
+        "etched": { "$ref": "#/$defs/seal" },
+        "imprint": { "$ref": "#/$defs/seal" },
+        "cursed": { "type": "boolean" },
+        "prey": { "$ref": "#/$defs/number" },
+        "element": { "enum": ["fire","ice","storm","wind","earth","water","holy","shadow","grass"] },
         "visual": { "enum": ["scan","atlas","bolt","nova","ember","frost","breeze","sleep","haste","slow","confusion","seal","quake","tide","heal","blessing","warp","sight"] },
         "storage": { "enum": ["keep","identify","change","heal","arrows","sort","forge","recharge","copy","meal","master"] },
         "fuel": { "type": "integer", "minimum": 0, "maximum": 99 },
@@ -130,6 +138,9 @@
         "plus": { "type": "integer", "minimum": 0 },
         "blocks": { "type": "boolean" },
         "target": { "$ref": "#/$defs/position" },
+        "poisonUntil": { "type":"integer", "minimum":1 },
+        "sealedUntil": { "type":"integer", "minimum":1 },
+        "fearUntil": { "type":"integer", "minimum":1 },
         "statuses": {
           "type": "object",
           "minProperties": 1,
@@ -160,10 +171,16 @@
         "plus": { "type": "integer", "minimum": 0 },
         "category": { "enum": ["consumable", "herb", "scroll", "food", "ammo", "weapon", "armor"] },
         "description": { "type": "string", "maxLength": 200 },
-        "group": { "enum": ["weapon", "armor", "missile", "medicine", "food", "scroll", "staff", "accessory", "craft", "storage", "device", "key"] },
+        "group": { "enum": ["weapon", "armor", "missile", "medicine", "food", "scroll", "staff", "accessory", "craft", "storage", "device", "key", "treasure"] },
         "program": { "type": "string", "minLength": 1, "maxLength": 240 },
         "charges": { "type": "integer", "minimum": 1, "maximum": 99 },
-        "element": { "enum": ["fire","ice","storm","wind","earth","water","holy","shadow"] },
+        "pattern": { "enum": ["point","fan","twin","circle","spear"] },
+        "seal": { "$ref": "#/$defs/seal" },
+        "etched": { "$ref": "#/$defs/seal" },
+        "imprint": { "$ref": "#/$defs/seal" },
+        "cursed": { "type": "boolean" },
+        "prey": { "$ref": "#/$defs/number" },
+        "element": { "enum": ["fire","ice","storm","wind","earth","water","holy","shadow","grass"] },
         "visual": { "enum": ["scan","atlas","bolt","nova","ember","frost","breeze","sleep","haste","slow","confusion","seal","quake","tide","heal","blessing","warp","sight"] },
         "storage": { "enum": ["keep","identify","change","heal","arrows","sort","forge","recharge","copy","meal","master"] },
         "fuel": { "type": "integer", "minimum": 0, "maximum": 99 },
@@ -273,6 +290,7 @@
         "y": { "type": "integer", "minimum": 0, "maximum": 199 },
         "hp": { "type": "integer", "minimum": 0 },
         "stock": { "type": "array", "maxItems": 8, "items": { "$ref": "#/$defs/number" } },
+        "facing": { "enum": ["north","east","south","west"] },
         "helped": { "type": "boolean" }
       }
     },
@@ -286,10 +304,55 @@
         "ally": { "type": "boolean" }
       }
     },
+    "vault": {
+      "type": "object", "additionalProperties": false,
+      "required": ["x","y","width","height","door"],
+      "properties": {
+        "x": { "type":"integer","minimum":0 }, "y": { "type":"integer","minimum":0 },
+        "width": { "type":"integer","minimum":1 }, "height": { "type":"integer","minimum":1 },
+        "door": { "$ref":"#/$defs/position" },
+        "opened": { "type":"boolean" }
+      }
+    },
+    "market": {
+      "type": "object", "additionalProperties": false,
+      "required": ["x","y","width","height","door","staff","posts","goods","unpaid"],
+      "properties": {
+        "x": { "type":"integer","minimum":0 }, "y": { "type":"integer","minimum":0 },
+        "width": { "type":"integer","minimum":1 }, "height": { "type":"integer","minimum":1 },
+        "door": { "$ref":"#/$defs/position" },
+        "staff": { "type":"array","minItems":1,"maxItems":2,"uniqueItems":true,"items":{"type":"integer","minimum":0,"maximum":3} },
+        "posts": { "type":"array","minItems":1,"maxItems":2,"items":{"$ref":"#/$defs/position"} },
+        "goods": {
+          "type":"array","maxItems":8,"items":{
+            "type":"object","additionalProperties":false,"required":["x","y","id","no","price"],
+            "properties":{
+              "x":{"type":"integer","minimum":0},"y":{"type":"integer","minimum":0},
+              "id":{"type":"string","minLength":1,"maxLength":240},
+              "no":{"$ref":"#/$defs/number"},"price":{"type":"integer","minimum":0}
+            }
+          }
+        },
+        "unpaid": { "type":"array","maxItems":8,"uniqueItems":true,"items":{"type":"string","minLength":1,"maxLength":240} },
+        "question": { "type":"boolean" }
+      }
+    },
     "journey": {
       "type": "object", "additionalProperties": false, "required": ["gold", "people", "traps"],
       "properties": {
         "gold": { "type": "integer", "minimum": 0 },
+        "hand": { "$ref":"#/$defs/inventoryItem" },
+        "keepFloor": { "type":"boolean" },
+        "shop": { "$ref":"#/$defs/market" },
+        "vault": { "$ref":"#/$defs/vault" },
+        "hexNext": { "type":"integer", "minimum":1,"maximum":99 },
+        "senseUntil": { "type":"integer", "minimum":1 },
+        "foodUntil": { "type":"integer", "minimum":1 },
+        "magicUntil": { "type":"integer", "minimum":1 },
+        "blindUntil": { "type":"integer", "minimum":1 },
+        "strengthLoss": { "type":"integer", "minimum":1 },
+        "banished": { "type":"array", "maxItems":255, "uniqueItems":true, "items":{"$ref":"#/$defs/number"} },
+        "sanctuary": { "type":"object", "additionalProperties":false, "required":["x","y","until"],"properties":{"x":{"type":"integer","minimum":0},"y":{"type":"integer","minimum":0},"until":{"type":"integer","minimum":1}} },
         "people": { "type": "array", "maxItems": 4, "items": { "$ref": "#/$defs/resident" } },
         "traps": { "type": "array", "maxItems": 64, "items": { "$ref": "#/$defs/trap" } },
         "hero": { "$ref": "#/$defs/number" },
@@ -407,7 +470,7 @@
         },
         {
           "type": "object", "additionalProperties": false, "required": ["type"],
-          "properties": { "type": { "enum": ["OpenCache", "Imitate", "Revert"] } }
+          "properties": { "type": { "enum": ["OpenCache","Imitate","Revert","Lift","SetDown","BagHand","ThrowHand","HarvestTrap","BuyHand","ReturnHand","ReturnGoods","OpenDoor","FootMode"] } }
         },
         {
           "type": "object",

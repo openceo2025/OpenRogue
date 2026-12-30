@@ -1,3 +1,6 @@
+import { PATTERNS, SEALS, SEAL_TEXT, sealsFor, weaponPattern, type Pattern, type Seal } from "../core/armory";
+import { relations } from "../core/elements";
+import { shapePreview } from "./battleAtlas";
 import { ABILITIES, GROUPS, ROLES, TRAITS } from "../core/adventure";
 import { ELEMENTS, VFX, BAGS, BAG_DETAILS, needsFuel, type BagPower } from "../core/discovery";
 import { blockAction, blockForm } from "./studioBlocks";
@@ -21,6 +24,24 @@ export function optionList(choices: readonly Option[], selected?: string | numbe
 
 const fill = (cells: CellUpdates, name: string) => h(String(cells[name] ?? ""));
 const idFor = (name: string) => `studio-field-${name}`;
+
+/** Show the same footprint, imprint and matchups that the turn engine will use. */
+export function techniquePreview(cells: CellUpdates): string {
+  const mark = cells.imprint || cells.seal;
+  const seal = typeof mark === "string" && Object.hasOwn(SEALS, mark) ? mark as Seal : undefined;
+  const pattern = typeof cells.pattern === "string" && Object.hasOwn(PATTERNS, cells.pattern)
+    ? cells.pattern as Pattern : undefined;
+  const blade = cells.category === "weapon" ? weaponPattern({ pattern, seal }) :
+    seal === "reach" || seal === "sweep" ? weaponPattern({ seal }) : undefined;
+  const element = typeof cells.element === "string" && Object.hasOwn(ELEMENTS, cells.element)
+    ? cells.element as keyof typeof ELEMENTS : undefined;
+  const notes = [
+    blade && `<strong>${PATTERNS[blade]}　<small>▲ は自分</small></strong>`,
+    seal && `<span>${SEAL_TEXT[seal]}</span>`,
+    element && `<span>${ELEMENTS[element]}属性 · ${relations(element, cells.category === "armor")}</span>`,
+  ].filter(Boolean);
+  return notes.length ? `${blade ? shapePreview(blade) : ""}<div>${notes.join("")}</div>` : "";
+}
 
 function num(cells: CellUpdates, name: string, label: string, min: number, max: number, optional = false): string {
   return field(name, label,
@@ -65,6 +86,7 @@ export function recordForm(project: Project, kind: EntityKind, cells: CellUpdate
       select(cells,"gift","携行品・贈り物",itemRefs(),true) +
       textField("speech","話しかけた時の台詞",240,true) +
       num(cells,"gold","王様・迷子の報酬（G）",0,99999,true) +
+      select(cells,"lockpick","解錠技能（主人公）",[["true","宝箱と扉を鍵なしで開ける"]],true) +
       textField("stock","店の品番（半角カンマ区切り、限定品と合わせて8個まで）",64,true) +
       select(cells,"pass","限定品に必要な道具",itemRefs(),true) +
       select(cells,"special","店の限定品",itemRefs(),true)) +
@@ -86,11 +108,11 @@ export function recordForm(project: Project, kind: EntityKind, cells: CellUpdate
       num(cells,"power","特技の強さ",1,999,true)+num(cells,"chance","発動率（%）",1,100,true)+
       num(cells,"trap","仕掛ける罠の番号",1,255,true) + select(cells,"flesh","肉の元になる品",itemRefs(),true)) +
     group("属性と弱点",
-      select(cells,"element","攻撃の属性",Object.entries(ELEMENTS),true) +
+      select(cells,"element","攻防の属性",Object.entries(ELEMENTS),true) +
       select(cells,"weak","弱点（1.5倍）",Object.entries(ELEMENTS),true) +
       select(cells,"resist","耐性（半減）",Object.entries(ELEMENTS),true) +
       select(cells,"undead","アンデッド",[["true","聖水で一撃"]],true),
-      "弱点と耐性は別々の属性にします。アンデッドは投げた聖属性の回復薬で浄化されます。") +
+      "弱点と耐性を両方空欄にすると九属性の相性表が適用されます。どちらかを選ぶと指定した相性だけが有効です。") +
     group("行動と戦利品", select(cells, "ai", "行動パターン", ENEMY_AI.map((ai) => [ai, AI[ai]])) +
       select(cells, "speed", "1ターンの行動回数", [[1, "1回"], [2, "2回"]]) +
       num(cells, "accuracy", "攻撃が当たる確率（%）", 1, 100, true) +
@@ -115,7 +137,7 @@ export function recordForm(project: Project, kind: EntityKind, cells: CellUpdate
     BAG_DETAILS[storage??"keep"]) : "";
   const visual = cells.visual ?? (category==="scroll" ? "nova" : "");
   const presentation = group("属性・識別・演出",
-    select(cells,"element",category==="armor"?"軽減する属性":"属性",Object.entries(ELEMENTS),true) +
+    select(cells,"element",category==="armor"?"防御属性":"属性",Object.entries(ELEMENTS),true) +
     (canHide(cells)?textField("alias","未識別の仮名",32):"") +
     (cells.effect==="food"?num(cells,"capacityGain","最大満腹度の増加量",1,255,true):"") +
     (cells.effect && cells.effect!=="store" && cells.group!=="accessory" && cells.group!=="key" ? select(cells,"visual","使用時の演出",Object.entries(VFX),true) +
@@ -123,7 +145,13 @@ export function recordForm(project: Project, kind: EntityKind, cells: CellUpdate
         <canvas width="408" height="264" aria-hidden="true"></canvas><span>▶ 演出を試す</span>
       </button>`:""),
     canHide(cells)?"未識別を使う冒険では、同じ品目の仮名と絵を抽選。空欄なら常に正体がわかります。":"");
-  return group("道具の設定", name + select(cells,"group","品目",Object.entries(GROUPS),true) + select(cells, "category", "基本動作", ITEM_CATEGORIES.map((c) => [c, ITEM_KINDS[c].label])) + details +
+  const choices=sealsFor(category,String(cells.group));
+  const tool=sealsFor(cells.effect==="weaponUp"?"weapon":cells.effect==="armorUp"?"armor":"");
+  const techniques=(category==="weapon"?select(cells,"pattern","攻撃範囲",Object.entries(PATTERNS),true):"")+
+    (choices.length?select(cells,"seal","固有印",choices.map(key=>[key,SEALS[key]]),true):"")+
+    (tool.length?select(cells,"imprint","装備に刻む印",tool.map(key=>[key,SEALS[key]]),true):"");
+  return group("道具の設定", name + select(cells,"group","品目",Object.entries(GROUPS),true) + select(cells, "category", "基本動作", ITEM_CATEGORIES.map((c) => [c, ITEM_KINDS[c].label])) + details + techniques +
+    `<div class="st-wide st-technique" aria-live="polite">${techniquePreview(cells)}</div>` +
     num(cells,"price","店の価格",1,99999,true) + num(cells,"sound","効果音番号",1,255,true) +
     (cells.effect==="invoke" && cells.group!=="accessory" && cells.group!=="key" ? num(cells,"charges","使用回数",1,99,true):"") +
     field("description", "調べたときの説明（任意）",
@@ -147,6 +175,9 @@ function canHide(cells:CellUpdates){
 export function updateField(cells: CellUpdates, field: string, value: ReturnType<typeof fieldValue>): boolean {
   const refresh=changeField(cells,field,value);
   if (field==="category" || field==="effect" || field==="group" || field==="storage") {
+    if (cells.category!=="weapon") delete cells.pattern;
+    if (!sealsFor(String(cells.category),String(cells.group)).some(k=>k===cells.seal)) delete cells.seal;
+    if (!sealsFor(cells.effect==="weaponUp"?"weapon":cells.effect==="armorUp"?"armor":"").some(k=>k===cells.imprint)) delete cells.imprint;
     if(cells.effect!=="store")delete cells.storage;
     if(!needsFuel(cells.storage as BagPower|undefined))delete cells.fuel;
     else cells.fuel??=3;
@@ -165,6 +196,9 @@ function changeField(cells:CellUpdates,field:string,value:ReturnType<typeof fiel
     else if (value==="accessory") {
       for(const k of ["attack","defense","amount","critical","count","charges"]) delete cells[k];
       Object.assign(cells,{category:"consumable",effect:"invoke",program:"guard/attacker/damage/5/40"});
+    } else if(value==="treasure") {
+      for(const k of ["attack","defense","amount","critical","count","charges","sourceNo","trapNo","seal","alias","capacityGain"]) delete cells[k];
+      Object.assign(cells,{category:"consumable",effect:"invoke",program:"use/room/damage/60",price:1400,element:cells.element??"fire"});
     } else if (value==="staff") {
       for(const k of ["attack","defense","amount","critical","count"]) delete cells[k];
       Object.assign(cells,{category:"consumable",effect:"invoke",program:"use/line/damage/20/100",charges:4});
@@ -199,7 +233,7 @@ function changeField(cells:CellUpdates,field:string,value:ReturnType<typeof fiel
     if (value!=="invoke") {
       delete cells.program;
       delete cells.charges;
-      if (["accessory","key","staff"].includes(String(cells.group))) cells.group="medicine";
+      if (["accessory","key","staff","treasure"].includes(String(cells.group))) cells.group="medicine";
     }
     if (!effectAmount(typeof value === "string" ? value : undefined)) delete cells.amount;
     else if (value === "store") cells.amount = 4;

@@ -1,3 +1,5 @@
+import { spell } from "./magic";
+import { wearing } from "./armory";
 import { blockValue, readProgram, type Clause, type Trigger } from "./adventure";
 import { idOf, journey, type World } from "./expedition";
 import type { GameEvent } from "./gameProtocol";
@@ -27,6 +29,10 @@ export function displace(
   events: GameEvent[],
   pull = false,
 ) {
+  if (actor===w.player && wearing(w.state,"anchor")) {
+    w.say("不動の印で踏みとどまった。",events,"loot");
+    return;
+  }
   const sign = pull ? -1 : 1;
   const dx = Math.sign(actor.position.x - from.x) * sign;
   const dy = Math.sign(actor.position.y - from.y) * sign;
@@ -75,7 +81,7 @@ function targets(w: World, clause: Clause, other?: EntityInstance): EntityInstan
   }
 }
 
-function revealTraps(w: World, r: number) {
+export function revealTraps(w: World, r: number) {
   let found = 0;
   for (const t of w.state.journey?.traps ?? []) {
     if (t.seen || chebyshevDistance(w.player.position, t) > r) continue;
@@ -118,6 +124,14 @@ export function expireForms(w: World, events: GameEvent[]) {
   if (j.formUntil && j.formUntil < w.state.turn) restoreForm(w, events);
   if (j.silenceUntil && j.silenceUntil < w.state.turn) delete j.silenceUntil;
   if (j.lure && j.lure.until < w.state.turn) delete j.lure;
+  if (j.sanctuary && j.sanctuary.until<w.state.turn) delete j.sanctuary;
+  if (j.senseUntil && j.senseUntil<w.state.turn) delete j.senseUntil;
+  if (j.foodUntil && j.foodUntil<w.state.turn) delete j.foodUntil;
+  if (j.magicUntil && j.magicUntil<w.state.turn) delete j.magicUntil;
+  if (j.blindUntil && j.blindUntil<w.state.turn) {
+    delete j.blindUntil;
+    w.say("視界が元に戻った。",events,"loot");
+  }
 }
 
 function apply(w: World, item: InventoryItem, actor: EntityInstance, clause: Clause, value: number, events: GameEvent[]) {
@@ -160,6 +174,11 @@ function apply(w: World, item: InventoryItem, actor: EntityInstance, clause: Cla
       break;
     }
     case "cleanse":
+      if (actor===player && (state.journey?.strengthLoss || state.journey?.blindUntil)) {
+        delete state.journey.strengthLoss;
+        delete state.journey.blindUntil;
+        say("力と視界が元に戻った。");
+      }
       if (actor.statuses) {
         const haste = actor.statuses.haste;
         if (haste) actor.statuses = { haste };
@@ -185,6 +204,8 @@ function apply(w: World, item: InventoryItem, actor: EntityInstance, clause: Cla
       say(source.name + "に変身した！ " + turns + "ターン、魔物の特技を使える。");
       break;
     }
+    default:
+      return spell(w,item,actor,clause,value,events);
   }
 }
 

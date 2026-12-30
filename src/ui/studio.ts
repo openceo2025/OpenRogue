@@ -10,7 +10,7 @@ import { recordId } from "../core/workbook/records";
 import { ArtLibrary } from "./art";
 import { escapeHtml as h } from "./hud";
 import { StudioArt } from "./studioArt";
-import { fieldValue, KINDS, optionList, recordForm, updateField } from "./studioFields";
+import { fieldValue, KINDS, optionList, recordForm, techniquePreview, updateField } from "./studioFields";
 import {emptyScore,readScore,type Score} from "../core/score";
 import {isArrow,padFocus,PAD_EVENT,PAD_STATUS,steerFocus,type PadKey} from "./pad";
 import {PadForm} from "./padForm";
@@ -640,6 +640,10 @@ export class Studio {
     const refresh = updateField(this.current.cells, control.name, fieldValue(control));
     this.markDirty();
     if (control.name==="visual") this.previewEffect();
+    if (["pattern","seal","imprint","element"].includes(control.name)) {
+      const preview = this.dialog.querySelector<HTMLElement>(".st-technique");
+      if (preview) preview.innerHTML = techniquePreview(this.current.cells);
+    }
     if (refresh) {
       const host = this.dialog.querySelector<HTMLElement>("#studio-fields");
       const details = host?.querySelector("details")?.open;

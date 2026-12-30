@@ -15,9 +15,10 @@ export async function restoreRun(
   // An already migrated run contains a prefix from the oldest engine plus the actions
   // taken since its first upgrade. Neither part can be replayed with today's rules.
   const prior = stored.engineVersion === ENGINE_VERSION ? stored.prior : {
-    hash: (stored.engineVersion === "0.16.0" || stored.engineVersion === "0.17.0") && stored.prior
-      ? stored.prior.hash : stored.contentHash,
+    ...(["0.16.0","0.17.0","0.18.0"].includes(stored.engineVersion) && stored.prior
+      ? stored.prior : { hash: stored.contentHash }),
     count: commands.length,
+    ...(stored.engineVersion === "0.18.0" && stored.prior && { discoveryAt: stored.prior.count }),
     ...(stored.engineVersion === "0.16.0" && stored.prior && { fieldAt: stored.prior.count }),
     ...(stored.engineVersion === "0.17.0" && stored.prior && { kingdomAt: stored.prior.count }),
   };
@@ -51,7 +52,7 @@ export class RunCatalogs {
   }
 
   forSave(run: RunIdentity): RunCatalog | undefined {
-    const oldEngine = run.engineVersion === "0.12.0" || run.engineVersion === "0.15.0" || run.engineVersion === "0.16.0" || run.engineVersion === "0.17.0";
+    const oldEngine = run.engineVersion === "0.12.0" || run.engineVersion === "0.15.0" || run.engineVersion === "0.16.0" || run.engineVersion === "0.17.0" || run.engineVersion === "0.18.0";
     if (!oldEngine && (run.engineVersion !== ENGINE_VERSION || run.contentHash !== this.current.hash)) return;
     const hash = oldEngine ? run.contentHash : run.prior?.hash;
     if (!hash || hash === this.current.hash) return this.current;

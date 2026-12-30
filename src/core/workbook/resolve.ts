@@ -226,7 +226,8 @@ export function resolveWorkbooks(defaults: WorkbookSource, override?: WorkbookSo
     let newConflicts: Map<string, WorkbookIssue[]> | undefined;
     for (;;) {
       const settled = contextFallbacks.size;
-      newConflicts = applyArtRules(selection, defaultUnits, contextFallbacks) ?? applyPlayabilityRules(selection, defaultUnits, contextFallbacks);
+      newConflicts = applyArtRules(selection, defaultUnits, contextFallbacks) ??
+        shopConflicts(selection, defaultUnits) ?? applyPlayabilityRules(selection, defaultUnits, contextFallbacks);
       if (newConflicts || contextFallbacks.size === settled) break;
     }
     if (!newConflicts) break;
@@ -311,8 +312,46 @@ function unitIssues(unit: ParsedUnit, numbers: Map<ListKind, Set<number>>): Work
   return issues;
 }
 
+/** Either side of a shop reference may have changed. Diagnose the floor group
+ * or, for default floors, the override that changed the keeper's occupation. */
+function invalidShop(unit: ParsedUnit, units: Units) {
+  if (unit.kind !== "floors") return;
+  const { floors } = unit.definition as FloorsDefinition;
+  for (const [index, floor] of floors.entries()) {
+    if (!floor.shop) continue;
+    for (const field of ["shop","assistant"] as const) {
+      const no = floor[field];
+      if (!no) continue;
+      const actor = units.get(recordId("player",no))!;
+      const person = (actor.definition as EntityDefinition).person;
+      const seller = person && (person.role === "merchant" || person.role === "peddler");
+      const stock = field === "assistant" || floor.wares?.length || person?.stock?.length;
+      if (seller && stock) continue;
+      const message = `Floor ${index+1} needs a merchant or peddler for ${field} and a nonempty shop inventory.`;
+      const suggestion = "Choose a shopkeeper and set wares on the floor or stock on the keeper.";
+      return { actor,
+        floorIssue: ruleIssue(unit, { field: `floors.${index}.${field}`, message, suggestion }, units),
+        personIssue: ruleIssue(actor, { field: seller ? "stock" : "role", message, suggestion }, units),
+      };
+    }
+  }
+}
+
+function shopConflicts(units: Units, defaults: Units) {
+  const problems = new Map<string, WorkbookIssue[]>();
+  for (const unit of units.values()) {
+    const invalid = invalidShop(unit, units);
+    if (!invalid) continue;
+    if (defaults.get(unit.id) !== unit) problems.set(unit.id, [invalid.floorIssue]);
+    else problems.set(invalid.actor.id, [invalid.personIssue]);
+  }
+  return problems.size ? problems : undefined;
+}
+
 /** A hand-drawn map needs its layout sheet, and a scenario needs its floors. */
 function compositionIssues(unit: ParsedUnit, units: Units): WorkbookIssue[] {
+  const store = invalidShop(unit, units);
+  if (store) return [store.floorIssue];
   if (unit.kind === "map" && (unit.definition as MapRowDefinition).kind === "fixed" && !units.has(`${unit.id}-grid`)) {
     return [ruleIssue(unit, missingLayout(unit), units)];
   }

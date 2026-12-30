@@ -73,9 +73,15 @@ export function drawChart(
   }
   for (const entity of snapshot.entities) {
     const { x, y } = entity.position;
-    if (entity.kind === "enemy" && snapshot.visible[y]?.[x] === "1") {
+    if (entity.kind === "enemy" && (snapshot.visible[y]?.[x] === "1" || snapshot.journey?.senseUntil)) {
       square(x, y, "#691a36", -pixel);
       square(x, y, "#ff6774");
+    } else if (entity.item?.group && snapshot.journey?.magicUntil && ["scroll","staff","accessory","treasure"].includes(entity.item.group)) {
+      square(x,y,"#392557",-pixel);
+      square(x,y,"#e697ff");
+    } else if (entity.item?.category==="food" && snapshot.journey?.foodUntil) {
+      square(x,y,"#513e18",-pixel);
+      square(x,y,"#ffff81");
     } else if (entity.kind === "item" && snapshot.explored[y]?.[x] === "1") {
       square(x, y, "#105060");
       square(x, y, "#58f3f2", cell >= 5 ? pixel : 0);
@@ -83,6 +89,11 @@ export function drawChart(
   }
   const area = snapshot.journey;
   if (area) {
+    for (const door of [area.shop?.door,area.vault?.opened?undefined:area.vault?.door]) {
+      if(!door || snapshot.explored[door.y]?.[door.x]!=="1") continue;
+      square(door.x,door.y,"#291923",-pixel);
+      square(door.x,door.y,door===area.shop?.door?"#ffb947":"#ebb3ff");
+    }
     for (const {x,y} of area.people) {
       if (snapshot.visible[y]?.[x] !== "1") continue;
       square(x,y,"#154737",-pixel);

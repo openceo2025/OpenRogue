@@ -1,3 +1,4 @@
+import { layMarket, buyDisplay, counter, settle, inside, nextToDoor } from "./market";
 import { iconPrice, promotionLevel, type Journey, type JourneyView, type Trait } from "./adventure";
 import type { ContentCatalog } from "./content";
 import {
@@ -26,6 +27,7 @@ import type {
 export interface World {
   catalog: ContentCatalog;
   classic: boolean;
+  beforeMarket?: boolean;
   resident: (at: Position) => boolean;
   identify: (item: InventoryItem, events?: GameEvent[]) => boolean;
   state: SerializableGameState;
@@ -34,6 +36,8 @@ export interface World {
   player: EntityInstance;
   hero: EntityDefinition;
   spawn: (id: string, position: Position) => EntityInstance;
+  place: (item:InventoryItem, position:Position, events:GameEvent[])=>void;
+  refreshTerrain: ()=>void;
   item: (id: string) => InventoryItem;
   reachable: (p: Position) => boolean;
   open: (at: Position, distance: number) => Position[];
@@ -53,6 +57,9 @@ export interface World {
   heal: (target: EntityInstance, amount: number, reason: string, events: GameEvent[]) => void;
   status: (actor: EntityInstance, status: StatusType, duration: number, reason: string, events: GameEvent[]) => void;
   feed: (change: number, events: GameEvent[]) => void;
+  grow: (events:GameEvent[])=>void;
+  meat: (target:EntityInstance, events:GameEvent[])=>void;
+  dig: (target:Position, events:GameEvent[])=>boolean;
 }
 
 export function idOf(kind: "player" | "item" | "enemy" | "music" | "trap" | "sound", no: number): string {
@@ -76,6 +83,7 @@ export function journey(state: SerializableGameState): Journey {
 
 export function isExpedition(area: FloorDefinition) {
   return !!(
+    area.shop || area.vault ||
     area.zone ||
     area.depth ||
     area.story ||
@@ -189,6 +197,8 @@ export function enterArea(w: World, roll: (range: number) => number) {
   delete j.cache;
   delete j.bossId;
   delete j.lure;
+  delete j.sanctuary;
+  delete j.banished;
   delete j.stolen;
   if (state.floor === 1) {
     if (hero.person) {
@@ -210,6 +220,12 @@ export function enterArea(w: World, roll: (range: number) => number) {
       state.entities.push(guardian);
     }
   }
+  if (!w.beforeMarket && (area.shop || area.vault)) {
+    layMarket(w);
+    // Carving an annex can increase both dimensions before the first visibility pass.
+    state.explored=state.map.cells.map(row=>"0".repeat(row.length));
+    w.refreshTerrain();
+  }
   const spots = w.open(pos, 1);
   const take = (x: number, y: number, random = false, seat = false): Position | undefined => {
     if (!spots.length) return;
@@ -219,7 +235,7 @@ export function enterArea(w: World, roll: (range: number) => number) {
     if (index >= 0) return spots.splice(index, 1)[0];
   };
   for (const [i, no] of [area.npc, area.npc2, area.npc3, area.npc4].entries()) {
-    if (!no) continue;
+    if (!no || j.people.length>=4 || (j.shop && (area.shop===no || area.assistant===no))) continue;
     const def = catalog.entities.get(idOf("player", no));
     const at = take([0, -2, 2, -3][i], [-1, -1, -1, 1][i], !area.peace && (w.classic || !area.court), true);
     if (!def?.stats || !at) continue;
@@ -228,7 +244,7 @@ export function enterArea(w: World, roll: (range: number) => number) {
     if (def.person?.special) stock.push(def.person.special);
     j.people.push({ ...at, no, hp, stock });
   }
-  if (area.key && area.prize) j.cache = take(2, 1, !area.peace);
+  if (area.key && area.prize && !j.vault) j.cache = take(2, 1, !area.peace);
   if (!area.trap || area.peace) return;
   const candidates = spots.filter((p) => chebyshevDistance(p, pos) > 1);
   for (let k = 0; k < (area.traps ?? 0) && candidates.length; k++) {
@@ -256,7 +272,7 @@ export function viewJourney(w: World): JourneyView {
       speech: def.person?.speech ?? "よい旅を。",
       offers: p.stock.map((no) => {
         const item = catalog.entities.get(idOf("item", no))!;
-        const pass = no === def.person?.special && def.person.pass;
+        const pass = !j.shop?.staff.includes(j.people.indexOf(p)) && no === def.person?.special && def.person.pass;
         return {
           no,
           name: resolveName(catalog, item),
@@ -274,6 +290,7 @@ export function viewJourney(w: World): JourneyView {
     local,
     rank: hero.person?.rank,
     profession: hero.person?.job,
+    lockpick: hero.person?.lockpick,
     trait: hero.person?.trait,
     bonus: hero.person?.bonus,
     formName: j.form ? catalog.entities.get(idOf("enemy", j.form))?.name : undefined,
@@ -307,7 +324,8 @@ export function visit(w: World, cmd: Extract<GameCommand, { type: "Visit" }>, ev
   const { state, catalog, hero } = w;
   const j = state.journey;
   const p = j?.people[cmd.index];
-  if (!j || !p || !near(w, p)) return false;
+  const market=j?.shop?.staff[0]===cmd.index ? j.shop : undefined;
+  if (!j || !p || !(near(w,p) || (market && counter(market,w.player.position)))) return false;
   const def = catalog.entities.get(idOf("player", p.no))!;
   const person = def.person;
   const role = person?.role;
@@ -330,6 +348,8 @@ export function visit(w: World, cmd: Extract<GameCommand, { type: "Visit" }>, ev
       w.heal(w.player, w.player.stats!.maxHp, "inn", events);
       w.feed(state.fullnessMax ?? hero.fullness ?? 0, events);
       delete w.player.statuses;
+      delete j.strengthLoss;
+      delete j.blindUntil;
       say("体力と満腹度が全回復した。", "loot");
     }
     if (role === "lost") {
@@ -356,6 +376,7 @@ export function visit(w: World, cmd: Extract<GameCommand, { type: "Visit" }>, ev
     }
     say("金貨" + j.debt + "枚、確かに受け取ったよ。", "loot");
     j.gold -= j.debt;
+    if (market) settle(w);
     delete j.debt;
     delete j.keeper;
     return true;
@@ -379,7 +400,7 @@ export function visit(w: World, cmd: Extract<GameCommand, { type: "Visit" }>, ev
   }
   const no = p.stock[cmd.slot];
   if (!no || (j.debt && j.keeper !== cmd.index)) return false;
-  if (person?.special === no && person.pass && !hasPass(state, person.pass)) {
+  if (!market && person?.special === no && person.pass && !hasPass(state, person.pass)) {
     say("この品には" + catalog.entities.get(idOf("item", person.pass))!.name + "が必要だ。");
     return false;
   }
@@ -389,6 +410,7 @@ export function visit(w: World, cmd: Extract<GameCommand, { type: "Visit" }>, ev
     say("バッグの空きを作ってくれ。", "danger");
     return false;
   }
+  if (market) return buyDisplay(w,no,cmd.action==="credit",events);
   if (cmd.action === "credit") {
     j.debt = (j.debt ?? 0) + price;
     j.keeper = cmd.index;
@@ -414,7 +436,8 @@ export function checkBill(w: World, events: GameEvent[], leaving = false): boole
   const j = state.journey;
   if (!j?.debt || j.keeper === undefined) return false;
   const p = j.people[j.keeper];
-  if (!p || (!leaving && chebyshevDistance(p, player.position) < 3)) return false;
+  const market = j.shop?.staff[0] === j.keeper ? j.shop : undefined;
+  if (!p || (!leaving && (market ? inside(market,player.position) : chebyshevDistance(p, player.position) < 3))) return false;
   const def = catalog.entities.get(idOf("player", p.no))!;
   const rank = def.person?.rank ?? 1;
   const chance = escapeChance(rank, trait(hero, "stealth"));
@@ -422,12 +445,18 @@ export function checkBill(w: World, events: GameEvent[], leaving = false): boole
   const index = j.keeper;
   delete j.debt;
   delete j.keeper;
-  if (w.random(100, "shop:escape", events) < chance) {
+  if (!market && w.random(100, "shop:escape", events) < chance) {
     w.say("気づかれずに店を離れた。", events, "loot", player);
     return false;
   }
   const location = w.blocker(p) ? w.open(p, 1).sort((a, b) => chebyshevDistance(a, p) - chebyshevDistance(b, p))[0] : p;
   if (!location) return false;
+  if (market) {
+    for(const i of market.staff.slice(1).sort((a,b)=>b-a)) j.people.splice(i,1);
+    delete j.shop;
+  } else if (j.shop) {
+    j.shop.staff=j.shop.staff.map(i=>i>index?i-1:i);
+  }
   j.people.splice(index, 1);
   j.wanted = true;
   const guard = w.spawn(def.id, location);
@@ -452,31 +481,47 @@ export function checkBill(w: World, events: GameEvent[], leaving = false): boole
 export function openCache(w: World, events: GameEvent[], item?: InventoryItem, underfoot?: EntityInstance, replace?: (item?:InventoryItem)=>void) {
   const { area, state, hero } = w;
   const j = state.journey;
-  if (!area.key || !area.prize || !j?.cache || j.opened || !near(w, j.cache)) {
+  const vault=j?.vault;
+  const door=vault && !vault.opened && nextToDoor(vault,w.player.position);
+  if (!j || !area.key || !area.prize || j.opened || (!door && (!j.cache || !near(w,j.cache)))) {
     w.say("対応する宝箱の隣で使おう。鍵がなくても先へ進める。", events);
     return false;
   }
   const key = idOf("item", area.key);
-  const slot = state.inventory.findIndex((i) => i.definitionId === key && (!item || i.id === item.id));
-  const floorKey = underfoot?.definitionId === key ? underfoot : undefined;
-  const storedKey = replace && item?.definitionId === key;
-  if (slot < 0 && !floorKey && !storedKey) {
-    w.say(w.catalog.entities.get(key)!.name + "が必要だ。この宝箱は開けずに進める。", events);
+  // Old physical keys can share a number with a new treasure. Accept those
+  // keys, never the new gem or a different key deliberately added by a creator.
+  const fits = (id:string, group?:string) => id === key || (!w.beforeMarket &&
+    area.key===241 && group==="key" && w.catalog.entities.get(id)?.item?.group!=="key");
+  const slot = state.inventory.findIndex((i) => fits(i.definitionId,i.group) && (!item || i.id === item.id));
+  const floorKey = underfoot && fits(underfoot.definitionId,underfoot.item?.group) ? underfoot : undefined;
+  const storedKey = replace && item && fits(item.definitionId,item.group);
+  const thief=!w.beforeMarket && hero.person?.lockpick;
+  if (!thief && slot < 0 && !floorKey && !storedKey) {
+    w.say(w.catalog.entities.get(key)!.name + (door ? "が必要だ。扉を開けずに先へ進める。":"が必要だ。この宝箱は開けずに進める。"), events);
     return false;
   }
   const full = state.inventory.length >= (hero.bagSize ?? DEFAULT_BAG_SIZE);
-  if (full && (floorKey || (storedKey && w.catalog.entities.get(idOf("item",area.prize))?.item?.effect?.type==="store"))) {
+  if (!door && full && (thief || floorKey || (storedKey && w.catalog.entities.get(idOf("item",area.prize))?.item?.effect?.type==="store"))) {
     w.say("バッグの空きを作ろう。", events);
     return false;
   }
-  if (floorKey) {
+  if (!thief && floorKey) {
     state.entities = state.entities.filter((e) => e !== floorKey);
     w.emit(events, { type: "EntityRemoved", entityId: floorKey.id, reason: "used" });
-  } else if (!storedKey) removeFromBag(state, slot);
+  } else if (!thief && !storedKey) removeFromBag(state, slot);
   j.opened = true;
   const prize = w.item(idOf("item", area.prize));
-  if (storedKey) replace!(full ? prize : undefined);
-  if (!storedKey || !full) addToBag(state, prize);
+  if (door && vault) {
+    vault.opened=true;
+    w.refreshTerrain();
+    if (storedKey && !thief) replace!();
+    const at={x:vault.x+Math.floor(vault.width/2),y:vault.y+Math.floor(vault.height/2)};
+    w.place(prize,at,events);
+    w.say((thief?"解錠の技で":"鍵を使って")+"宝物庫の扉を開いた！",events,"loot");
+    return true;
+  }
+  if (storedKey && !thief) replace!(full ? prize : undefined);
+  if (thief || !storedKey || !full) addToBag(state, prize);
   w.identify(prize);
   w.say("宝箱から" + prize.name + "を手に入れた！", events, "loot", prize);
   return true;

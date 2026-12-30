@@ -1,4 +1,5 @@
-import { holyWater } from "./discovery";
+import { affinity, elementalDamage, holyWater } from "./discovery";
+import { bears, weaponPattern } from "./armory";
 import { incapacitated, isStatus } from "./status";
 import { EFFECT_RULES } from "./itemRules";
 import type { ContentCatalog } from "./content";
@@ -6,7 +7,7 @@ import { GameEngine } from "./GameEngine";
 import { capacity, carriedItem, slotOfIndex, stackIndex, upgradedPlus, underfoot } from "./inventory";
 import { visibleFlight } from "./throwing";
 import { chebyshevDistance, clearStep, DIRECTION_DELTAS, DIRECTIONS, directionToward, findFirstStep } from "./geometry";
-import type { GameCommand } from "./gameProtocol";
+import { MAX_SESSION_COMMANDS, type GameCommand } from "./gameProtocol";
 import type { EntityInstance, GameSnapshot, InventoryItem, Position } from "./types";
 
 /**
@@ -30,7 +31,7 @@ const STEPS_PER_FLOOR = 1000;
 
 /** The command limit for a scenario of this many floors. */
 export function defaultMaxSteps(floors: number): number {
-  return Math.max(DEFAULT_MAX_STEPS, floors * STEPS_PER_FLOOR);
+  return Math.min(MAX_SESSION_COMMANDS, Math.max(DEFAULT_MAX_STEPS, floors * STEPS_PER_FLOOR));
 }
 
 export interface FloorArrival {
@@ -70,7 +71,7 @@ export function playRun(
 ): { engine: GameEngine; result: BotRun; clearedFloorDrops: number[] } {
   const scenario = catalog.scenarios.get(scenarioId);
   if (!scenario) throw new Error(`Scenario ${scenarioId} does not exist.`);
-  const limit = maxSteps ?? defaultMaxSteps(scenario.floors.length);
+  const limit = Math.min(MAX_SESSION_COMMANDS, maxSteps ?? defaultMaxSteps(scenario.floors.length));
   const bot = new PlaytestBot(catalog, scenario.goalTileId);
   const engine = new GameEngine(catalog, scenarioId, { seed });
   if (hero !== undefined) {
@@ -172,7 +173,7 @@ export class PlaytestBot {
     };
     const canStep = (from: Position, to: Position) => clearStep(from, to, (cell) => !blocked(cell));
     const enter = (from: Position, to: Position) => canStep(from,to) &&
-      !(town && snapshot.journey?.people.some(p=>p.x===to.x && p.y===to.y));
+      !snapshot.journey?.people.some(p=>(town || p.facing) && p.x===to.x && p.y===to.y);
     // Only what stands next to the player blocks a path: farther enemies move, may be out of sight, and are fought on the way.
     const occupied = (position: Position) =>
       chebyshevDistance(position, player.position) === 1 &&
@@ -218,18 +219,23 @@ export class PlaytestBot {
         ["king","healer","lost"].includes(trip.local[i].role) && chebyshevDistance(player.position,person)<=1 &&
         canStep(player.position,person) && (trip.local[i].role!=="lost" || snapshot.inventory.length<snapshot.bagSize));
       if (i>=0 && !visibleEnemies.length) return {type:"Visit",index:i,action:"talk",slot:0};
-      if (trip.cache && !trip.opened && chebyshevDistance(player.position,trip.cache)<=1 && canStep(player.position,trip.cache)
-        && snapshot.inventory.some(item=>item.definitionId==="item-"+String(trip.area.key).padStart(3,"0"))) return {type:"OpenCache"};
+      const canUnlock = trip.lockpick || snapshot.inventory.some(item=>item.definitionId==="item-"+String(trip.area.key).padStart(3,"0"));
+      if (canUnlock && trip.cache && !trip.opened && chebyshevDistance(player.position,trip.cache)<=1 && canStep(player.position,trip.cache)
+        && (!trip.lockpick || snapshot.inventory.length<snapshot.bagSize)) return {type:"OpenCache"};
       const hungryHere = fullness && fullness.value < fullness.max*.6;
-      if (hungryHere && underfoot(snapshot)?.effect?.type==="food") return {type:"UseFloor"};
+      if (hungryHere && !trip.shop?.goods.some(g=>g.x===player.position.x && g.y===player.position.y) &&
+          underfoot(snapshot)?.effect?.type==="food") return {type:"UseFloor"};
       if (hungryHere && !visibleEnemies.length) {
         const meat = slotOf(item=>!!item.program?.includes("/eat/"));
         if (meat>=0) return {type:"UseItem",slot:meat};
       }
       // Leave room for food rather than hoarding optional keys and devices indefinitely.
       if (!visibleEnemies.length && snapshot.inventory.length>=snapshot.bagSize-1 && !underfoot(snapshot) && !snapshot.onStairs) {
+        // Keep the first appraisal bag: wanted() would otherwise fetch it again after every drop.
         const spare = slotOf(item=>item.group==="key" || item.group==="device" ||
-          (item.group==="accessory" && item.id!==trip.accessory) || (item.group==="storage" && !item.contents?.length));
+          (item.group==="accessory" && !!trip.accessory && item.id!==trip.accessory) ||
+          (item.group==="storage" && !item.contents?.length &&
+            (item.storage!=="identify" || copies(item.definitionId)>1)));
         if (spare>=0) return {type:"DropItem",slot:spare};
       }
       if (!trip.accessory) {
@@ -256,10 +262,29 @@ export class PlaytestBot {
         if (escape) return escape;
       }
     }
-    const weapon = slotOf((item) => item.category === "weapon" && bonus(item, "attack") > bonus(snapshot.equipment.weapon, "attack"));
-    if (weapon !== -1) return { type: "UseItem", slot: weapon };
-    const armor = slotOf((item) => item.category === "armor" && bonus(item, "defense") > bonus(snapshot.equipment.armor, "defense"));
-    if (armor !== -1) return { type: "UseItem", slot: armor };
+    // Swapping gear is free. Compare both types against the same visible threat,
+    // and keep the equipped item on ties so a free turn cannot cause a loop.
+    const threat = adjacent[0] ?? visibleEnemies.find(e=>chebyshevDistance(e.position,player.position)<=2);
+    const monster = threat && this.catalog.entities.get(threat.definitionId)?.monster;
+    for (const kind of ["weapon","armor"] as const) {
+      const current = snapshot.equipment[kind];
+      if (current?.cursed) continue;
+      const stat = kind==="weapon" ? "attack" : "defense";
+      const score = (gear?:InventoryItem) => {
+        const value = bonus(gear,stat);
+        if (!gear || !threat?.stats || !monster) return value;
+        const power = snapshot.combat[stat] - Math.max(0,bonus(current,stat)) + value;
+        if (kind==="armor") {
+          const hurt = Math.max(1,threat.stats.attack-power-(bears(gear,"guard")?2:0));
+          return -elementalDamage(hurt,affinity(monster.element,undefined,gear.element));
+        }
+        const attack = Math.max(1,power-threat.stats.defense) * (monster.undead && bears(gear,"undead") ? 2 : 1);
+        return elementalDamage(attack,affinity(gear.element,monster));
+      };
+      const best = current ? score(current) : -Infinity;
+      const slot = slotOf(item=>item.category===kind && !item.cursed && score(item)>best);
+      if (slot>=0) return {type:"UseItem",slot};
+    }
     if (!visibleEnemies.length) {
       const toolIndex = snapshot.inventory.findIndex(item => item.effect?.type === "fuse");
       if (toolIndex >= 0) {
@@ -322,6 +347,15 @@ export class PlaytestBot {
       const target = adjacent.reduce((weakest, enemy) => ((enemy.stats?.hp ?? 0) < (weakest.stats?.hp ?? 0) ? enemy : weakest));
       return faceAndAttack(player, target);
     }
+    if (visibleEnemies.length && weaponPattern(snapshot.equipment.weapon)==="spear") {
+      const lined=visibleEnemies.find(enemy=>{
+        const {x,y}=enemy.position;
+        const mid={x:(x+player.position.x)/2,y:(y+player.position.y)/2};
+        return chebyshevDistance(enemy.position,player.position)===2 && Number.isInteger(mid.x) && Number.isInteger(mid.y)
+          && canStep(player.position,mid) && canStep(mid,enemy.position);
+      });
+      if (lined) return faceAndAttack(player,lined);
+    }
     const ammo = slotOf((item) => item.category === "ammo");
     if (ammo !== -1 && visibleEnemies.length) {
       const direction = [player.facing, ...DIRECTIONS].find((dir) => visibleFlight(snapshot, dir).target);
@@ -358,6 +392,7 @@ export class PlaytestBot {
     // When the bag is full, make room by dropping worse gear or an extra copy, which the bot then leaves alone.
     const fitsStack = (entity: EntityInstance) => entity.item?.category === "ammo" && stackIndex(snapshot, carriedItem(entity)) >= 0;
     const wanted = (entity: EntityInstance) => {
+      if (trip?.shop?.goods.some(g=>g.id===entity.id)) return false;
       const item = entity.item;
       if (fitsStack(entity)) return true;
       if (trip && item) {

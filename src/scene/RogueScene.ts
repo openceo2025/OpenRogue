@@ -4,10 +4,11 @@ import { type Visual } from "../core/discovery";
 import { ART_WIDTH, ART_HEIGHT, drawSpell, spellDuration } from "./spellArt";
 import { STATUS, STATUS_TYPES, isStatus } from "../core/status";
 import { splitPassedTurns } from "./passedTurns";
-import { contacts } from "../ui/field";
+import { attackPreview, contacts } from "../ui/field";
 import { LIGHT_CELL, paintLight } from "./light";
 import { scoreWav } from "../core/score";
 import { idOf } from "../core/expedition";
+import { unseen } from "../core/market";
 import { DIRECTION_DELTAS, directionToward, positionsEqual } from "../core/geometry";
 import type {
   ActorMovedEvent,
@@ -66,6 +67,9 @@ export class RogueScene extends Phaser.Scene {
   private readonly actors = new Map<string, ActorView>();
   private readonly residents = new Map<number, ActorView>();
   private signs?: Phaser.GameObjects.Graphics;
+  private readonly priceMarks=new Map<string,Phaser.GameObjects.Text>();
+  private carried?:Phaser.GameObjects.Image;
+  private arc:Position[]=[];
   private song?: string;
   /** Views of removed entities that are still playing a death or pickup animation. */
   private readonly leaving = new Set<ActorView>();
@@ -268,6 +272,8 @@ export class RogueScene extends Phaser.Scene {
       return;
     }
     this.settle();
+    this.refreshTiles(snapshot);
+    const prior = this.snapshot;
     this.snapshot = snapshot;
 
     const playerId = snapshot.player.id;
@@ -290,6 +296,7 @@ export class RogueScene extends Phaser.Scene {
     let anchor = 0;
     let enemyPhase = ENEMY_PHASE_MS;
     let enemyAttackAt = enemyPhase;
+    let swung = false;
     let thrown = false;
     let blastIndex = 0;
     let source: "attack" | "item" = "attack";
@@ -319,13 +326,25 @@ export class RogueScene extends Phaser.Scene {
         }
         case "AttackMade": {
           const isPlayer = event.attackerId === playerId;
+          const anotherHit = isPlayer && swung;
+          if (isPlayer && !swung && prior) {
+            swung = true;
+            // Paint the rest of the swing even when the room is empty. Only one
+            // lunge belongs to the wielder, the other hits animate on their cells.
+            const reach = attackPreview(prior,event.swingFacing ?? event.direction);
+            reach.forEach(({at:cell,direction},i) => {
+              if (events.some(e=>e.type==="AttackMade" && e.attackerId===playerId && positionsEqual(cell,e.at))) return;
+              const target = center(cell);
+              at(i*14,()=>this.slash(target.x,target.y,direction,0xffd27f,.75));
+            });
+          }
           let delay = 0;
           if (!isPlayer) {
             delay = Math.max(enemyAttackAt, moved.has(event.attackerId) ? enemyPhase + MOVE_MS : 0);
             enemyAttackAt = delay + ENEMY_ATTACK_GAP_MS;
           }
           source = "attack";
-          at(delay, () => this.attackAnimation(event, isPlayer, snapshot));
+          at(delay, () => this.attackAnimation(event, isPlayer, snapshot, anotherHit));
           anchor = delay + 80;
           end = Math.max(end, anchor + 260);
           break;
@@ -669,6 +688,7 @@ export class RogueScene extends Phaser.Scene {
     const layer = this.signs;
     if (!layer) return;
     layer.clear();
+    this.commerce(s,layer);
     const j = s.journey;
     for (const [i,view] of this.residents) {
       if (j?.local[i]?.artKey===view.entity.artKey) continue;
@@ -690,14 +710,19 @@ export class RogueScene extends Phaser.Scene {
       }
       const shared = positionsEqual(s.player.position,person);
       view.sprite.setPosition(x,y).setVisible(seen(person)).setAlpha(shared?.25:1);
-      this.applyFacing(view,directionToward(person,s.player.position) ?? "south");
+      this.applyFacing(view,person.facing ?? directionToward(person,s.player.position) ?? "south");
+      view.statusMark?.setVisible(seen(person) && !shared);
       if (!seen(person) || shared) continue;
       const vendor = local.role==="merchant" || local.role==="peddler";
       const ink = vendor || local.role==="king" ? 0xffda72 : local.role==="lost"?0x94daff:0x62f2b6;
       layer.fillStyle(0x091021,.86).fillEllipse(x,y+18,39,10);
       layer.lineStyle(3,ink,.76).strokeEllipse(x,y+18,37,10);
       const mark = vendor ? "Ｇ" : local.role==="healer" ? "＋" : local.role==="lost"?"？":local.role==="king"?"♛":"…";
-      this.showMark(view,person.helped && !vendor ? "" : mark);
+      this.showMark(view,person.facing ? ({north:"▲",east:"▶",south:"▼",west:"◀"})[person.facing] : person.helped && !vendor ? "" : mark);
+      if(person.facing) {
+        const d=DIRECTION_DELTAS[person.facing];
+        view.statusMark?.setPosition(x+d.x*23,y+d.y*21);
+      }
       view.statusMark?.setColor("#"+ink.toString(16)).setFontSize(21);
     }
     if (j.cache && !j.opened && known(j.cache)) {
@@ -723,7 +748,83 @@ export class RogueScene extends Phaser.Scene {
     }
   }
 
+  /** A dig or unlock changes a cell without loading a new floor. */
+  private refreshTiles(s:GameSnapshot) {
+    if(!this.snapshot)return;
+    const previous=this.snapshot.map;
+    for(const [y,row] of s.map.cells.entries()) for(let x=0;x<row.length;x++){
+      if(row[x]===previous.cells[y]?.[x])continue;
+      const image=this.tileImages[y]?.[x];
+      if(!image)continue;
+      const key=this.textureKey(s.tiles.find(t=>t.id===row[x])?.artKey,"tile");
+      const art=this.artByTexture.get(key)!;
+      image.setTexture(key,0).setScale(TILE/art.size);
+      this.animatedTiles=this.animatedTiles.filter(t=>t.image!==image);
+      if (art.frames.length>1) this.animatedTiles.push({image,frames:art.frames.length,frameRate:art.frameRate});
+      this.lightPosition="";
+    }
+  }
+
+  private commerce(s:GameSnapshot,layer:Phaser.GameObjects.Graphics) {
+    const j=s.journey,shop=j?.shop,here=s.player.position;
+    const prices=new Set<string>();
+    const known=(p:Position)=>s.explored[p.y]?.[p.x]==="1";
+    if(j?.hand){
+      const key=this.textureKey(j.hand.artKey,"item");
+      this.carried ??= this.add.image(0,0,key,0).setDepth(19);
+      this.carried.setTexture(key,0).setDisplaySize(37,37).setVisible(true);
+    } else this.carried?.setVisible(false);
+    if(j && shop){
+      const staffVisible=shop.staff.every(i=>{
+        const p=j.people[i];
+        return p && s.visible[p.y]?.[p.x]==="1";
+      });
+      const paint=(p:Position,door=false)=>{
+        if(!known(p))return;
+        const {x,y}=center(p);
+        const blind=staffVisible && unseen(j,p);
+        const ink=blind?0x22e394:0xffbe59;
+        layer.fillStyle(ink,blind?.44:.12).fillRect(x-23,y-23,46,46);
+        if (blind || door) layer.lineStyle(door?4:2,ink,.93).strokeRect(x-22,y-22,44,44);
+        if(blind)layer.fillStyle(0xb9ffe2,.88).fillTriangle(x-20,y-20,x-10,y-20,x-20,y-10);
+        if(door)layer.fillStyle(0xffd78c).fillRect(x-16,y+14,32,4).fillRect(x-16,y+6,32,3);
+      };
+      for(let y=shop.y;y<shop.y+shop.height;y++)for(let x=shop.x;x<shop.x+shop.width;x++)paint({x,y});
+      paint(shop.door,true);
+      for(const g of shop.goods) {
+        if(!known(g)||positionsEqual(g,here)||!s.entities.some(e=>e.id===g.id))continue;
+        const {x,y}=center(g);
+        prices.add(g.id);
+        const price=this.priceMarks.get(g.id)??this.add.text(x,y+16,"",{
+          fontFamily:"monospace",fontSize:"17px",fontStyle:"bold",color:"#ffe0a0",backgroundColor:"#302231",
+          padding:{left:2,right:2,top:0,bottom:0}
+        }).setOrigin(.5).setDepth(6);
+        price.setPosition(x,y+16).setText(g.price+"G").setAlpha(s.visible[g.y]?.[g.x]==="1"?1:.65);
+        price.setScale(Math.min(1,46/price.width));
+        this.priceMarks.set(g.id,price);
+      }
+    }
+    for (const [id,label] of this.priceMarks) if(!prices.has(id)) {
+      label.destroy(); this.priceMarks.delete(id);
+    }
+    const vault=j?.vault;
+    if(vault && !vault.opened && known(vault.door)) {
+      const {x,y}=center(vault.door);
+      layer.fillStyle(0x201b2a).fillRect(x-23,y-23,46,46);
+      layer.lineStyle(4,0xffc46a,1).strokeRect(x-19,y-21,38,43);
+      for(let i=-1;i<=1;i++)layer.fillStyle(0xab623e,1).fillRect(x-14+i*10+10,y-18,8,37);
+      layer.fillStyle(0xffd774).fillRect(x-18,y-4,36,7).fillCircle(x,y,10);
+      layer.fillStyle(0x42253b).fillCircle(x,y-2,4).fillRect(x-2,y,4,7);
+    }
+    if(j?.sanctuary && known(j.sanctuary)) {
+      const {x,y}=center(j.sanctuary);
+      layer.lineStyle(4,0x9fffe1,.85).strokeCircle(x,y,20);
+      layer.lineStyle(2,0x9fffe1,.7).strokeRect(x-16,y-16,32,32);
+    }
+  }
+
   private updateFog(snapshot: GameSnapshot): void {
+    this.arc=attackPreview(snapshot).map(cell=>cell.at);
     this.presentArea(snapshot);
     this.updateLighting(snapshot);
     this.hasTarget = contacts(snapshot).some((entry) => entry.targeted);
@@ -758,6 +859,23 @@ export class RogueScene extends Phaser.Scene {
     }
     const delta = DIRECTION_DELTAS[snapshot.player.facing];
     const { x, y } = player.sprite;
+    if(snapshot.journey?.hand && this.carried) {
+      const top=y-31+Math.sin(this.time.now/160)*1.3;
+      this.carried.setPosition(x,top);
+      marker.fillStyle(0x171b32,.9).fillCircle(x,top,18);
+      marker.lineStyle(2,0xffdd82).strokeCircle(x,top,18);
+      for(const side of [-1,1]) {
+        marker.fillStyle(0x1c1d2b).fillRect(x+side*15-5,y-22,10,12);
+        marker.fillStyle(0xffcd92).fillRect(x+side*15-3,y-21,6,8);
+      }
+    }
+    for(const p of this.arc) {
+      const c=center(p);
+      const focus=snapshot.entities.some(e=>e.kind==="enemy" && positionsEqual(e.position,p));
+      const ink=focus?0xff8066:0xffd27f;
+      ground.fillStyle(ink,focus?.21:.10).fillRect(c.x-20,c.y-20,40,40);
+      marker.lineStyle(focus?3:2,ink,focus?.92:.53).strokeRect(c.x-20,c.y-20,40,40);
+    }
     const enemy = this.hasTarget;
     const pulse = 0.88 + Math.sin(this.time.now / 180) * 0.12;
     const angle = Math.atan2(delta.y, delta.x);
@@ -863,11 +981,12 @@ export class RogueScene extends Phaser.Scene {
     return duration;
   }
 
-  private attackAnimation(event: AttackMadeEvent, isPlayer: boolean, snapshot: GameSnapshot): void {
+  private lunge(event: AttackMadeEvent, snapshot: GameSnapshot): void {
     const view = this.actors.get(event.attackerId);
     if (!view) return;
-    this.applyFacing(view, event.direction);
-    const delta = DIRECTION_DELTAS[event.direction];
+    const facing = event.swingFacing ?? event.direction;
+    this.applyFacing(view, facing);
+    const delta = DIRECTION_DELTAS[facing];
     const entity = snapshot.entities.find((candidate) => candidate.id === event.attackerId);
     const base = entity ? center(entity.position) : { x: view.sprite.x, y: view.sprite.y };
     view.sprite.setPosition(base.x, base.y);
@@ -884,6 +1003,12 @@ export class RogueScene extends Phaser.Scene {
       },
     });
     this.actorTweens.add(tween);
+  }
+
+  private attackAnimation(event: AttackMadeEvent, isPlayer: boolean, snapshot: GameSnapshot, anotherHit: boolean): void {
+    if (!this.actors.has(event.attackerId)) return;
+    if (!anotherHit) this.lunge(event,snapshot);
+    const delta = DIRECTION_DELTAS[event.direction];
     const target = center(event.at);
     if (event.outcome === "hit") {
       this.slash(target.x, target.y, event.direction, isPlayer ? 0xffffff : 0xff7070, 1);

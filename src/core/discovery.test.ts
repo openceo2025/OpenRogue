@@ -414,7 +414,7 @@ describe("affinities and presentations", () => {
   });
   it("assigns every scroll an effect and emits the selected visual even with no hidden traps", () => {
     const scrolls = catalog.pack.entities.filter((e) => e.item?.category === "scroll");
-    expect(scrolls).toHaveLength(30);
+    expect(scrolls).toHaveLength(51);
     expect(scrolls.every((e) => e.item!.visual && Object.hasOwn(VFX, e.item!.visual))).toBe(true);
     const { step, game, verify } = setup([133]);
     step();

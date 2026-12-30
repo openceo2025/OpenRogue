@@ -2,6 +2,7 @@ import Phaser from "phaser";
 import { loadGameContent, type LoadedGameContent } from "./core/content";
 import { decompressWorkbook } from "./decompress";
 import { GameEngine } from "./core/GameEngine";
+import { trialStart } from "./ui/trialStart";
 import { DIRECTION_DELTAS, directionToward, positionsEqual } from "./core/geometry";
 import { chartPoint } from "./ui/chart";
 import { contacts, nextTarget } from "./ui/field";
@@ -16,6 +17,9 @@ import { RogueScene, VIEW_COLUMNS, VIEW_ROWS } from "./scene/RogueScene";
 import { ArtLibrary } from "./ui/art";
 import { DirectionKeys } from "./ui/directionKeys";
 import { BestRecords } from "./ui/bestRecords";
+import { nearDoor } from "./ui/marketField";
+import { showEffects } from "./ui/guide";
+import { priceTag } from "./core/market";
 import { actorAction, arrivalName, nearCache, neighbors, startingHeroes } from "./ui/kingdom";
 import { Hud, type ModalState, type TitleScenario } from "./ui/hud";
 import { isPointerClick, MapControl, slideDirection, type PanelTouch } from "./ui/mapControl";
@@ -75,7 +79,7 @@ type Phase = "blocked" | "loading" | "title" | "playing" | "ended";
 
 type SessionMode =
   | { studio: (id?:string) => void; studioOpen: () => boolean }
-  | { trial: Trial; leave: () => void };
+  | { trial: Pick<Trial,"seed"|"scenario">; quick?: boolean; hero?: number; at?: string; leave: () => void };
 
 /** Connects the engine, the Phaser play surface, and the HTML interface, and turns keys, clicks, and touches into commands. */
 class GameApp {
@@ -137,12 +141,12 @@ class GameApp {
       this.offered.unshift(main);
     }
     this.libraryIds = main ? [...scenarios.keys()].filter(id=>!this.offered.includes(id)) : [];
-    this.scenarioId = trial ? pack.entryScenarioId : openingScenario([...this.offered,...this.libraryIds]);
+    this.scenarioId = trial ? mode.trial.scenario ?? pack.entryScenarioId : openingScenario([...this.offered,...this.libraryIds]);
     // The trial shares rules, not history. Even if a built-in scenario is tried, no record or save slot is opened.
     this.suspends = new SuspendStore(trial ? null : undefined);
     this.records = new BestRecords(pack.entryScenarioId, trial ? null : undefined);
     this.library = new ArtLibrary(pack);
-    this.hud = new Hud(root, { library: this.library, enemies: content.catalog.entities, catalog: content.catalog, trial });
+    this.hud = new Hud(root, { library: this.library, enemies: content.catalog.entities, catalog: content.catalog, trial, quick:trial && mode.quick });
     document.title = pack.title;
   }
 
@@ -332,6 +336,9 @@ class GameApp {
     return crypto.getRandomValues(new Uint32Array(1))[0];
   }
 
+  private firstAtlas=new URLSearchParams(window.location.search).get("atlas")==="1";
+  private firstItems=new URLSearchParams(window.location.search).get("items");
+
   private newRun(skipTitle: boolean): void {
     const { catalog } = this.content;
     this.seed = this.nextSeed();
@@ -350,7 +357,18 @@ class GameApp {
     this.confirmingDiscard = false;
     this.render();
     if (skipTitle) this.beginRun();
-    else this.showTitle();
+    else {
+      this.showTitle();
+      if (this.firstAtlas) {
+        this.firstAtlas=false;
+        this.openModal({view:"guide",fromTitle:true});
+        this.root.querySelector<HTMLButtonElement>("[data-atlas]")?.click();
+      } else if(this.firstItems) {
+        this.openModal({view:"guide",fromTitle:true});
+        if (this.firstItems!=="1") showEffects(this.root,this.firstItems);
+        this.firstItems=null;
+      }
+    }
   }
 
   /** Shows an engine's run behind the title screen or in play. */
@@ -487,7 +505,15 @@ class GameApp {
   private beginRun(heroNo?:number): void {
     if (!this.snapshot || !this.engine || this.phase !== "title") return;
     if ("trial" in this.mode) {
+      const preview = this.mode.quick && this.mode.at &&
+        trialStart(this.content.catalog,this.scenarioId,this.seed,this.mode.hero,this.mode.at);
+      if (preview) this.show(preview);
+      else if (this.mode.quick && this.mode.hero && this.snapshot.journey?.area.court) {
+        this.engine.dispatch({type:"ChooseHero",no:this.mode.hero});
+        this.show(this.engine);
+      }
       this.enterRun();
+      if(this.mode.quick && this.snapshot.journey?.area.court) this.greetKing();
       return;
     }
     if (this.stored && !this.confirmingDiscard) return this.askDiscard();
@@ -509,6 +535,11 @@ class GameApp {
     this.saving = result.run;
     this.stored = undefined;
     this.enterRun();
+    this.greetKing();
+  }
+
+  private greetKing() {
+    if(!this.snapshot)return;
     const king=neighbors(this.snapshot).find(({index})=>this.snapshot?.journey?.local[index].role==="king");
     if (king && this.snapshot.journey?.area.court) this.talk(king.index);
   }
@@ -555,7 +586,7 @@ class GameApp {
       this.scene.playSound("se.message");
     }
     this.render();
-    if ("trial" in this.mode) this.hud.toast(this.mode.trial.scenario
+    if ("trial" in this.mode) this.hud.toast(this.mode.quick ? "試遊中です。本編のセーブと記録は変わりません。" : this.mode.trial.scenario
       ? "工房の試遊：この冒険は通常のセーブに残りません。"
       : "工房の試遊：上の敵を向いて攻撃。道具は左下です。");
   }
@@ -821,6 +852,11 @@ class GameApp {
 
   private render(): void {
     if (!this.snapshot) return;
+    if (this.phase==="playing" && this.snapshot.journey?.shop?.question && this.modal?.view!=="purchase") {
+      this.modal={view:"purchase"};
+      this.cancelAim(false);
+      this.cancelInput();
+    }
     this.hud.render({
       snapshot: this.snapshot,
       scenarioId: this.scenarioId,
@@ -834,7 +870,7 @@ class GameApp {
       saved: this.saving?.summary,
       savePaused: this.phase === "blocked",
       aim: this.aim,
-      ammo: this.snapshot.journey?.form ? undefined : quickShot(this.snapshot)?.item,
+      ammo: this.snapshot.journey?.form || this.snapshot.journey?.hand ? undefined : quickShot(this.snapshot)?.item,
     });
   }
 
@@ -1065,6 +1101,12 @@ class GameApp {
       if (event.repeat) event.preventDefault();
       return;
     }
+    if (modal.view==="purchase") {
+      event.preventDefault();
+      if (!event.repeat && key==="y") this.replyHand(true);
+      if (!event.repeat && ["escape","n","backspace"].includes(key)) this.replyHand(false);
+      return;
+    }
     if (modal.view === "guide" && key !== "escape") return;
     const slot = bagSlotForKey(event.code);
     if (key === "escape" || key === "backspace") {
@@ -1160,6 +1202,25 @@ class GameApp {
     } else if (this.phase !== "playing") return;
     else if (action==="journal" && this.snapshot?.journey) this.openModal({view:"journal"});
     else if (action==="talk") this.talk(Number(target.dataset.index));
+    else if (action==="shop-help") this.openModal({view:"marketHelp"});
+    else if (action==="buy-hand" || action==="return-hand") this.replyHand(action==="buy-hand");
+    else if (action==="counter" || action==="pay-goods") {
+      const index=this.snapshot?.journey?.shop?.staff[0];
+      if(index!==undefined) {
+        if (action==="counter") this.talk(index);
+        else this.play({type:"Visit",index,action:"pay",slot:0});
+      }
+    }
+    else if (action==="throw-hand") this.startAim({kind:"hand"});
+    else if (action==="foot-mode") {
+      const result=this.play({type:"FootMode"});
+      if (result) this.hud.bagHint(result.snapshot.latestMessage.text);
+    }
+    else if (action==="lift" || action==="set-down" || action==="bag-hand" || action==="return-goods" || action==="harvest" || action==="door") {
+      const commands={"lift":"Lift","set-down":"SetDown","bag-hand":"BagHand","return-goods":"ReturnGoods","harvest":"HarvestTrap","door":"OpenDoor"} as const;
+      this.modal=null;
+      this.play({type:commands[action]});
+    }
     else if (action==="cache" || action==="imitate" || action==="revert") {
       this.modal=null;
       this.play({type:action==="cache"?"OpenCache":action==="imitate"?"Imitate":"Revert"});
@@ -1195,7 +1256,10 @@ class GameApp {
     } else if (action === "inspect-floor") this.openItem({ kind: "floor" });
     else if (action === "sort") this.itemAction({ type: "SortBag" });
     else if (action === "bag-page") this.setBagPage(Number(target.dataset.page));
-    else if (action === "pickup") this.itemAction({ type: "PickUp" });
+    else if (action === "pickup") {
+      if (this.modal) this.itemAction({type:"PickUp"});
+      else this.play({type:"PickUp"});
+    }
     else if (action === "exchange") this.exchangeSelected();
     else if (action === "select-ammo" && this.modal?.view === "item" && this.modal.source.kind === "bag") {
       this.itemAction({ type: "SelectAmmo", slot: this.modal.source.slot });
@@ -1312,13 +1376,18 @@ class GameApp {
       return;
     }
     const npc=neighbors(snapshot).find(({p})=>positionsEqual(p,goal));
-    if (npc && (snapshot.journey?.area.peace || snapshot.journey?.area.court)) return this.talk(npc.index);
+    if (npc && (snapshot.journey?.area.peace || snapshot.journey?.area.court || npc.p.facing)) return this.talk(npc.index);
+    if (nearDoor(snapshot) && positionsEqual(snapshot.journey!.vault!.door,goal)) {
+      this.play({type:"OpenDoor"});
+      return;
+    }
     if (nearCache(snapshot) && positionsEqual(snapshot.journey!.cache!,goal)) {
       this.play({type:"OpenCache"});
       return;
     }
     const target = contacts(snapshot).find(({enemy})=>positionsEqual(enemy.position,goal));
     if (target?.reachable) {
+      if (snapshot.journey?.hand) return this.hud.toast("両手がふさがっています。置くか、投げてください。");
       // Face the exact tapped cell, even if a previous animation has not settled.
       // Each command goes through the normal synchronous suspend path.
       if (!target.targeted && !this.play({type:"Turn",direction:target.direction},{render:false})) return;
@@ -1350,7 +1419,12 @@ class GameApp {
     this.routeStep(path, goal);
   }
 
-  private startAim(source: ItemSource, effect?:ThrowAim["effect"]): boolean {
+  private replyHand(buy:boolean) {
+    this.modal=null;
+    this.play({type:buy?"BuyHand":"ReturnHand"});
+  }
+
+  private startAim(source: ItemSource | {kind:"hand"}, effect?:ThrowAim["effect"]): boolean {
     if (!this.snapshot || this.phase !== "playing") return false;
     if (this.snapshot.journey?.form) {
       this.hud.bagHint("変身中は道具を使えません。");
@@ -1360,8 +1434,12 @@ class GameApp {
       this.hud.bagHint("装備中の物は、外してから投げられます。");
       return false;
     }
-    const item = sourceItem(this.snapshot, source);
+    const item = source.kind==="hand" ? this.snapshot.journey?.hand : sourceItem(this.snapshot, source);
     if (!item) return false;
+    if (source.kind!=="hand" && (this.snapshot.journey?.hand || priceTag(this.snapshot.journey,item))) {
+      this.hud.bagHint("手荷物を下ろし、商品は精算してから使えます。");
+      return false;
+    }
     if (item.contents?.length) {
       this.hud.bagHint("中身を取り出してから投げられます。");
       return false;
@@ -1392,11 +1470,16 @@ class GameApp {
     const aim = this.aim;
     if (!aim || !this.snapshot || this.phase !== "playing") return;
     this.cancelAim(false);
-    if (sourceItem(this.snapshot, aim.source)?.id !== aim.item.id) {
+    const held=aim.source.kind==="hand" ? this.snapshot.journey?.hand : sourceItem(this.snapshot,aim.source);
+    if (held?.id !== aim.item.id) {
       this.render();
       return;
     }
     if (this.snapshot.player.facing !== direction && !this.play({ type: "Turn", direction }, { render: false })) return;
+    if (aim.source.kind==="hand") {
+      this.play({type:"ThrowHand"});
+      return;
+    }
     if (aim.effect || aim.source.inside!==undefined) {
       this.play(useCommand(aim.source));
       return;
@@ -1441,6 +1524,10 @@ class GameApp {
         this.shoot();
         return false;
       case "attack":
+        if (this.snapshot?.journey?.hand) {
+          if (!repeat) this.startAim({kind:"hand"});
+          return false;
+        }
         return this.attack(repeat);
       case "wait":
         this.play({ type: "Wait" });
@@ -1471,6 +1558,7 @@ class GameApp {
   private interact():void {
     const s=this.snapshot;
     if (!s?.journey || this.phase!=="playing") return;
+    if (nearDoor(s)) { this.play({type:"OpenDoor"});return; }
     if (nearCache(s)) { this.play({type:"OpenCache"});return; }
     const person=neighbors(s)[0];
     if (person) this.talk(person.index);
@@ -1480,6 +1568,9 @@ class GameApp {
 
   private talk(index:number):void {
     if (!this.snapshot || !neighbors(this.snapshot).some(p=>p.index===index)) return;
+    const j=this.snapshot.journey;
+    if (priceTag(j,j?.hand)) return this.hud.toast("先に手に持った商品を精算するか戻してください。");
+    if (j?.shop?.staff.includes(index)) index=j.shop.staff[0];
     this.cancelInput();
     const response=this.play({type:"Visit",index,action:"talk",slot:0},{render:false});
     if (!response) return;
@@ -1545,6 +1636,7 @@ class GameApp {
   }
 
   private closeModal(all = false): void {
+    if (this.modal?.view==="purchase") return;
     this.drag?.cancel();
     const modal = this.modal;
     const back = modal?.view === "item" && modal.returnTo === "bag" || modal?.view === "bag" && (modal.exchange || modal.selection);
@@ -1831,7 +1923,26 @@ void loadContent()
         }).finally(() => { opening = false; });
       },
     };
-    mount(content, standard);
+    // Explicit trial links use the same isolated storage as the workshop. Ordinary
+    // scenario links still open the title and never touch the current adventure.
+    const url=new URL(window.location.href);
+    const query=url.searchParams;
+    const trialId="scenario-"+(query.get("scenario")??"").padStart(3,"0");
+    const selected=content.catalog.scenarios.get(trialId);
+    if(query.get("trial")==="1" && selected && (selected.listed || trialId===content.catalog.pack.entryScenarioId)) {
+      const raw=query.get("seed")??"";
+      const seed=/^\d{1,10}$/.test(raw)&&Number(raw)<=0xffffffff ? Number(raw) : crypto.getRandomValues(new Uint32Array(1))[0];
+      const choice=Number(query.get("hero"));
+      const hero=startingHeroes(content.catalog).some(h=>Number(h.id.slice(-3))===choice) ? choice : undefined;
+      mount(content,{trial:{seed,scenario:trialId},quick:true,hero,at:query.get("at")??undefined,leave:()=>{
+        query.delete("trial");
+        query.delete("at");
+        query.delete("seed");
+        query.delete("hero");
+        window.history.replaceState(null,"",url);
+        mount(content,standard);
+      }});
+    } else mount(content, standard);
     startPad();
   })
   .catch((error: unknown) => renderStartupError(error));

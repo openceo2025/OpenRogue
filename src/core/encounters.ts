@@ -1,3 +1,4 @@
+import { wearing } from "./armory";
 import { ABILITIES, type Monster } from "./adventure";
 import { armTrap, displace, lineTarget, teleport, warp } from "./effects";
 import { idOf, journey, trait, type World } from "./expedition";
@@ -25,6 +26,7 @@ export function encounterStats(def: EntityDefinition, scale?: number): Stats | u
 }
 
 function rust(w: World, events: GameEvent[]) {
+  if (wearing(w.state,"ward")) return w.say("防錆の印が装備を守った。",events,"loot");
   const { equipment } = w.state;
   const item = [equipment.armor, equipment.weapon].find((item) => item?.plus);
   if (item) {
@@ -45,6 +47,7 @@ function summon(w: World, origin: Position, events: GameEvent[], same?: EntityIn
   if (!cells.length) return;
   const at = cells[w.random(cells.length, "summon:at", events)];
   const id = same?.definitionId ?? area.enemySpawns[w.random(area.enemySpawns.length, "summon:kind", events)].definitionId;
+  if (state.journey?.banished?.includes(Number(id.slice(-3)))) return;
   const monster = w.spawn(id, at);
   if (same?.stats && monster.stats) {
     if (same.stats.hp < 4) return;
@@ -64,6 +67,11 @@ export function stepTrap(w: World, actor: EntityInstance, events: GameEvent[]) {
   const index = j.traps.findIndex((t) => positionsEqual(t, actor.position) && !!t.ally !== playerHit);
   if (index < 0) return;
   const t = j.traps[index];
+  if (playerHit && (wearing(state,"flight") || wearing(state,"harvest"))) {
+    t.seen = true;
+    w.say(wearing(state,"harvest") ? "罠を発見。足元から回収できる。" : "罠を飛び越えた。",events,"info");
+    return;
+  }
   const trap = catalog.pack.traps?.find((r) => r.id === idOf("trap", t.no));
   if (!trap) return;
   if (playerHit && w.random(100, "trap", events) >= (w.area.hazard ?? 100)) {
@@ -170,7 +178,7 @@ export function enemyTalent(w: World, actor: EntityInstance, spec: Monster, even
   if (!ability || !actor.stats || !player.stats || ["guard", "sense", "hide"].includes(ability)) return false;
   const delta = chebyshevDistance(actor.position, player.position);
   const close = delta === 1 && w.step(actor.position, player.position);
-  if (!close && (state.journey?.silenceUntil || !w.sees(actor.position, player.position))) return false;
+  if (!close && (state.journey?.silenceUntil || wearing(state,"quiet") || !w.sees(actor.position, player.position))) return false;
   if (
     !close &&
     !["shoot", "flame", "pull", "rush", "leap", "call", "heal", "regen", "split", "snare", "blink"].includes(ability)
@@ -180,7 +188,13 @@ export function enemyTalent(w: World, actor: EntityInstance, spec: Monster, even
   if (w.random(100, "talent:" + actor.id, events) >= spec.chance) return false;
   actor.facing = directionToward(actor.position, player.position) ?? actor.facing;
   const say = () => w.say(actor.name + "の" + ABILITIES[ability] + "！", events, "danger", actor);
-  const damage = (amount: number) => w.damage(actor, player, amount, ABILITIES[ability], events, spec.element);
+  const damage = (amount: number) => {
+    const ranged=ability==="shoot" || ability==="flame";
+    if (ability==="flame" && wearing(state,"shelter")) amount=Math.max(1,Math.floor(amount/4));
+    const reflected=ranged && wearing(state,"reflect") ? Math.floor(amount/2) : 0;
+    w.damage(actor, player, amount-reflected, ABILITIES[ability], events, spec.element);
+    if (reflected && actor.stats?.hp && player.stats?.hp) w.damage(player,actor,reflected,"反射",events);
+  };
   if (isStatus(ability)) {
     if (player.statuses?.[ability]) return false;
     w.status(player, ability, Math.min(3, power), actor.id, events);
@@ -208,7 +222,7 @@ export function enemyTalent(w: World, actor: EntityInstance, spec: Monster, even
       break;
     case "steal": {
       const j = journey(state);
-      const index = state.inventory.findIndex((i) => i.id !== j.accessory && i.group !== "key" && !i.contents?.length);
+      const index = state.inventory.findIndex((i) => i.id !== j.accessory && !j.shop?.unpaid.includes(i.id) && i.group !== "key" && !i.contents?.length);
       if (index < 0 || j.stolen) return false;
       const item = state.inventory[index];
       j.stolen = { thief: actor.id, item };

@@ -9,17 +9,19 @@ import type { Direction, EquipmentSlot, GameSnapshot, InventoryItem, ItemLocatio
 export type ItemSource = { kind: "floor"; inside?: number } | { kind: "bag"; slot: number; inside?: number } | { kind: "equipment"; slot: EquipmentSlot };
 export type Throwable = Exclude<ItemSource, { kind: "equipment" }>;
 export interface ThrowAim {
-  source: Throwable;
+  source: Throwable | { kind:"hand" };
   item: InventoryItem;
   direction?: Direction;
-  effect?: "line" | "front" | "friend";
+  effect?: "line" | "front" | "friend" | "dig";
 }
 
 /** Aiming an item is only a preview. The chosen turn and use are ordinary commands. */
 export function aimedEffect(item:InventoryItem): ThrowAim["effect"] {
   if (item.unknown && item.group==="staff") return "line";
   if (item.effect?.type !== "invoke" || !item.program || item.group==="accessory") return;
-  for (const {trigger,target} of readProgram(item.program)) {
+  for (const {trigger,target,verb} of readProgram(item.program)) {
+    if (trigger==="use" && verb==="dig") return "dig";
+    if (trigger==="use" && verb==="slayer") return "front";
     if (trigger==="use" && (target==="line" || target==="front" || target==="friend")) return target;
   }
 }
@@ -32,7 +34,7 @@ export function aimGuide(s:GameSnapshot, aim:ThrowAim) {
     const i = at ? s.journey?.people.findIndex(p=>positionsEqual(p,at)) : -1;
     return { path:flight.path.slice(0,1), name:i!==undefined && i>=0 ? s.journey?.local[i].name : undefined };
   }
-  if (aim.effect === "front") return {
+  if (aim.effect === "front" || aim.effect === "dig") return {
     path:flight.path.slice(0,1), name:flight.path.length===1 ? flight.target?.name : undefined,
   };
   return { path:flight.path, name:flight.target?.name };

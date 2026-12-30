@@ -47,6 +47,47 @@
 .guide-tools input::placeholder {
   color: #95b0c8;
 }
+.guide-effects, .comparing .guide-pages { display:none; }
+.comparing:not(.show-atlas) .guide-effects {
+  display:block;
+  min-height:0;
+  overflow:auto;
+  touch-action:pan-y;
+  overscroll-behavior:contain;
+  color:#dbe6f4;
+  font-size:13px;
+  line-height:1.5;
+}
+.guide-effects > p { margin:0 0 10px; color:#b0c6dc; }
+#modal .guide-effects h3 {
+  display:flex;
+  align-items:baseline;
+  justify-content:space-between;
+  position:sticky;
+  top:0;
+  z-index:1;
+  background:#1d3851;
+  padding:6px 10px;
+  color:#ffda95;
+  border-radius:5px;
+  margin:0;
+  font-size:16px;
+}
+.guide-effects article {
+  display:grid;
+  grid-template-columns:36px minmax(0,1fr) auto;
+  align-items:start;
+  gap:8px;
+  padding:12px 5px;
+  border-bottom:1px solid #334459;
+  content-visibility:auto;
+  contain-intrinsic-size:auto 94px;
+}
+.guide-effects article b { display:block; font-size:15px; }
+.guide-effects small { color:#86dfc2; font-size:12px; font-weight:500; }
+.guide-effects b small { color:#9eb5d0; }
+.guide-effects article p { margin:3px 0 0; overflow-wrap:anywhere; }
+.guide-effects article [data-action="guide-edit"] { font-size:12px; padding:7px; color:#ffd68b; }
 .guide-pages {
   min-height: 0;
   display: grid;

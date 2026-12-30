@@ -8,7 +8,7 @@ import { GameEngine } from "./GameEngine";
 import { contentHash, parseGameReplay } from "./gameSerialization";
 import { verifyRun } from "./verifyRun";
 import { playRun } from "./playtestBot";
-import { FIELD, priorCatalog } from "./priorRules";
+import { DISCOVERY, FIELD, priorCatalog } from "./priorRules";
 import { setFloor, setRow } from "./workbook/edit";
 import { parseFods, writeFods } from "./workbook/fods";
 import { commitRecord, commitScore, entityCells, exportProject, startProject } from "./studio";
@@ -64,7 +64,7 @@ describe("the complete override tables", () => {
       pack.entities.every((e) => (e.kind === "item" ? !!pack.art[e.artKey] : pack.art[e.artKey]?.frames.length === 16)),
     ).toBe(true);
     expect(Object.keys(GROUPS).map((g) => of("item").filter((i) => i.item?.group === g).length)).toEqual([
-      28, 24, 16, 32, 12, 30, 24, 24, 16, 12, 22, 15,
+      28, 24, 16, 32, 12, 51, 24, 24, 16, 12, 6, 1, 9,
     ]);
     const families = new Map<string, number[]>();
     for (const monster of of("enemy").map((e) => e.monster!)) {
@@ -189,6 +189,13 @@ describe("the two example workbooks", () => {
 
 const city = "H03V00022222>";
 
+// Exercise the old, three-square counters as real 0.18 saves. Current floor shops
+// and returning the physical stock are covered separately in market.test.ts.
+function oldCounter(code:string) {
+  const commands=decodeCommands("1:"+code);
+  return GameEngine.resume(catalog,{scenarioId:campaign,seed:1,commands,prior:{hash:DISCOVERY,count:commands.length}});
+}
+
 describe("the court and the market", () => {
   it("makes an oath once and never requires it or a key to advance", () => {
     const s = run("H0fV000V000H03").snapshot();
@@ -207,18 +214,18 @@ describe("the court and the market", () => {
     expect(run(city + "166C42222>").snapshot().floor).toBe(3);
   });
 
-  it("keeps friendly floors peaceful, bills the right counter and pursues an unpaid departure", () => {
-    const normal = run(city + "V010V041" + "w".repeat(60));
+  it("resumes old friendly floors peaceful, bills the right counter and pursues an unpaid departure", () => {
+    const normal = oldCounter(city + "V010V041" + "w".repeat(60));
     expect(normal.snapshot().entities.filter((e) => e.kind === "enemy")).toHaveLength(0);
     expect(normal.snapshot().journey?.people[0].stock).toHaveLength(7);
     expect(normal.snapshot().inventory.map((i) => i.definitionId)).toEqual(["item-002"]);
-    const credit = run(city + "V026");
+    const credit = oldCounter(city + "V026");
     expect(credit.snapshot().journey).toMatchObject({ gold: 180, debt: 85, keeper: 0 });
     assertRestores(credit);
-    const paid = run(city + "V026V030222");
+    const paid = oldCounter(city + "V026V030222");
     expect(paid.snapshot().journey?.gold).toBe(95);
     expect(paid.snapshot().journey?.wanted).toBeFalsy();
-    const chased = run(city + "V026222");
+    const chased = oldCounter(city + "V026222");
     expect(chased.snapshot().journey).toMatchObject({ wanted: true, thefts: 1 });
     const pursuer = chased.snapshot().entities.find((e) => e.kind === "enemy")!;
     expect(pursuer).toMatchObject({ definitionId: "player-195", speed: 2, ai: "chaser" });
@@ -228,14 +235,14 @@ describe("the court and the market", () => {
     assertRestores(chased);
   });
 
-  it("requires a pass for the optional shelf, shows it without consuming it, and sells no duplicate", () => {
-    const denied = run(city + "V017V027");
+  it("replays older towns that require a pass for the optional shelf, shows it without consuming it, and sells no duplicate", () => {
+    const denied = oldCounter(city + "V017V027");
     expect(denied.snapshot().journey?.gold).toBe(180);
     expect(denied.snapshot().journey?.debt).toBeUndefined();
     expect(denied.snapshot().journey?.local[0].offers.at(-1)?.locked).toBe(true);
-    const offered = run(city + "19");
+    const offered = oldCounter(city + "19");
     expect(offered.snapshot().journey?.local[0].offers.at(-1)?.locked).toBe(false);
-    const purchase = run(city + "19V017V017");
+    const purchase = oldCounter(city + "19V017V017");
     expect(purchase.snapshot().inventory.map((i) => i.definitionId)).toEqual(["item-002", "item-241", "item-158"]);
     expect(purchase.snapshot().journey?.gold).toBe(33);
     assertRestores(purchase);

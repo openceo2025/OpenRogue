@@ -1,12 +1,18 @@
+import { attackCells, bears, weaponPattern, wearing, SEALS } from "./armory";
+import { bound, sameFamily } from "./magic";
+import { bill, detectHand, faceMarket, inside, lockedAway, priceTag, reserved } from "./market";
+import { blockedAction, handleHand, leaveWithHand } from "./hand";
+import { HAND_COMMANDS } from "./gameProtocol";
+import { factor } from "./elements";
 import type { ContentCatalog } from "./content";
 import {
   checkBill, chooseHero, enterArea, safeSeat, idOf, journey, openCache, promote, resolveName, trait,
   viewJourney, visit, type World,
 } from "./expedition";
-import { equippedTrigger, expireForms, invoke, restoreForm, searchFront } from "./effects";
+import { equippedTrigger, expireForms, invoke, restoreForm, searchFront, revealTraps } from "./effects";
 import { encounterStats, enemyTalent, imitate, stepTrap } from "./encounters";
 import { Discoveries, affinity, elementalDamage, ELEMENTS, holyWater, type Element } from "./discovery";
-import { FIELD, KINGDOM, priorCatalog } from "./priorRules";
+import { FIELD, KINGDOM, DISCOVERY, priorCatalog } from "./priorRules";
 import {
   chebyshevDistance,
   clearStep,
@@ -153,10 +159,11 @@ export class GameEngine {
     const state = this.state;
     const player = this.player();
     return {
-      state, player, catalog:this.catalog, hero:this.playerDefinition, classic:this.classic,
+      state, player, catalog:this.catalog, hero:this.playerDefinition, classic:this.classic, beforeMarket:this.beforeMarket,
       resident:at=>!!this.resident(at), identify:(item,events)=>this.identify(item,events),
       area:this.scenario.floors[state.floor-1], goal:this.scenario.goalTileId,
       spawn:(id,p)=>this.instantiate(id,p), item:id=>this.createInventoryItem(id),
+      place:(item,p,e)=>this.placeItem(item,p,e), refreshTerrain:()=>this.refreshTerrain(),
       reachable:p=>this.reachable(p),
       open:(at,d)=>this.openPositions(at,d), blocker:p=>this.blockingEntityAt(p),
       step:(a,b)=>this.canStep(a,b), sees:(a,b)=>this.canSee(a,b),
@@ -169,6 +176,8 @@ export class GameEngine {
         if (actor.stats) this.writeStat(actor,"hp",Math.min(actor.stats.maxHp,actor.stats.hp+n),reason,e);
       },
       status:(actor,s,n,reason,e)=>this.applyStatus(actor,s,n,reason,e),
+      grow:e=>this.gainExperience(player,state.progress.expToNext-state.progress.exp,e),
+      meat:(actor,e)=>this.makeMeat(actor,e), dig:(at,e)=>this.dig(at,e),
       feed:(amount,e)=>{
         if (state.fullness !== undefined) this.setFullness(Math.max(0,Math.min(this.fullnessLimit ?? 0,state.fullness+amount)),"effect",e);
       },
@@ -188,6 +197,7 @@ export class GameEngine {
     scenarioId: string,
     options: GameEngineOptions = {},
     private readonly classic = false,
+    private readonly beforeMarket = classic,
   ) {
     const scenario = catalog.scenarios.get(scenarioId);
     if (!scenario) throw new Error(`Unknown scenario ${scenarioId}`);
@@ -267,15 +277,20 @@ export class GameEngine {
     }
     const field = prior?.fieldAt;
     const bridge = prior?.kingdomAt;
-    if (field !== undefined && (!Number.isInteger(field) || field < 0 || field > (bridge ?? prior!.count)
-        || prior!.hash === FIELD || prior!.hash === KINGDOM)) {
+    const discovery = prior?.discoveryAt;
+    const preDiscovery = discovery ?? prior?.count;
+    if (discovery !== undefined && (!Number.isInteger(discovery) || discovery < 0 || discovery > prior!.count || prior!.hash === DISCOVERY)) {
+      throw new SessionIntegrityError("Invalid discovery command boundary.");
+    }
+    if (field !== undefined && (!Number.isInteger(field) || field < 0 || field > (bridge ?? preDiscovery!)
+        || [FIELD, KINGDOM, DISCOVERY].includes(prior!.hash))) {
       throw new SessionIntegrityError("Invalid field command boundary.");
     }
-    if (bridge !== undefined && (!Number.isInteger(bridge) || bridge < 0 || bridge > prior!.count || prior!.hash === KINGDOM)) {
+    if (bridge !== undefined && (!Number.isInteger(bridge) || bridge < 0 || bridge > preDiscovery! || [KINGDOM, DISCOVERY].includes(prior!.hash))) {
       throw new SessionIntegrityError("Invalid kingdom command boundary.");
     }
-    let engine = new GameEngine(original, scenarioId, { seed }, !!prior);
-    engine.legacy = !!prior && ![FIELD, KINGDOM].includes(prior.hash);
+    let engine = new GameEngine(original, scenarioId, { seed }, !!prior && prior.hash !== DISCOVERY, !!prior);
+    engine.legacy = !!prior && ![FIELD, KINGDOM, DISCOVERY].includes(prior.hash);
     for (let i = 0; i <= commands.length; i++) {
       if (prior && (i === field || i === bridge)) {
         const historical = priorCatalog(catalog, i === bridge ? KINGDOM : FIELD);
@@ -286,18 +301,28 @@ export class GameEngine {
         next.prior = { hash: prior.hash, count: i };
         engine = next;
       }
+      if (prior && i === preDiscovery && prior.hash !== DISCOVERY) {
+        const previous = priorCatalog(catalog, DISCOVERY);
+        if (!previous && discovery !== undefined) throw new SessionIntegrityError("Unknown discovery rules.");
+        const next = new GameEngine(previous ?? catalog, scenarioId, { seed }, false, true);
+        next.state = engine.state;
+        next.commands = engine.commands;
+        next.prior = { ...prior, count: i };
+        if (prior.hash === KINGDOM || bridge !== undefined) next.updateKingdomState();
+        engine = next;
+      }
       if (prior && i === prior.count) {
         const next = new GameEngine(catalog, scenarioId, { seed });
         next.state = engine.state;
         next.commands = engine.commands;
         next.prior = { ...prior };
-        if (prior.hash === KINGDOM || bridge !== undefined) next.updateKingdomState();
         engine = next;
       }
       if (i === commands.length) break;
       const c = commands[i];
-      if ((prior && prior.hash !== KINGDOM && i < (bridge ?? prior.count) &&
+      if ((prior && ![KINGDOM, DISCOVERY].includes(prior.hash) && i < (bridge ?? preDiscovery!) &&
           ["ChooseHero","Visit","OpenCache","Imitate","Revert"].includes(c.type)) ||
+          (engine.beforeMarket && HAND_COMMANDS.some(k=>k===c.type)) ||
           (engine.classic && (c.type === "UseStored" || c.type === "IdentifyItem" || (c.type === "Visit" && c.action === "appraise")))) {
         throw new SessionIntegrityError("New command before the earlier rules boundary.");
       }
@@ -372,10 +397,17 @@ export class GameEngine {
       const equipped = quickShot(this.state);
       if (equipped) this.state.ammoId = equipped.item.id;
     }
+    const forbidden = !this.beforeMarket && this.state.journey && blockedAction(this.world(),recordedCommand);
     if (this.state.status !== "playing") {
       this.emit(events, { type: "CommandIgnored", command: recordedCommand, reason: "scenario-ended" });
+    } else if (forbidden) {
+      this.ignore(recordedCommand,"cannot-use",events);
+      this.world().say(forbidden,events);
+    } else if ((this.state.equipment.weapon?.cursed || this.state.equipment.armor?.cursed) && bound(this.world(),recordedCommand)) {
+      this.ignore(recordedCommand,"cannot-use",events);
+      this.world().say("呪われた装備だ。お祓いをしてから外そう。",events,"danger");
     } else if (!this.classic && this.state.journey?.form && (
-        ["UseItem","UseFloor","UseStored","OpenCache","Throw","ThrowFloor","SelectAmmo",
+        ["UseItem","UseFloor","UseStored","OpenCache","OpenDoor","ThrowHand","HarvestTrap","Throw","ThrowFloor","SelectAmmo",
           "ImproveItem","IdentifyItem","FuseItems","Unequip"].includes(recordedCommand.type) ||
         (recordedCommand.type === "StoreItem" && !["keep","sort"].includes(this.locatedItem(recordedCommand.container)?.storage ?? "keep"))
     )) {
@@ -397,8 +429,22 @@ export class GameEngine {
           if (this.state.journey?.form) restoreForm(this.world(),events);
           else this.ignore(recordedCommand,"cannot-use",events);
           break;
+        case "Lift":
+        case "SetDown":
+        case "BagHand":
+        case "HarvestTrap":
+        case "BuyHand":
+        case "ReturnHand":
+        case "ReturnGoods":
+        case "FootMode": {
+          const result=handleHand(this.world(),recordedCommand,this.itemAt(this.player().position),events);
+          if (!result) this.ignore(recordedCommand,"cannot-use",events);
+          else if (result==="action") this.spendAction(events);
+          break;
+        }
+        case "OpenDoor":
         case "OpenCache":
-          if (openCache(this.world(),events)) this.spendAction(events);
+          if ((recordedCommand.type==="OpenCache" || this.state.journey?.vault) && openCache(this.world(),events)) this.spendAction(events);
           else this.ignore(recordedCommand,"cannot-use",events);
           break;
         case "MovePlayer":
@@ -468,6 +514,7 @@ export class GameEngine {
           break;
         case "Throw":
         case "ThrowFloor":
+        case "ThrowHand":
           this.executeThrow(recordedCommand, events);
           break;
       }
@@ -522,19 +569,27 @@ export class GameEngine {
   snapshot(): GameSnapshot {
     const entities = this.state.entities.map(cloneEntity);
     const inventory = this.state.inventory.map(cloneInventoryItem);
+    const detail=this.state.journey && viewJourney(this.world());
+    const map=cloneFloorMap(this.state.map);
+    if (detail?.vault && !detail.vault.opened) {
+      const p=detail.vault.door;
+      const wall=[...this.catalog.tiles.values()].find(t=>t.blocks);
+      if(wall) map.cells[p.y][p.x]=wall.id;
+    }
     if (this.scenario.unidentified) {
-      for (const item of inventory) this.discoveries.mask(this.state, item);
-      for (const entity of entities) if (entity.item) this.discoveries.mask(this.state, entity);
+      if (detail?.hand && !priceTag(detail,detail.hand)) this.discoveries.mask(this.state,detail.hand);
+      for (const item of inventory) if(!priceTag(detail,item)) this.discoveries.mask(this.state, item);
+      for (const entity of entities) if (entity.item && !priceTag(detail,entity)) this.discoveries.mask(this.state, entity);
     }
     const player = entities.find((entity) => entity.kind === "player");
     if (!player) throw new Error("Player is missing.");
     return {
-      ...(this.state.journey && { journey:viewJourney(this.world()) }),
+      ...(detail && {journey:detail}),
       scenarioName: this.scenario.name,
       objective: this.scenario.objective,
       floor: this.state.floor,
       floorCount: this.scenario.floors.length,
-      map: cloneFloorMap(this.state.map),
+      map,
       visible: this.visibility().map((row) => row.map((cell) => (cell ? "1" : "0")).join("")),
       explored: [...this.state.explored],
       tiles: [...this.catalog.tiles.values()].map((tile) => ({ ...tile })),
@@ -671,7 +726,11 @@ export class GameEngine {
     this.state.explored = Array.from({ length: map.height }, () => "0".repeat(map.width));
     player.position = { ...map.playerStart };
     this.state.entities = [player];
-    if (this.state.journey) this.state.journey.people = [];
+    if (this.state.journey) {
+      this.state.journey.people = [];
+      delete this.state.journey.shop;
+      delete this.state.journey.vault;
+    }
     if (definition.kind === "fixed") {
       for (const placement of definition.placements) {
         if (floor.peace && this.catalog.entities.get(placement.definitionId)?.kind === "enemy") continue;
@@ -750,7 +809,7 @@ export class GameEngine {
     const person = this.resident(target);
     const area = this.scenario.floors[this.state.floor - 1];
     const blocker = this.canStep(player.position, target) ? this.blockingEntityAt(target) ??
-      (person && (area.peace || area.court) ? { id: idOf("player", person.no) } : undefined) : undefined;
+      (person && (area.peace || area.court || person.facing) ? { id: idOf("player", person.no) } : undefined) : undefined;
     if (!this.canStep(player.position, target) || blocker) {
       // Bumping into a wall or an enemy only turns to face it; attacking is a separate command.
       this.face(player, direction, events);
@@ -769,8 +828,12 @@ export class GameEngine {
     if (this.state.journey?.traps.length) stepTrap(this.world(),player,events);
     if (this.state.status !== "playing") return;
     equippedTrigger(this.world(),"step",events);
+    if (wearing(this.state,"seek") && revealTraps(this.world(),2)) this.world().say("近くの罠を見つけた。",events,"danger");
     if (this.state.status !== "playing") return;
-    this.pickUpItem(player, events);
+    const j=this.state.journey;
+    const goods=priceTag(j,this.itemAt(player.position));
+    if (goods) this.world().say("商品　" +this.itemAt(player.position)!.name+"　"+goods.price+"G。「持つ」か「拾う」で手に取る。",events);
+    else if (!j?.keepFloor && !j?.hand && !j?.shop?.unpaid.length) this.pickUpItem(player, events);
     if (this.onStairs()) this.reachStairs(player, events);
     this.spendAction(events);
   }
@@ -822,26 +885,60 @@ export class GameEngine {
     return this.playerDefinition.bagSize ?? DEFAULT_BAG_SIZE;
   }
 
-  /** Swings at the cell the player faces. A swing always spends a turn, which lets the player wait for an approaching enemy. */
+  /** A swing costs one action regardless of the number of targets, including zero. */
   private executeAttack(events: GameEvent[]): void {
     const player = this.player();
     if (active(player, "confuse", this.state.turn)) this.face(player, this.confusedDirection(player, events), events);
     const direction = player.facing;
     const delta = DIRECTION_DELTAS[direction];
     const at = { x: player.position.x + delta.x, y: player.position.y + delta.y };
-    const defender = this.blockingEntityAt(at);
+    const weapon = this.state.journey?.form ? undefined : this.state.equipment.weapon;
+    const pattern = weaponPattern(weapon);
     if (this.state.journey?.traps.length) searchFront(this.world(),events);
-    if (!this.canStep(player.position, at)) {
-      this.emit(events, { type: "AttackMade", attackerId: player.id, direction, at, outcome: "wall" });
-    } else if (defender?.kind === "enemy") {
-      const hit = this.rollHit(player, defender, events);
-      this.emit(events, { type: "AttackMade", attackerId: player.id, direction, at, outcome: hit ? "hit" : "evaded", defenderId: defender.id });
+    const cells = attackCells(player.position, direction, pattern, (a,b)=>this.canStep(a,b));
+    // Lock the occupants before effects move them. A push on the tip of a spear must not hit twice.
+    const victims = cells.map(cell=>({ ...cell, defender:this.blockingEntityAt(cell.at) }))
+      .filter(v=>v.defender?.kind==="enemy");
+    if (!victims.length) {
+      const wall = !this.canStep(player.position,at);
+      this.emit(events, { type: "AttackMade", attackerId: player.id, direction, at, outcome:wall?"wall":"miss" });
+      if (wall && bears(weapon,"excavate")) this.dig(at,events);
+    }
+    const swing = pattern==="point" ? {} : { swingFacing:direction };
+    for (const {at, direction, defender} of victims) {
+      if (this.state.status!=="playing" || !defender?.stats?.hp) continue;
+      const hit = bears(weapon,"true") || this.rollHit(player, defender, events);
+      this.emit(events, { type: "AttackMade", attackerId: player.id, direction, at, ...swing, outcome: hit ? "hit" : "evaded", defenderId: defender.id });
       if (hit) this.strike(player, defender, events);
       else this.logMiss(player, defender, events);
-    } else {
-      this.emit(events, { type: "AttackMade", attackerId: player.id, direction, at, outcome: "miss" });
     }
     if (this.state.status === "playing") this.spendAction(events);
+  }
+
+  private dig(at:Position, events:GameEvent[]) {
+    const { map }=this.state;
+    const vault=this.state.journey?.vault;
+    if (vault && !vault.opened && at.x>=vault.x-1 && at.x<=vault.x+vault.width && at.y>=vault.y-1 && at.y<=vault.y+vault.height) return false;
+    if (!this.tileAt(at)?.blocks || at.x<=0 || at.y<=0 || at.x>=map.width-1 || at.y>=map.height-1 ||
+        this.scenario.floors[this.state.floor-1].peace || this.scenario.floors[this.state.floor-1].court) return false;
+    const tile=this.catalog.maps.get(map.mapId);
+    const floor=tile?.kind==="rooms" ? tile.floorTileId : this.catalog.pack.tiles.find(t=>!t.blocks && t.id!==this.scenario.goalTileId)?.id;
+    if (!floor) return false;
+    this.setTerrain(at,floor);
+    this.world().say("壁を掘って道を開いた。",events,"loot");
+    return true;
+  }
+
+  private setTerrain(at:Position, tile:string) {
+    this.state.map.cells[at.y][at.x]=tile;
+    this.refreshTerrain();
+  }
+
+  private refreshTerrain() {
+    this.entrance=undefined;
+    this.lastSight=undefined;
+    this.sightMap=undefined;
+    this.seenFrom.clear();
   }
 
   private ignore(command: GameCommand, reason: CommandIgnoredEvent["reason"], events: GameEvent[]): void {
@@ -894,6 +991,10 @@ export class GameEngine {
     if (item.category === "weapon" || item.category === "armor") {
       const slot = item.category;
       const previous = this.state.equipment[slot];
+      if (previous?.cursed) {
+        this.world().say("呪いで装備が外れない。",events,"danger");
+        return this.ignore(command,"cannot-use",events);
+      }
       if (stored) stored.replace(previous);
       else if (floor) {
         this.removeFloorItem(floor, "used", events);
@@ -1000,7 +1101,16 @@ export class GameEngine {
     consume();
     if (materialAt!==undefined && material) this.removeLocated(materialAt, material, events);
     target.plus = plus;
-    if (command.target === "floor") this.itemAt(this.player().position)!.plus = plus;
+    const imprint=tool.imprint ?? (material && !target.etched ? material.etched ?? material.seal : undefined);
+    if (imprint) {
+      target.etched=imprint;
+      this.world().say(target.name+"に「"+SEALS[imprint]+"」を刻んだ。",events,"loot",target);
+    }
+    if (command.target === "floor") {
+      const placed=this.itemAt(this.player().position)!;
+      placed.plus=plus;
+      if (imprint && placed.item) placed.item.etched=imprint;
+    }
     this.emit(events, { type: "ItemUpgraded", itemId: target.id, slot: target.category, plus, ...(material && { materialId: material.id }) });
     const effect = material ? `${itemDisplayName(material)}を合成し` : `${tool.name}で強化し`;
     this.logMessage({ text: `${effect}、${itemDisplayName(target)}になった。`, speakerName: target.name, artKey: target.artKey, soundKey: "se.item", tone: "loot" }, events);
@@ -1063,7 +1173,7 @@ export class GameEngine {
     const item = command.type === "DropItem" ? bagItem(this.state, command.slot) : this.state.equipment[command.slot];
     if (!item) return this.ignore(command, "no-item", events);
     const player = this.player();
-    if (this.itemAt(player.position)) {
+    if (this.itemAt(player.position) || reserved(this.state.journey,player.position)) {
       this.ignore(command, "cannot-drop", events);
       this.logMessage({ text: "ここにはもう物が落ちている。何もない場所で置こう。", speakerName: player.name, artKey: player.artKey, tone: "info" }, events);
       return;
@@ -1103,7 +1213,8 @@ export class GameEngine {
     const item = this.itemAt(player.position);
     if (!item?.item) return false;
     const held = carriedItem(item);
-    const stack = to === undefined ? stackIndex(this.state, held) : -1;
+    const tag=priceTag(this.state.journey,held);
+    const stack = to === undefined && !tag ? stackIndex(this.state, held) : -1;
     if (stack < 0 && this.state.inventory.length >= this.bagSize()) {
       this.emit(events, { type: "InventoryFull", actorId: player.id, itemId: item.id });
       this.logMessage(
@@ -1121,6 +1232,7 @@ export class GameEngine {
     }
     this.emit(events, { type: "ItemPickedUp", actorId: player.id, itemId: item.id, definitionId: item.definitionId, slot });
     this.removeFloorItem(item, "picked-up", events);
+    if (tag) bill(this.world(),held,events);
     this.logMessage(
       { text: `${itemDisplayName(item)}を拾った。${combined}`, speakerName: item.name, artKey: item.artKey, soundKey: "se.pickup", tone: "loot" },
       events,
@@ -1129,15 +1241,22 @@ export class GameEngine {
   }
 
   /** A throw is one action, even on a miss. Only the last arrow uses the original stack id. */
-  private executeThrow(command: Extract<GameCommand, { type: "Throw" | "ThrowFloor" | "UseStored" }>, events: GameEvent[]): void {
+  private executeThrow(command: Extract<GameCommand, { type: "Throw" | "ThrowFloor" | "UseStored" | "ThrowHand" }>, events: GameEvent[]): void {
     const player = this.player();
     const floor = command.type === "ThrowFloor" ? this.itemAt(player.position) : undefined;
     const index = command.type === "Throw" ? indexOfSlot(this.state, command.slot) : -1;
     const stored = command.type==="UseStored" ? this.stored(command) : undefined;
-    const item = stored?.item ?? (floor ? carriedItem(floor) : this.state.inventory[index]);
+    const inHand=command.type==="ThrowHand";
+    const j=this.state.journey;
+    const item = inHand ? j?.hand : stored?.item ?? (floor ? carriedItem(floor) : this.state.inventory[index]);
     if (!item) return this.ignore(command, "no-item", events);
     if (item.contents?.length) return this.ignore(command, "cannot-use", events);
-    if (!this.legacy && !floor && !stored && item.category === "ammo") this.state.ammoId = item.id;
+    const tag=inHand && priceTag(j,item);
+    if (tag && j?.shop) {
+      j.keeper=j.shop.staff[0]; j.debt=tag.price;
+      checkBill(this.world(),events,true);
+    }
+    if (!this.legacy && !floor && !stored && !inHand && item.category === "ammo") this.state.ammoId = item.id;
     let projectile = item;
     const split = item.category === "ammo" && (item.count ?? 1) > 1;
     if (split) {
@@ -1146,6 +1265,7 @@ export class GameEngine {
       if (floor?.item) floor.item.count = remaining;
       else item.count = remaining;
     } else if (stored) stored.replace();
+    else if (inHand && j) delete j.hand;
     else if (!floor) removeFromBag(this.state, index);
 
     if (active(player, "confuse", this.state.turn)) this.face(player, this.confusedDirection(player, events), events);
@@ -1173,6 +1293,7 @@ export class GameEngine {
         this.used(projectile,events,target.position);
         this.dealDamage(player,target,target.stats.hp,false,projectile.name,events,"throw");
       } else this.hitWithItem(player, target, projectile, events);
+      if (target.stats?.hp && bears(projectile,"venom")) this.poison(target,events);
       invoke(this.world(),projectile,"throw",events,target,end);
     } else {
       if (target) this.logMessage({ text: `${target.name}には当たらなかった。`, speakerName: target.name, artKey: target.artKey, tone: "combat" }, events);
@@ -1181,7 +1302,7 @@ export class GameEngine {
         this.spendAction(events);
         return;
       }
-      const landing = landingCell(end, canStep, (at) => !this.resident(at) && !this.itemAt(at) && this.tileAt(at)?.id !== this.scenario.goalTileId);
+      const landing = landingCell(end, canStep, (at) => !reserved(this.state.journey,at) && !this.resident(at) && !this.itemAt(at) && this.tileAt(at)?.id !== this.scenario.goalTileId);
       if (landing) this.placeItem(projectile, landing, events);
       else this.logMessage({ text: `${projectile.name}は見えなくなった。`, speakerName: player.name, artKey: projectile.artKey, tone: "info" }, events);
     }
@@ -1191,7 +1312,7 @@ export class GameEngine {
   private hitWithItem(player: EntityInstance, target: EntityInstance, item: InventoryItem, events: GameEvent[]): void {
     const effect = item.category === "herb" && item.effect && EFFECT_RULES[item.effect.type].thrown === "effect" ? item.effect : undefined;
     if (!effect || effect.type === "blast") {
-      const damage = item.category === "ammo" ? item.attack!+trait(this.playerDefinition,"bow") : effect?.amount ?? THROW_DAMAGE;
+      const damage = item.category === "ammo" ? item.attack!+trait(this.playerDefinition,"bow")+(wearing(this.state,"thrower")?5:0) : effect?.amount ?? THROW_DAMAGE;
       this.dealDamage(player, target, damage, false, item.name, events, "throw", item.element);
       return;
     }
@@ -1270,6 +1391,7 @@ export class GameEngine {
         const equipped = this.state.equipment[slot];
         if (!equipped) return;
         equipped.plus += amount;
+        if (item.imprint) equipped.etched=item.imprint;
         this.emit(events, { type: "ItemUpgraded", itemId: equipped.id, slot, plus: equipped.plus });
         say(`${item.name}で${slot === "weapon" ? "武器" : "防具"}が強くなり、${itemDisplayName(equipped)}になった。`);
         return;
@@ -1361,6 +1483,10 @@ export class GameEngine {
   private applyStatus(
     actor: EntityInstance, status: StatusType, duration: number, reason: string, events: GameEvent[],
   ): void {
+    if (actor.kind==="player" && (status==="confuse" || status==="sleep") && wearing(this.state,"clarity")) {
+      this.world().say("明鏡の印が心を守った。",events);
+      return;
+    }
     const until = deadline(actor, status, duration, this.state.turn);
     const extended = actor.statuses?.[status] !== undefined;
     if (until !== undefined) {
@@ -1386,6 +1512,7 @@ export class GameEngine {
   }
 
   private spendAction(events: GameEvent[]): void {
+    if (this.state.journey?.shop) leaveWithHand(this.world(),events);
     if (this.state.journey?.debt) checkBill(this.world(),events);
     this.updateExplored();
     this.state.actionsLeft -= 1;
@@ -1399,13 +1526,27 @@ export class GameEngine {
     const player = this.player();
     while (this.state.status === "playing") {
       if (!justDescended) {
+        for (const enemy of this.state.entities) {
+          if (enemy.kind==="enemy" && enemy.poisonUntil) {
+            if (enemy.poisonUntil>=this.state.turn) this.dealDamage(player,enemy,4,false,"毒",events);
+            if (enemy.poisonUntil<=this.state.turn) delete enemy.poisonUntil;
+          }
+        }
         this.enemyTurns(events);
+        if (this.state.journey?.shop) {
+          leaveWithHand(this.world(),events);
+          if (this.state.journey.debt) checkBill(this.world(),events);
+        }
         if (this.state.status !== "playing") return;
         this.spawnOverTime(events);
         const starving = this.digest(events);
         if (this.state.status !== "playing") return;
         if (!starving) this.regenerate(events);
         this.advanceTurn(events);
+        if (this.state.journey?.shop) {
+          faceMarket(this.world());
+          detectHand(this.world(),events);
+        }
       }
       justDescended = false;
       const { turn } = this.state;
@@ -1436,7 +1577,7 @@ export class GameEngine {
       this.starve(player, events);
       return true;
     }
-    if (this.state.turn % (this.playerDefinition.hungerTurns ?? DEFAULT_HUNGER_TURNS) !== 0) return false;
+    if (this.state.turn % ((this.playerDefinition.hungerTurns ?? DEFAULT_HUNGER_TURNS)*(wearing(this.state,"hunger")?2:1)) !== 0) return false;
     const value = fullness - 1;
     this.setFullness(value, "hunger", events);
     const warning =
@@ -1488,6 +1629,7 @@ export class GameEngine {
     const positions = this.openPositions(this.player().position, SPAWN_MIN_DISTANCE).filter((position) => !visible[position.y][position.x]);
     if (positions.length === 0) return;
     const definitionId = pickSpawn(floor.enemySpawns, this.randomInt(totalWeight(floor.enemySpawns), "spawn", events));
+    if (this.state.journey?.banished?.includes(Number(definitionId.slice(-3)))) return;
     const at = positions[this.randomInt(positions.length, "spawn:position", events)];
     const enemy = this.instantiate(definitionId, at);
     this.state.entities.push(enemy);
@@ -1498,7 +1640,11 @@ export class GameEngine {
     const previousTurn = this.state.turn;
     this.state.turn += 1;
     this.emit(events, { type: "TurnAdvanced", from: previousTurn, to: this.state.turn });
-    if (this.state.journey) expireForms(this.world(),events);
+    if (this.state.journey) {
+      const blind=this.state.journey.blindUntil;
+      expireForms(this.world(),events);
+      if (blind && !this.state.journey.blindUntil) this.updateExplored();
+    }
   }
 
   private regenerate(events: GameEvent[]): void {
@@ -1518,7 +1664,10 @@ export class GameEngine {
     const hero = this.playerDefinition;
     const bonus = entity.kind === "player" ? trait(hero,"force")+
       (entity.stats && entity.stats.hp*2<=entity.stats.maxHp ? trait(hero,"frenzy") : 0)+this.formBonus("attack") : 0;
-    return (entity.stats?.attack ?? 0) + (weapon ? (weapon.attack ?? 0) + weapon.plus : 0)+bonus;
+    const base=(entity.stats?.attack ?? 0) + (weapon ? (weapon.attack ?? 0) + weapon.plus : 0)+bonus;
+    if (entity.kind!=="player") return base;
+    const force=wearing(this.state,"force") ? 3 : 0;
+    return Math.max(0,base+force-(this.state.journey?.strengthLoss??0));
   }
 
   private formBonus(stat:"attack"|"defense"):number {
@@ -1532,7 +1681,7 @@ export class GameEngine {
     const armor = entity.kind === "player" ? this.state.equipment.armor : undefined;
     const spec = this.state.journey && this.catalog.entities.get(entity.definitionId)?.monster;
     const bonus = entity.kind==="player" ? trait(this.playerDefinition,"guard")+this.formBonus("defense") :
-      spec?.ability==="guard" ? spec.power : 0;
+      spec?.ability==="guard" && (entity.sealedUntil??0)<this.state.turn ? spec.power : 0;
     return (entity.stats?.defense ?? 0) + (armor ? (armor.defense ?? 0) + armor.plus : 0)+bonus;
   }
 
@@ -1548,7 +1697,8 @@ export class GameEngine {
   private hitChance(attacker: EntityInstance, defender: EntityInstance): number {
     if (attacker.kind === "enemy") return Math.max(0,enemyHitChance(this.catalog.entities.get(attacker.definitionId))-
       (defender.kind==="player" ? trait(this.playerDefinition,"dance") : 0));
-    if (defender.kind === "enemy") return playerHitChance(this.catalog.entities.get(defender.definitionId));
+    if (defender.kind === "enemy") return Math.min(100,playerHitChance(this.catalog.entities.get(defender.definitionId))+
+      (wearing(this.state,"aim") ? 15 : 0));
     return 100;
   }
 
@@ -1580,9 +1730,45 @@ export class GameEngine {
     if (critical) damage = criticalDamage(damage);
     const element = attacker.kind === "player" ? this.playerForm()?.element ?? this.state.equipment.weapon?.element :
       this.catalog.entities.get(attacker.definitionId)?.monster?.element;
-    this.dealDamage(attacker, defender, Math.max(1, damage), critical, attacker.name, events,undefined,element);
+    const hero = attacker.kind==="player";
+    const weapon = hero && !this.state.journey?.form ? this.state.equipment.weapon : undefined;
+    const monster = this.catalog.entities.get(defender.definitionId)?.monster;
+    if ((monster?.undead && bears(weapon,"undead")) || (weapon?.prey && sameFamily(this.world(),weapon.prey,defender))) damage *= 2;
+    if (defender.kind==="player" && wearing(this.state,"guard")) damage=Math.max(1, damage-2);
+    const hp=defender.stats.hp;
+    this.dealDamage(attacker, defender, Math.max(1, damage), critical, attacker.name, events,undefined,element,hero && bears(weapon,"butcher") ? "weapon" : undefined);
     if (this.state.status!=="playing") return;
-    if (attacker.kind==="player") equippedTrigger(this.world(),"hit",events,defender);
+    const loss=hp-defender.stats.hp;
+    if (hero) {
+      const w=this.world();
+      if (bears(weapon,"drain") && loss) {
+        const old=attacker.stats.hp;
+        w.heal(attacker,Math.max(1,Math.floor(loss/4)),"drain",events);
+        if (attacker.stats.hp>old) w.say("吸血でHPを"+(attacker.stats.hp-old)+"回復した。",events,"loot");
+      }
+      if (bears(weapon,"venom") && defender.stats.hp) this.poison(defender,events);
+      if (bears(weapon,"quick") && this.randomInt(100,"quick",events)<15) this.applyStatus(attacker,"haste",2,"quick",events);
+      if (this.state.journey?.hexNext) {
+        if (defender.stats.hp) this.applyStatus(defender,"confuse",this.state.journey.hexNext,"hex",events);
+        delete this.state.journey.hexNext;
+      }
+      equippedTrigger(w,"hit",events,defender);
+    } else if (defender.kind==="player" && attacker.stats.hp && loss && wearing(this.state,"thorns")) {
+      this.dealDamage(defender,attacker,Math.max(1,Math.floor(loss/3)),false,"棘の反撃",events);
+    }
+  }
+
+  private poison(enemy:EntityInstance, events:GameEvent[]) {
+    enemy.poisonUntil=this.state.turn+2;
+    this.world().say(enemy.name+"に毒が回った！",events,"combat",enemy);
+  }
+
+  private makeMeat(target:EntityInstance, events:GameEvent[]) {
+    if (!target.stats?.hp || target.id===this.state.journey?.bossId || !target.definitionId.startsWith("enemy-")) {
+      this.world().say("この相手は肉にできない。",events);
+      return;
+    }
+    this.dealDamage(this.player(),target,target.stats.hp,false,"肉化",events,undefined,undefined,"staff");
   }
 
   private playerForm() {
@@ -1599,14 +1785,21 @@ export class GameEngine {
     events: GameEvent[],
     source?: "throw",
     element?: Element,
+    meat?: "weapon"|"staff",
   ): void {
     if (!defender.stats?.hp || this.state.status!=="playing") return;
     const playerHit = defender.kind==="player";
     const ratio = affinity(element,playerHit ? this.playerForm() : this.catalog.entities.get(defender.definitionId)?.monster,
-      playerHit ? this.state.equipment.armor?.element : undefined);
+      playerHit ? this.state.equipment.armor?.element : undefined,this.beforeMarket);
     if (element) {
       amount = elementalDamage(amount,ratio);
-      sourceName += "【"+ELEMENTS[element]+(ratio>1?"・弱点":ratio<1?"・軽減":"")+"】";
+      const name=this.beforeMarket && element==="fire" ? "炎" : this.beforeMarket && element==="wind" ? "風" : ELEMENTS[element];
+      const text=ratio>1?"・弱点":ratio<1?"・軽減":"";
+      sourceName += "【"+name+text+(!this.beforeMarket && ratio!==1 ? "×"+factor(ratio):"")+"】";
+    }
+    if (playerHit && defender.stats.hp === defender.stats.maxHp && defender.stats.hp>1 && amount>=defender.stats.hp && wearing(this.state,"sturdy")) {
+      amount=defender.stats.hp-1;
+      this.world().say("踏ん張りの印で一命を取り留めた。",events,"loot");
     }
     defender.stats.hp = Math.max(0, defender.stats.hp - amount);
     this.emit(events, {
@@ -1673,14 +1866,17 @@ export class GameEngine {
         this.world().say("階段の封印が解けた！",events,"victory",defender);
       }
       if (j.stolen?.thief === defender.id) {
-        const at = landingCell(defender.position,(a,b)=>this.canStep(a,b),p=>!this.itemAt(p) && this.tileAt(p)?.id!==this.scenario.goalTileId);
+        const at = landingCell(defender.position,(a,b)=>this.canStep(a,b),p=>!reserved(j,p) && !this.itemAt(p) && this.tileAt(p)?.id!==this.scenario.goalTileId);
         if (at) this.placeItem(j.stolen.item,at,events);
         delete j.stolen;
       }
       if (attacker.kind==="player") j.gold += Math.min(50,2+(defender.exp ?? 0));
     }
     const drop = this.catalog.entities.get(defender.definitionId)?.drop;
-    if (drop) this.leaveDrop(defender, drop, events);
+    const carcass = meat && defender.definitionId.startsWith("enemy-") && (meat==="staff" || this.randomInt(100,"carve",events)<35)
+      ? this.catalog.pack.entities.find(d=>d.item?.program?.includes("/shape/") && d.item.sourceNo)?.id : undefined;
+    if (carcass) this.leaveDrop(defender,{itemId:carcass,chance:100},events,true);
+    else if (drop) this.leaveDrop(defender, drop, events);
     if (attacker.kind === "player") {
       this.state.progress.kills += 1;
       this.gainExperience(attacker, defender.exp ?? 0, events);
@@ -1688,15 +1884,15 @@ export class GameEngine {
   }
 
   /** If another item or the stairs are in the way, loot lands on the nearest free tile. */
-  private leaveDrop(enemy: EntityInstance, drop: EnemyDrop, events: GameEvent[]): void {
+  private leaveDrop(enemy: EntityInstance, drop: EnemyDrop, events: GameEvent[], guaranteed=false): void {
     const spec = this.state.journey && this.catalog.entities.get(enemy.definitionId)?.monster;
-    const chance = Math.min(100,(this.scenario.floors[this.state.floor - 1].dropRate ?? drop.chance)+trait(this.playerDefinition,"luck"));
-    if (this.randomInt(100, `drop:${enemy.id}`, events) >= chance) return;
-    const vacant = (at: Position) => !this.resident(at) && !this.itemAt(at) && this.tileAt(at)?.id !== this.scenario.goalTileId;
+    const chance = Math.min(100,(this.scenario.floors[this.state.floor - 1].dropRate ?? drop.chance)+trait(this.playerDefinition,"luck")+(wearing(this.state,"lucky")?10:0));
+    if (!guaranteed && this.randomInt(100, `drop:${enemy.id}`, events) >= chance) return;
+    const vacant = (at: Position) => !reserved(this.state.journey,at) && !this.resident(at) && !this.itemAt(at) && this.tileAt(at)?.id !== this.scenario.goalTileId;
     if (this.legacy && !vacant(enemy.position)) return;
     const cell = landingCell(enemy.position, (from, to) => this.canStep(from, to), vacant);
     if (!cell) return;
-    const meat = spec?.flesh && this.randomInt(100,"flesh:"+enemy.id,events)<25 ? idOf("item",spec.flesh) : undefined;
+    const meat = !guaranteed && spec?.flesh && this.randomInt(100,"flesh:"+enemy.id,events)<25 ? idOf("item",spec.flesh) : undefined;
     const item = this.instantiate(meat ?? drop.itemId, cell);
     if (item.item?.sourceNo) {
       item.item.sourceNo = Number(enemy.definitionId.slice(-3));
@@ -1761,6 +1957,11 @@ export class GameEngine {
   }
 
   private enemyAttack(enemy: EntityInstance, target: EntityInstance, events: GameEvent[]): void {
+    const ward=this.state.journey?.sanctuary;
+    if (target.kind==="player" && ((ward && positionsEqual(target.position,ward)) || this.itemAt(target.position)?.item?.program?.includes("/sanctuary/"))) {
+      this.world().say("聖域が攻撃を阻んだ。",events,"loot");
+      return;
+    }
     const direction = directionToward(enemy.position, target.position) ?? enemy.facing;
     enemy.facing = direction;
     const hit = this.rollHit(enemy, target, events);
@@ -1775,11 +1976,19 @@ export class GameEngine {
 
   private invokeEnemy(enemy:EntityInstance,events:GameEvent[]):boolean {
     const spec = this.state.journey && this.catalog.entities.get(enemy.definitionId)?.monster;
+    if ((enemy.sealedUntil??0)>=this.state.turn) return false;
     return spec?.ability ? enemyTalent(this.world(),enemy,spec,events) : false;
   }
 
   private enemyAct(enemy: EntityInstance, events: GameEvent[]): void {
     const player = this.player();
+    if ((enemy.fearUntil??0)>=this.state.turn) {
+      const distance=chebyshevDistance(player.position,enemy.position);
+      const options=DIRECTIONS.map(d=>({x:enemy.position.x+DIRECTION_DELTAS[d].x,y:enemy.position.y+DIRECTION_DELTAS[d].y}))
+        .filter(p=>this.canStep(enemy.position,p) && !this.blockingEntityAt(p) && !this.resident(p) && chebyshevDistance(player.position,p)>distance);
+      if (options.length) this.moveEntity(enemy,options[this.randomInt(options.length,"dread",events)],events);
+      return;
+    }
     if (active(enemy, "confuse", this.state.turn)) {
       const delta = DIRECTION_DELTAS[this.confusedDirection(enemy, events)];
       const to = { x: enemy.position.x + delta.x, y: enemy.position.y + delta.y };
@@ -1807,7 +2016,7 @@ export class GameEngine {
       if (this.invokeEnemy(enemy,events)) return;
       if (spec?.ability==="hide" && dist>3) return;
       if ((j?.wanted && enemy.definitionId.startsWith("player-")) ||
-        (!j?.silenceUntil && (this.canSee(enemy.position, player.position) || (spec?.ability==="sense" && dist<=12)))) {
+        (!j?.silenceUntil && !wearing(this.state,"quiet") && (this.canSee(enemy.position, player.position) || (spec?.ability==="sense" && dist<=12)))) {
         enemy.target = { ...player.position };
       }
     }
@@ -1841,7 +2050,7 @@ export class GameEngine {
     const resident = this.resident(to);
     if (resident) {
       // A guardian following the stair call may have to pass a stationary traveller.
-      if (this.state.journey?.bossId !== entity.id) return;
+      if (resident.facing || this.state.journey?.bossId !== entity.id) return;
       Object.assign(resident, from);
     }
     entity.facing = directionToward(from, to) ?? entity.facing;
@@ -1870,6 +2079,8 @@ export class GameEngine {
   }
 
   private canSee(from: Position, to: Position): boolean {
+    if (this.state.journey?.blindUntil && positionsEqual(from,this.player().position) &&
+        !this.scenario.floors[this.state.floor-1].peace && chebyshevDistance(from,to)>1) return false;
     return isWithinRadius(from, to, SIGHT_RADIUS) && hasLineOfSight(from, to, (position) => this.isBlockedTile(position));
   }
 
@@ -1882,7 +2093,7 @@ export class GameEngine {
       this.seenFrom.clear();
     }
     const { x, y } = this.player().position;
-    return y * map.width + x;
+    return y * map.width + x + (this.state.journey?.blindUntil ? map.width*map.height : 0);
   }
 
   private visibility(): boolean[][] {
@@ -1891,7 +2102,7 @@ export class GameEngine {
     const { map } = this.state;
     const visible = this.scenario.floors[this.state.floor-1].peace ?
       Array.from({length:map.height},()=>Array<boolean>(map.width).fill(true)) :
-      computeVisibility(map.width, map.height, this.player().position, SIGHT_RADIUS, position =>
+      computeVisibility(map.width, map.height, this.player().position, this.state.journey?.blindUntil?1:SIGHT_RADIUS, position =>
       this.isBlockedTile(position),
     );
     this.lastSight = { cell, visible };
@@ -1901,7 +2112,8 @@ export class GameEngine {
   private updateExplored(): void {
     // Replaying long runs revisits many cells. Exploring the same sight twice cannot add new tiles.
     const cell = this.sightCell();
-    if (this.seenFrom.has(cell)) return;
+    if (this.seenFrom.has(cell) && this.state.explored[this.player().position.y]?.[this.player().position.x]==="1") return;
+    if (this.seenFrom.has(cell)) this.seenFrom.clear();
     this.seenFrom.add(cell);
     const visible = this.visibility();
     const { explored } = this.state;
@@ -1934,6 +2146,8 @@ export class GameEngine {
         const tile = this.tileAt({ x, y });
         if (!tile || tile.blocks || tile.id === this.scenario.goalTileId) continue;
         if (Math.abs(x - awayFrom.x) + Math.abs(y - awayFrom.y) < minDistance) continue;
+        const shop=this.state.journey?.shop;
+        if (shop && (inside(shop,{x,y}) || positionsEqual(shop.door,{x,y}))) continue;
         if (occupied.has(`${x},${y}`) || !this.reachable({x,y})) continue;
         positions.push({ x, y });
       }
@@ -1960,7 +2174,7 @@ export class GameEngine {
   }
 
   private isBlockedTile(position: Position): boolean {
-    return this.tileAt(position)?.blocks ?? true;
+    return lockedAway(this.state.journey,position) || (this.tileAt(position)?.blocks ?? true);
   }
 
   private player(): EntityInstance {
@@ -2002,6 +2216,16 @@ function assertGameCommand(command: GameCommand): void {
     case "Visit":
       if (isSlot(command.index) && command.index < 4 && VISITS.includes(command.action) && isSlot(command.slot)) return;
       break;
+    case "Lift":
+    case "SetDown":
+    case "BagHand":
+    case "ThrowHand":
+    case "HarvestTrap":
+    case "BuyHand":
+    case "ReturnHand":
+    case "ReturnGoods":
+    case "OpenDoor":
+    case "FootMode":
     case "OpenCache":
     case "Imitate":
     case "Revert":
