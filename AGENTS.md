@@ -37,6 +37,12 @@ Open Rogue is not:
 
 Owner decisions recorded here override conflicting guidance elsewhere in this file. Changing one requires a new explicit decision from the project owner.
 
+### 2026-12-30: Every update includes a phone release
+
+- The owner wants to test each completed Open Rogue update on a phone. Each update request is standing authorization to commit the requested changes, push them to the existing `openceo2025/OpenRogue` main branch and publish through its existing GitHub Pages workflow. Do this without asking for release confirmation again. Follow an explicit local-only instruction if given for a particular task.
+- Keep unrelated changes private. Run the project checks, verify the exact commit and both GitHub Actions workflows, then open the public game and exercise the updated behavior at phone size. Give the owner a playable URL, including a version query for cache refresh, and state the effect on saved adventures. Investigate and resolve release failures before claiming success.
+- This supersedes the per-release approval and batching instructions dated December 15. It covers the existing Open Rogue site. It conveys no authority to rewrite history, release a creator's unrelated local work or start another service.
+
 ### 2026-12-29: The kingdom, full byte tables and item sentences
 
 - The owner replaces the old 100-slot limit and the practice of leaving slots unused. Number each of scenarios, maps, players, enemies, items, tiles, traps, music and sounds independently from 1 to 255. Zero means absent. Provide a working built-in record at every number. A user changes a numbered record through the override workbook and broken changes fall back. A scenario can have 1–255 floors.
@@ -438,7 +444,7 @@ Before changing code:
 - read this file, `docs/plan/README.md`, `docs/plan/handover.md`, the plan document of the stage you are working on, `README.md`, `package.json`, and the files governing the affected layer;
 - inspect the actual workspace state and do not assume Git exists or the worktree is clean;
 - identify which stage, task, and exit criterion the change advances;
-- preserve unrelated user work and do not initialize, commit, push, publish, or deploy unless requested.
+- preserve unrelated user work and apply the December 30 release decision to each requested Open Rogue update.
 
 While changing code:
 
