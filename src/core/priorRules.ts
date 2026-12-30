@@ -2,6 +2,7 @@ import type { ContentPack, EntityDefinition, ScenarioDefinition, MapDefinition }
 import { ContentCatalog } from "./content";
 import { contentHash } from "./gameSerialization";
 import { beforeMarket } from "./preMarket";
+import { beforeRooms } from "./preRooms";
 
 // Only the changed fields of shipped data are reversed. Never accept a merely similar
 // set of rules: a single different spawn weight can change every item on the floor.
@@ -12,6 +13,7 @@ export const KINGDOM = "c7717054";     // 0.17.0
 export const FIELD = "7aec40dc";       // 0.16.0
 export const DISCOVERY = "d35e3819"; // 0.18.0
 export const MARKET = "46c6ae9e"; // 0.19.0
+export const ROOMS = "8be7303d"; // 0.20.0
 const oldChance = [
   0, 0, 0, 20, 10, 10, 20, 25, 0, 0, 20, 0, 0, 0, 20,
   15, 15, 8, 6, 6, 8, 6, 6, 15, 15, 15, 30, 30, 10,
@@ -74,6 +76,11 @@ function fieldCatalog(pack: ContentPack): ContentCatalog | undefined {
 export function priorCatalog(current: ContentCatalog, hash: string): ContentCatalog | undefined {
   const currentHash = contentHash(current.pack);
   if (hash === currentHash) return current;
+  if (currentHash === ROOMS && [MARKET, DISCOVERY, KINGDOM, FIELD, FIRST, CONTINUED, MOBILE].includes(hash)) {
+    const earlier = beforeRooms(current.pack);
+    if (contentHash(earlier) !== MARKET) return;
+    return priorCatalog(new ContentCatalog(earlier), hash);
+  }
   if (currentHash === MARKET && [DISCOVERY, KINGDOM, FIELD, FIRST, CONTINUED, MOBILE].includes(hash)) {
     const earlier=beforeMarket(current.pack);
     if(contentHash(earlier)!==DISCOVERY)return;

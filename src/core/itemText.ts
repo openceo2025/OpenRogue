@@ -126,8 +126,9 @@ export function effectLines(item: DescribedItem): string[] {
 export function describeItem(item: DescribedItem, who?:AbilityBonus): string[] {
   if (item.unknown) return ["まだ正体がわからない。使って効果が出るか、識別の巻物・識別の袋・店の鑑定で同じ種類がすべて判明する。"];
   const notes=describeBase(item,who);
-  if (item.element) notes.push(holyWater(item) ? "アンデッドに投げれば必ず命中し、一撃で浄化する。他の敵は回復する。" :
-    ELEMENTS[item.element]+"属性。"+relations(item.element,item.category==="armor"));
+  if (holyWater(item)) notes.push((item.element ? ELEMENTS[item.element]+"属性。" : "") +
+    "アンデッドに投げれば必ず命中し、一撃で浄化する。他の敵は回復する。");
+  else if (item.element) notes.push(ELEMENTS[item.element]+"属性。"+relations(item.element,item.category==="armor"));
   if (item.category==="weapon") notes.unshift("範囲　"+PATTERNS[weaponPattern(item)]+"。");
   if (item.seal) notes.push("固有印「"+SEALS[item.seal]+"」"+SEAL_TEXT[item.seal]);
   if (item.etched) notes.push("刻印「"+SEALS[item.etched]+"」"+SEAL_TEXT[item.etched]);

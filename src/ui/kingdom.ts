@@ -217,7 +217,7 @@ export function visitHtml(
     ${preview || (!sell ? '<div class="shop-advice">品名をタップで効果を表示　品数 ' + npc.offers.length + "</div>" : "")}
     <ul class="shop-list">${rows.join("") || "<li>品物がありません</li>"}</ul>
     ${receipt}
-    <p class="shop-bill${j.debt ? " owes" : ""}">${market?`店主 Lv.${bio?.rank??1}　${market.staff.length}人 · 緑が全員の死角<br>値札の上で「持つ」。バッグに入れると出口をふさぎます。`:`後払いで3マス離れると盗みになります。<br>店主 Lv.${bio?.rank ?? 1}　気づかれずに逃げる確率 ${chance}%`}</p>
+    <p class="shop-bill${j.debt ? " owes" : ""}">${market?`店主 Lv.${bio?.rank??1}　${market.staff.length}人 · 背後90度が死角<br>値札の上で「持つ」。バッグに入れると出口をふさぎます。`:`後払いで3マス離れると盗みになります。<br>店主 Lv.${bio?.rank ?? 1}　気づかれずに逃げる確率 ${chance}%`}</p>
     <div class="shop-bottom">
       ${canPay ? `<button type="button" data-action="pay" class="primary-button" ${j.debt! > j.gold ? "disabled" : ""}>${j.debt} G を精算</button>` : ""}
       ${market && canPay ? '<button type="button" class="secondary-button" data-action="return-goods">返品</button>' : ""}
@@ -333,7 +333,7 @@ export function journalHtml(s: GameSnapshot, catalog: ContentCatalog, library: A
         : ""
     }
     ${boss ? `<p class="shop-bill owes">${h(boss.name)}を倒すと階段が開きます。階段で待つと主が近づいてきます。</p>` : ""}
-    ${j.shop ? `<p class="shop-bill">この階に道具屋があります。店主は${j.shop.staff.length}人。緑の床が全員の死角です。</p>` : ""}
+    ${j.shop ? `<p class="shop-bill">この階に道具屋があります。店主は${j.shop.staff.length}人。店主の向きに注目しましょう。</p>` : ""}
     ${j.vault ? `<p class="shop-bill">${j.vault.opened?"宝物庫の扉を開けました。":"この階に任意の宝物庫があります。宝の鍵かシーフの技で開けられます。"}</p>` : ""}
     ${j.cache || j.vault ? `<p class="shop-bill">${j.vault ? "宝物庫の扉" : "宝箱"}　${j.opened ? "解錠済み" : j.lockpick ? "鍵なしで解錠できます。" : h(j.cacheKey ?? "鍵") + "で開けます。開けずに進むこともできます。"}</p>` : ""}
     <div class="journal-actions">

@@ -1,14 +1,30 @@
 import { GameEngine } from "../core/GameEngine";
+import { decodeCommands } from "../core/commandCode";
 import { weaponPattern } from "../core/armory";
 import type { ContentCatalog } from "../core/content";
 import { slotOfIndex, underfoot } from "../core/inventory";
 import { priceTag } from "../core/market";
 import { nearCache, neighbors } from "./kingdom";
 
+export const SHOP_TRIAL_SEED = 1383;
+
 /** These short demonstrations take the same steps as a player. An edited map
  * or inventory may invalidate a route. In that case leave the original trial
  * at its own start. Never accept an arbitrary command sequence from a link. */
 export function trialStart(catalog: ContentCatalog, id: string, seed: number, hero: number | undefined, at: string) {
+  if (id === "scenario-004" && at === "dungeon" && seed === SHOP_TRIAL_SEED && !hero) {
+    // Speak to the king, cross the town and walk through the forest to the
+    // bread display in a normal generated room. Never inject a custom map.
+    const run = new GameEngine(catalog, id, { seed });
+    const route = "1:V00022222>22222>44144484444444122222222222>9888888";
+    for (const command of decodeCommands(route)) {
+      if (run.dispatch(command).snapshot.status !== "playing") return;
+    }
+    const s = run.snapshot(),
+      shop = s.journey?.shop;
+    if (s.floor !== 4 || !shop || s.journey?.area.peace || !priceTag(s.journey, underfoot(s))) return;
+    return run;
+  }
   if (id === "scenario-004" && (at === "shop" || at === "chest")) {
     const run = new GameEngine(catalog, id, { seed });
     if (hero) run.dispatch({ type: "ChooseHero", no: hero });

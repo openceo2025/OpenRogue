@@ -1,5 +1,5 @@
 import { layMarket, buyDisplay, counter, settle, inside, nextToDoor } from "./market";
-import { iconPrice, promotionLevel, type Journey, type JourneyView, type Trait } from "./adventure";
+import { iconPrice, promotionLevel, type Journey, type JourneyView, type Stall, type Trait } from "./adventure";
 import type { ContentCatalog } from "./content";
 import {
   DEFAULT_BAG_SIZE,
@@ -28,6 +28,7 @@ export interface World {
   catalog: ContentCatalog;
   classic: boolean;
   beforeMarket?: boolean;
+  beforeRooms?: boolean;
   resident: (at: Position) => boolean;
   identify: (item: InventoryItem, events?: GameEvent[]) => boolean;
   state: SerializableGameState;
@@ -184,7 +185,7 @@ export function safeSeat(w: World, at: Position) {
     around.some(q=>chebyshevDistance(q,p)===1 && w.step(q,p)));
 }
 
-export function enterArea(w: World, roll: (range: number) => number) {
+export function enterArea(w: World, roll: (range: number) => number, room?: Stall) {
   const { area, state, catalog, hero, player } = w;
   if (!state.journey && !isExpedition(area) && !hero.person) return;
   const j = journey(state);
@@ -221,8 +222,8 @@ export function enterArea(w: World, roll: (range: number) => number) {
     }
   }
   if (!w.beforeMarket && (area.shop || area.vault)) {
-    layMarket(w);
-    // Carving an annex can increase both dimensions before the first visibility pass.
+    layMarket(w, room);
+    // Vaults and historical maps can grow before the first visibility pass.
     state.explored=state.map.cells.map(row=>"0".repeat(row.length));
     w.refreshTerrain();
   }

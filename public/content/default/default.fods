@@ -441,9 +441,9 @@
  <office:body>
   <office:spreadsheet table:structure-protected="true">
    <table:content-validations>
-    <table:content-validation table:name="list_enemies_element" table:condition="of:cell-content-is-in-list(&quot;fire&quot;;&quot;grass&quot;;&quot;water&quot;;&quot;earth&quot;;&quot;storm&quot;;&quot;wind&quot;;&quot;holy&quot;;&quot;shadow&quot;;&quot;ice&quot;)" table:allow-empty-cell="true" table:display-list="unsorted" table:base-cell-address="enemies.A1"><table:error-message table:message-type="stop" table:display="true"><text:p>Choose fire, grass, water, earth, storm, wind, holy, shadow, ice.</text:p></table:error-message></table:content-validation>
-    <table:content-validation table:name="list_enemies_weak" table:condition="of:cell-content-is-in-list(&quot;fire&quot;;&quot;grass&quot;;&quot;water&quot;;&quot;earth&quot;;&quot;storm&quot;;&quot;wind&quot;;&quot;holy&quot;;&quot;shadow&quot;;&quot;ice&quot;)" table:allow-empty-cell="true" table:display-list="unsorted" table:base-cell-address="enemies.A1"><table:error-message table:message-type="stop" table:display="true"><text:p>Choose fire, grass, water, earth, storm, wind, holy, shadow, ice.</text:p></table:error-message></table:content-validation>
-    <table:content-validation table:name="list_enemies_resist" table:condition="of:cell-content-is-in-list(&quot;fire&quot;;&quot;grass&quot;;&quot;water&quot;;&quot;earth&quot;;&quot;storm&quot;;&quot;wind&quot;;&quot;holy&quot;;&quot;shadow&quot;;&quot;ice&quot;)" table:allow-empty-cell="true" table:display-list="unsorted" table:base-cell-address="enemies.A1"><table:error-message table:message-type="stop" table:display="true"><text:p>Choose fire, grass, water, earth, storm, wind, holy, shadow, ice.</text:p></table:error-message></table:content-validation>
+    <table:content-validation table:name="list_enemies_element" table:condition="of:cell-content-is-in-list(&quot;fire&quot;;&quot;grass&quot;;&quot;earth&quot;;&quot;storm&quot;;&quot;water&quot;)" table:allow-empty-cell="true" table:display-list="unsorted" table:base-cell-address="enemies.A1"><table:error-message table:message-type="stop" table:display="true"><text:p>Choose fire, grass, earth, storm, water.</text:p></table:error-message></table:content-validation>
+    <table:content-validation table:name="list_enemies_weak" table:condition="of:cell-content-is-in-list(&quot;fire&quot;;&quot;grass&quot;;&quot;earth&quot;;&quot;storm&quot;;&quot;water&quot;)" table:allow-empty-cell="true" table:display-list="unsorted" table:base-cell-address="enemies.A1"><table:error-message table:message-type="stop" table:display="true"><text:p>Choose fire, grass, earth, storm, water.</text:p></table:error-message></table:content-validation>
+    <table:content-validation table:name="list_enemies_resist" table:condition="of:cell-content-is-in-list(&quot;fire&quot;;&quot;grass&quot;;&quot;earth&quot;;&quot;storm&quot;;&quot;water&quot;)" table:allow-empty-cell="true" table:display-list="unsorted" table:base-cell-address="enemies.A1"><table:error-message table:message-type="stop" table:display="true"><text:p>Choose fire, grass, earth, storm, water.</text:p></table:error-message></table:content-validation>
     <table:content-validation table:name="list_enemies_ai" table:condition="of:cell-content-is-in-list(&quot;chaser&quot;;&quot;wander&quot;;&quot;guard&quot;)" table:allow-empty-cell="true" table:display-list="unsorted" table:base-cell-address="enemies.A1"><table:error-message table:message-type="stop" table:display="true"><text:p>Choose chaser, wander, guard.</text:p></table:error-message></table:content-validation>
     <table:content-validation table:name="list_enemies_ability" table:condition="of:cell-content-is-in-list(&quot;shoot&quot;;&quot;flame&quot;;&quot;sleep&quot;;&quot;confuse&quot;;&quot;slow&quot;;&quot;paralyze&quot;;&quot;bleed&quot;;&quot;rust&quot;;&quot;rob&quot;;&quot;blink&quot;;&quot;call&quot;;&quot;split&quot;;&quot;heal&quot;;&quot;hide&quot;;&quot;force&quot;;&quot;guard&quot;;&quot;sense&quot;;&quot;pull&quot;;&quot;push&quot;;&quot;curse&quot;;&quot;poison&quot;;&quot;regen&quot;;&quot;snare&quot;;&quot;rush&quot;;&quot;leap&quot;;&quot;pierce&quot;;&quot;steal&quot;)" table:allow-empty-cell="true" table:display-list="unsorted" table:base-cell-address="enemies.A1"><table:error-message table:message-type="stop" table:display="true"><text:p>Choose shoot, flame, sleep, confuse, slow, paralyze, bleed, rust, rob, blink, call, split, heal, hide, force, guard, sense, pull, push, curse, poison, regen, snare, rush, leap, pierce, steal.</text:p></table:error-message></table:content-validation>
     <table:content-validation table:name="list_enemies_lineage" table:condition="of:cell-content-is-in-list(&quot;line&quot;;&quot;single&quot;;&quot;unique&quot;)" table:allow-empty-cell="true" table:display-list="unsorted" table:base-cell-address="enemies.A1"><table:error-message table:message-type="stop" table:display="true"><text:p>Choose line, single, unique.</text:p></table:error-message></table:content-validation>
@@ -453,12 +453,13 @@
     <table:content-validation table:name="list_traps_hazard" table:condition="of:cell-content-is-in-list(&quot;damage&quot;;&quot;sleep&quot;;&quot;slow&quot;;&quot;confuse&quot;;&quot;paralyze&quot;;&quot;warp&quot;;&quot;alarm&quot;;&quot;hunger&quot;;&quot;rust&quot;;&quot;gust&quot;;&quot;heal&quot;;&quot;haste&quot;;&quot;summon&quot;;&quot;pit&quot;;&quot;gold&quot;)" table:allow-empty-cell="true" table:display-list="unsorted" table:base-cell-address="traps.A1"><table:error-message table:message-type="stop" table:display="true"><text:p>Choose damage, sleep, slow, confuse, paralyze, warp, alarm, hunger, rust, gust, heal, haste, summon, pit, gold.</text:p></table:error-message></table:content-validation>
     <table:content-validation table:name="list_sounds_wave" table:condition="of:cell-content-is-in-list(&quot;sine&quot;;&quot;triangle&quot;;&quot;square&quot;;&quot;sawtooth&quot;)" table:allow-empty-cell="true" table:display-list="unsorted" table:base-cell-address="sounds.A1"><table:error-message table:message-type="stop" table:display="true"><text:p>Choose sine, triangle, square, sawtooth.</text:p></table:error-message></table:content-validation>
     <table:content-validation table:name="list_maps_generator" table:condition="of:cell-content-is-in-list(&quot;fixed&quot;;&quot;rooms&quot;)" table:allow-empty-cell="true" table:display-list="unsorted" table:base-cell-address="maps.A1"><table:error-message table:message-type="stop" table:display="true"><text:p>Choose fixed, rooms.</text:p></table:error-message></table:content-validation>
+    <table:content-validation table:name="list_items_purify" table:condition="of:cell-content-is-in-list(&quot;true&quot;;&quot;false&quot;)" table:allow-empty-cell="true" table:display-list="unsorted" table:base-cell-address="items.A1"><table:error-message table:message-type="stop" table:display="true"><text:p>Choose true, false.</text:p></table:error-message></table:content-validation>
     <table:content-validation table:name="list_items_pattern" table:condition="of:cell-content-is-in-list(&quot;point&quot;;&quot;fan&quot;;&quot;twin&quot;;&quot;circle&quot;;&quot;spear&quot;)" table:allow-empty-cell="true" table:display-list="unsorted" table:base-cell-address="items.A1"><table:error-message table:message-type="stop" table:display="true"><text:p>Choose point, fan, twin, circle, spear.</text:p></table:error-message></table:content-validation>
     <table:content-validation table:name="list_items_seal" table:condition="of:cell-content-is-in-list(&quot;reach&quot;;&quot;sweep&quot;;&quot;drain&quot;;&quot;butcher&quot;;&quot;undead&quot;;&quot;excavate&quot;;&quot;reflect&quot;;&quot;ward&quot;;&quot;sturdy&quot;;&quot;shelter&quot;;&quot;quick&quot;;&quot;true&quot;;&quot;harvest&quot;;&quot;quiet&quot;;&quot;hunger&quot;;&quot;seek&quot;;&quot;thrower&quot;;&quot;venom&quot;;&quot;guard&quot;;&quot;clarity&quot;;&quot;anchor&quot;;&quot;thorns&quot;;&quot;lucky&quot;;&quot;flight&quot;;&quot;force&quot;;&quot;sustain&quot;;&quot;aim&quot;)" table:allow-empty-cell="true" table:display-list="unsorted" table:base-cell-address="items.A1"><table:error-message table:message-type="stop" table:display="true"><text:p>Choose reach, sweep, drain, butcher, undead, excavate, reflect, ward, sturdy, shelter, quick, true, harvest, quiet, hunger, seek, thrower, venom, guard, clarity, anchor, thorns, lucky, flight, force, sustain, aim.</text:p></table:error-message></table:content-validation>
     <table:content-validation table:name="list_items_imprint" table:condition="of:cell-content-is-in-list(&quot;reach&quot;;&quot;sweep&quot;;&quot;drain&quot;;&quot;butcher&quot;;&quot;undead&quot;;&quot;excavate&quot;;&quot;reflect&quot;;&quot;ward&quot;;&quot;sturdy&quot;;&quot;shelter&quot;;&quot;quick&quot;;&quot;true&quot;;&quot;harvest&quot;;&quot;quiet&quot;;&quot;hunger&quot;;&quot;seek&quot;;&quot;thrower&quot;;&quot;venom&quot;;&quot;guard&quot;;&quot;clarity&quot;;&quot;anchor&quot;;&quot;thorns&quot;;&quot;lucky&quot;;&quot;flight&quot;;&quot;force&quot;;&quot;sustain&quot;;&quot;aim&quot;)" table:allow-empty-cell="true" table:display-list="unsorted" table:base-cell-address="items.A1"><table:error-message table:message-type="stop" table:display="true"><text:p>Choose reach, sweep, drain, butcher, undead, excavate, reflect, ward, sturdy, shelter, quick, true, harvest, quiet, hunger, seek, thrower, venom, guard, clarity, anchor, thorns, lucky, flight, force, sustain, aim.</text:p></table:error-message></table:content-validation>
     <table:content-validation table:name="list_items_storage" table:condition="of:cell-content-is-in-list(&quot;keep&quot;;&quot;identify&quot;;&quot;change&quot;;&quot;heal&quot;;&quot;arrows&quot;;&quot;sort&quot;;&quot;forge&quot;;&quot;recharge&quot;;&quot;copy&quot;;&quot;meal&quot;;&quot;master&quot;)" table:allow-empty-cell="true" table:display-list="unsorted" table:base-cell-address="items.A1"><table:error-message table:message-type="stop" table:display="true"><text:p>Choose keep, identify, change, heal, arrows, sort, forge, recharge, copy, meal, master.</text:p></table:error-message></table:content-validation>
     <table:content-validation table:name="list_items_visual" table:condition="of:cell-content-is-in-list(&quot;scan&quot;;&quot;atlas&quot;;&quot;bolt&quot;;&quot;nova&quot;;&quot;ember&quot;;&quot;frost&quot;;&quot;breeze&quot;;&quot;sleep&quot;;&quot;haste&quot;;&quot;slow&quot;;&quot;confusion&quot;;&quot;seal&quot;;&quot;quake&quot;;&quot;tide&quot;;&quot;heal&quot;;&quot;blessing&quot;;&quot;warp&quot;;&quot;sight&quot;)" table:allow-empty-cell="true" table:display-list="unsorted" table:base-cell-address="items.A1"><table:error-message table:message-type="stop" table:display="true"><text:p>Choose scan, atlas, bolt, nova, ember, frost, breeze, sleep, haste, slow, confusion, seal, quake, tide, heal, blessing, warp, sight.</text:p></table:error-message></table:content-validation>
-    <table:content-validation table:name="list_items_element" table:condition="of:cell-content-is-in-list(&quot;fire&quot;;&quot;grass&quot;;&quot;water&quot;;&quot;earth&quot;;&quot;storm&quot;;&quot;wind&quot;;&quot;holy&quot;;&quot;shadow&quot;;&quot;ice&quot;)" table:allow-empty-cell="true" table:display-list="unsorted" table:base-cell-address="items.A1"><table:error-message table:message-type="stop" table:display="true"><text:p>Choose fire, grass, water, earth, storm, wind, holy, shadow, ice.</text:p></table:error-message></table:content-validation>
+    <table:content-validation table:name="list_items_element" table:condition="of:cell-content-is-in-list(&quot;fire&quot;;&quot;grass&quot;;&quot;earth&quot;;&quot;storm&quot;;&quot;water&quot;)" table:allow-empty-cell="true" table:display-list="unsorted" table:base-cell-address="items.A1"><table:error-message table:message-type="stop" table:display="true"><text:p>Choose fire, grass, earth, storm, water.</text:p></table:error-message></table:content-validation>
     <table:content-validation table:name="list_items_category" table:condition="of:cell-content-is-in-list(&quot;consumable&quot;;&quot;herb&quot;;&quot;scroll&quot;;&quot;food&quot;;&quot;ammo&quot;;&quot;weapon&quot;;&quot;armor&quot;)" table:allow-empty-cell="true" table:display-list="unsorted" table:base-cell-address="items.A1"><table:error-message table:message-type="stop" table:display="true"><text:p>Choose consumable, herb, scroll, food, ammo, weapon, armor.</text:p></table:error-message></table:content-validation>
     <table:content-validation table:name="list_items_effect" table:condition="of:cell-content-is-in-list(&quot;invoke&quot;;&quot;heal&quot;;&quot;attackUp&quot;;&quot;defenseUp&quot;;&quot;maxHpUp&quot;;&quot;weaponUp&quot;;&quot;armorUp&quot;;&quot;fuse&quot;;&quot;identify&quot;;&quot;store&quot;;&quot;teleport&quot;;&quot;blast&quot;;&quot;reveal&quot;;&quot;food&quot;;&quot;sleep&quot;;&quot;confuse&quot;;&quot;slow&quot;;&quot;haste&quot;;&quot;paralyze&quot;)" table:allow-empty-cell="true" table:display-list="unsorted" table:base-cell-address="items.A1"><table:error-message table:message-type="stop" table:display="true"><text:p>Choose invoke, heal, attackUp, defenseUp, maxHpUp, weaponUp, armorUp, fuse, identify, store, teleport, blast, reveal, food, sleep, confuse, slow, haste, paralyze.</text:p></table:error-message></table:content-validation>
     <table:content-validation table:name="list_items_group" table:condition="of:cell-content-is-in-list(&quot;weapon&quot;;&quot;armor&quot;;&quot;missile&quot;;&quot;medicine&quot;;&quot;food&quot;;&quot;scroll&quot;;&quot;staff&quot;;&quot;accessory&quot;;&quot;craft&quot;;&quot;storage&quot;;&quot;device&quot;;&quot;key&quot;;&quot;treasure&quot;)" table:allow-empty-cell="true" table:display-list="unsorted" table:base-cell-address="items.A1"><table:error-message table:message-type="stop" table:display="true"><text:p>Choose weapon, armor, missile, medicine, food, scroll, staff, accessory, craft, storage, device, key, treasure.</text:p></table:error-message></table:content-validation>
@@ -64339,6 +64340,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="3"><text:p>3</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>earth</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="3"><text:p>3</text:p></table:table-cell>
@@ -64362,7 +64364,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="1"><text:p>1</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>wind</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>water</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="4"><text:p>4</text:p></table:table-cell>
@@ -64409,6 +64411,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="1"><text:p>1</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>grass</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="6"><text:p>6</text:p></table:table-cell>
@@ -64432,7 +64435,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="1"><text:p>1</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>shadow</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>earth</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="2"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="boolean" office:boolean-value="true"><text:p>TRUE</text:p></table:table-cell>
     </table:table-row>
@@ -64458,7 +64461,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="1"><text:p>1</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>shadow</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>water</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="2"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="boolean" office:boolean-value="true"><text:p>TRUE</text:p></table:table-cell>
     </table:table-row>
@@ -64535,7 +64538,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="3"><text:p>3</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="11"><text:p>11</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>shadow</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>water</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="3"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>果てなき縦穴の敵。art と colors で色を変えています。</text:p></table:table-cell>
     </table:table-row>
@@ -64615,7 +64618,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="3"><text:p>3</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>ice</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>water</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="3"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>果てなき縦穴の敵。art と colors で色を変えています。</text:p></table:table-cell>
     </table:table-row>
@@ -64642,7 +64645,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="4"><text:p>4</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>shadow</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>fire</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="3"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>果てなき縦穴の敵。art と colors で色を変えています。</text:p></table:table-cell>
     </table:table-row>
@@ -64750,7 +64753,8 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="2"><text:p>2</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="4"/>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>grass</text:p></table:table-cell>
+     <table:table-cell table:number-columns-repeated="3"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>果てなき縦穴の敵。art と colors で色を変えています。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -64776,7 +64780,8 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="3"><text:p>3</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="4"/>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>fire</text:p></table:table-cell>
+     <table:table-cell table:number-columns-repeated="3"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>果てなき縦穴の敵。art と colors で色を変えています。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -64829,7 +64834,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="2"><text:p>2</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>shadow</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>storm</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="2"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="boolean" office:boolean-value="true"><text:p>TRUE</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>果てなき縦穴の敵。art と colors で色を変えています。</text:p></table:table-cell>
@@ -64857,7 +64862,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="3"><text:p>3</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>shadow</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>fire</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="2"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="boolean" office:boolean-value="true"><text:p>TRUE</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>果てなき縦穴の敵。art と colors で色を変えています。</text:p></table:table-cell>
@@ -64885,7 +64890,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="4"><text:p>4</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>shadow</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>earth</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="2"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="boolean" office:boolean-value="true"><text:p>TRUE</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>果てなき縦穴の敵。art と colors で色を変えています。</text:p></table:table-cell>
@@ -64940,7 +64945,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="3"><text:p>3</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>ice</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>water</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="2"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="boolean" office:boolean-value="true"><text:p>TRUE</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>果てなき縦穴の敵。art と colors で色を変えています。</text:p></table:table-cell>
@@ -64968,7 +64973,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="4"><text:p>4</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>shadow</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>storm</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="2"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="boolean" office:boolean-value="true"><text:p>TRUE</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>果てなき縦穴の敵。art と colors で色を変えています。</text:p></table:table-cell>
@@ -65050,7 +65055,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="4"><text:p>4</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>ice</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>earth</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="3"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>果てなき縦穴の敵。art と colors で色を変えています。</text:p></table:table-cell>
     </table:table-row>
@@ -65077,6 +65082,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="1"><text:p>1</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>storm</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="31"><text:p>31</text:p></table:table-cell>
@@ -65101,6 +65107,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="2"><text:p>2</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>storm</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="32"><text:p>32</text:p></table:table-cell>
@@ -65125,6 +65132,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="3"><text:p>3</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>storm</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="33"><text:p>33</text:p></table:table-cell>
@@ -65148,6 +65156,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="4"><text:p>4</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>storm</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="34"><text:p>34</text:p></table:table-cell>
@@ -65271,6 +65280,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="1"><text:p>1</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>fire</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="39"><text:p>39</text:p></table:table-cell>
@@ -65295,6 +65305,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="2"><text:p>2</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>fire</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="40"><text:p>40</text:p></table:table-cell>
@@ -65319,6 +65330,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="3"><text:p>3</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>fire</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="41"><text:p>41</text:p></table:table-cell>
@@ -65343,6 +65355,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="4"><text:p>4</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>fire</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="42"><text:p>42</text:p></table:table-cell>
@@ -65464,7 +65477,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="1"><text:p>1</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>wind</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>grass</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="47"><text:p>47</text:p></table:table-cell>
@@ -65489,7 +65502,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="2"><text:p>2</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>wind</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>grass</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="48"><text:p>48</text:p></table:table-cell>
@@ -65514,7 +65527,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="3"><text:p>3</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>wind</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>grass</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="49"><text:p>49</text:p></table:table-cell>
@@ -65539,7 +65552,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="4"><text:p>4</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>wind</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>grass</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="50"><text:p>50</text:p></table:table-cell>
@@ -65564,7 +65577,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="1"><text:p>1</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>wind</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>storm</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="51"><text:p>51</text:p></table:table-cell>
@@ -65589,7 +65602,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="2"><text:p>2</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>wind</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>storm</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="52"><text:p>52</text:p></table:table-cell>
@@ -65614,7 +65627,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="3"><text:p>3</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>wind</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>storm</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="53"><text:p>53</text:p></table:table-cell>
@@ -65639,7 +65652,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="4"><text:p>4</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>wind</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>storm</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="54"><text:p>54</text:p></table:table-cell>
@@ -65664,7 +65677,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="1"><text:p>1</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>wind</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>water</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="55"><text:p>55</text:p></table:table-cell>
@@ -65689,7 +65702,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="2"><text:p>2</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>wind</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>water</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="56"><text:p>56</text:p></table:table-cell>
@@ -65714,7 +65727,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="3"><text:p>3</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>wind</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>water</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="57"><text:p>57</text:p></table:table-cell>
@@ -65739,7 +65752,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="4"><text:p>4</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>wind</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>water</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="58"><text:p>58</text:p></table:table-cell>
@@ -65763,7 +65776,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="1"><text:p>1</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>wind</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>storm</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="59"><text:p>59</text:p></table:table-cell>
@@ -65788,7 +65801,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="2"><text:p>2</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>wind</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>storm</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="60"><text:p>60</text:p></table:table-cell>
@@ -65813,7 +65826,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="3"><text:p>3</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>wind</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>storm</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="61"><text:p>61</text:p></table:table-cell>
@@ -65838,7 +65851,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="4"><text:p>4</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>wind</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>storm</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="62"><text:p>62</text:p></table:table-cell>
@@ -65863,7 +65876,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="1"><text:p>1</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>shadow</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>earth</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="2"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="boolean" office:boolean-value="true"><text:p>TRUE</text:p></table:table-cell>
     </table:table-row>
@@ -65890,7 +65903,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="2"><text:p>2</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>shadow</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>earth</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="2"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="boolean" office:boolean-value="true"><text:p>TRUE</text:p></table:table-cell>
     </table:table-row>
@@ -65917,7 +65930,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="3"><text:p>3</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>shadow</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>earth</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="2"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="boolean" office:boolean-value="true"><text:p>TRUE</text:p></table:table-cell>
     </table:table-row>
@@ -65944,7 +65957,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="4"><text:p>4</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>shadow</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>earth</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="2"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="boolean" office:boolean-value="true"><text:p>TRUE</text:p></table:table-cell>
     </table:table-row>
@@ -66070,7 +66083,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="1"><text:p>1</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>ice</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>water</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="71"><text:p>71</text:p></table:table-cell>
@@ -66094,7 +66107,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="2"><text:p>2</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>ice</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>water</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="72"><text:p>72</text:p></table:table-cell>
@@ -66119,7 +66132,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="3"><text:p>3</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>ice</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>water</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="73"><text:p>73</text:p></table:table-cell>
@@ -66144,7 +66157,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="4"><text:p>4</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>ice</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>water</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="74"><text:p>74</text:p></table:table-cell>
@@ -66466,7 +66479,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="1"><text:p>1</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>wind</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>water</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="87"><text:p>87</text:p></table:table-cell>
@@ -66491,7 +66504,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="2"><text:p>2</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>wind</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>water</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="88"><text:p>88</text:p></table:table-cell>
@@ -66516,7 +66529,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="3"><text:p>3</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>wind</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>water</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="89"><text:p>89</text:p></table:table-cell>
@@ -66541,7 +66554,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="4"><text:p>4</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>wind</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>water</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="90"><text:p>90</text:p></table:table-cell>
@@ -66864,7 +66877,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="1"><text:p>1</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>shadow</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>fire</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="2"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="boolean" office:boolean-value="true"><text:p>TRUE</text:p></table:table-cell>
     </table:table-row>
@@ -66891,7 +66904,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="2"><text:p>2</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>shadow</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>fire</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="2"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="boolean" office:boolean-value="true"><text:p>TRUE</text:p></table:table-cell>
     </table:table-row>
@@ -66918,7 +66931,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="3"><text:p>3</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>shadow</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>fire</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="2"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="boolean" office:boolean-value="true"><text:p>TRUE</text:p></table:table-cell>
     </table:table-row>
@@ -66945,7 +66958,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="4"><text:p>4</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>shadow</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>fire</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="2"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="boolean" office:boolean-value="true"><text:p>TRUE</text:p></table:table-cell>
     </table:table-row>
@@ -66972,6 +66985,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="1"><text:p>1</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>storm</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="107"><text:p>107</text:p></table:table-cell>
@@ -66996,6 +67010,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="2"><text:p>2</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>storm</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="108"><text:p>108</text:p></table:table-cell>
@@ -67020,6 +67035,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="3"><text:p>3</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>storm</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="109"><text:p>109</text:p></table:table-cell>
@@ -67044,6 +67060,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="4"><text:p>4</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>storm</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="110"><text:p>110</text:p></table:table-cell>
@@ -67168,7 +67185,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="1"><text:p>1</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>shadow</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>fire</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="2"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="boolean" office:boolean-value="true"><text:p>TRUE</text:p></table:table-cell>
     </table:table-row>
@@ -67195,7 +67212,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="2"><text:p>2</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>shadow</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>fire</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="2"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="boolean" office:boolean-value="true"><text:p>TRUE</text:p></table:table-cell>
     </table:table-row>
@@ -67222,7 +67239,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="3"><text:p>3</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>shadow</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>fire</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="2"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="boolean" office:boolean-value="true"><text:p>TRUE</text:p></table:table-cell>
     </table:table-row>
@@ -67249,7 +67266,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="4"><text:p>4</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>shadow</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>fire</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="2"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="boolean" office:boolean-value="true"><text:p>TRUE</text:p></table:table-cell>
     </table:table-row>
@@ -67276,7 +67293,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="1"><text:p>1</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>shadow</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>water</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="119"><text:p>119</text:p></table:table-cell>
@@ -67301,7 +67318,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="2"><text:p>2</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>shadow</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>water</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="120"><text:p>120</text:p></table:table-cell>
@@ -67326,7 +67343,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="3"><text:p>3</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>shadow</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>water</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="121"><text:p>121</text:p></table:table-cell>
@@ -67351,7 +67368,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="4"><text:p>4</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>shadow</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>water</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="122"><text:p>122</text:p></table:table-cell>
@@ -67375,7 +67392,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="1"><text:p>1</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>shadow</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>storm</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="123"><text:p>123</text:p></table:table-cell>
@@ -67400,7 +67417,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="2"><text:p>2</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>shadow</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>storm</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="124"><text:p>124</text:p></table:table-cell>
@@ -67425,7 +67442,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="3"><text:p>3</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>shadow</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>storm</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="125"><text:p>125</text:p></table:table-cell>
@@ -67450,7 +67467,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="4"><text:p>4</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>shadow</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>storm</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="126"><text:p>126</text:p></table:table-cell>
@@ -67574,6 +67591,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="1"><text:p>1</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>fire</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="131"><text:p>131</text:p></table:table-cell>
@@ -67598,6 +67616,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="2"><text:p>2</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>fire</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="132"><text:p>132</text:p></table:table-cell>
@@ -67622,6 +67641,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="3"><text:p>3</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>fire</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="133"><text:p>133</text:p></table:table-cell>
@@ -67646,6 +67666,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="4"><text:p>4</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>fire</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="134"><text:p>134</text:p></table:table-cell>
@@ -67770,7 +67791,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="1"><text:p>1</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>wind</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>storm</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="139"><text:p>139</text:p></table:table-cell>
@@ -67795,7 +67816,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="2"><text:p>2</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>wind</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>storm</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="140"><text:p>140</text:p></table:table-cell>
@@ -67820,7 +67841,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="3"><text:p>3</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>wind</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>storm</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="141"><text:p>141</text:p></table:table-cell>
@@ -67845,7 +67866,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="4"><text:p>4</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>wind</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>storm</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="142"><text:p>142</text:p></table:table-cell>
@@ -68068,7 +68089,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="1"><text:p>1</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>shadow</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>grass</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="151"><text:p>151</text:p></table:table-cell>
@@ -68093,7 +68114,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="2"><text:p>2</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>shadow</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>grass</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="152"><text:p>152</text:p></table:table-cell>
@@ -68118,7 +68139,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="3"><text:p>3</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>shadow</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>grass</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="153"><text:p>153</text:p></table:table-cell>
@@ -68143,7 +68164,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="4"><text:p>4</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>shadow</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>grass</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="154"><text:p>154</text:p></table:table-cell>
@@ -68168,7 +68189,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="1"><text:p>1</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>shadow</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>water</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="155"><text:p>155</text:p></table:table-cell>
@@ -68193,7 +68214,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="2"><text:p>2</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>shadow</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>water</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="156"><text:p>156</text:p></table:table-cell>
@@ -68218,7 +68239,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="3"><text:p>3</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>shadow</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>water</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="157"><text:p>157</text:p></table:table-cell>
@@ -68243,7 +68264,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="4"><text:p>4</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>shadow</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>water</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="158"><text:p>158</text:p></table:table-cell>
@@ -68268,7 +68289,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="1"><text:p>1</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>shadow</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>water</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="159"><text:p>159</text:p></table:table-cell>
@@ -68293,7 +68314,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="2"><text:p>2</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>shadow</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>water</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="160"><text:p>160</text:p></table:table-cell>
@@ -68317,7 +68338,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="3"><text:p>3</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>shadow</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>water</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="161"><text:p>161</text:p></table:table-cell>
@@ -68342,7 +68363,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="4"><text:p>4</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>shadow</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>water</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="162"><text:p>162</text:p></table:table-cell>
@@ -68367,7 +68388,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="1"><text:p>1</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>holy</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>fire</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="163"><text:p>163</text:p></table:table-cell>
@@ -68392,7 +68413,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="2"><text:p>2</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>holy</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>fire</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="164"><text:p>164</text:p></table:table-cell>
@@ -68417,7 +68438,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="3"><text:p>3</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>holy</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>fire</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="165"><text:p>165</text:p></table:table-cell>
@@ -68442,7 +68463,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="4"><text:p>4</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>holy</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>fire</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="166"><text:p>166</text:p></table:table-cell>
@@ -68667,7 +68688,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="1"><text:p>1</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>holy</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>grass</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="175"><text:p>175</text:p></table:table-cell>
@@ -68692,7 +68713,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="2"><text:p>2</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>holy</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>grass</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="176"><text:p>176</text:p></table:table-cell>
@@ -68717,7 +68738,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="3"><text:p>3</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>holy</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>grass</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="177"><text:p>177</text:p></table:table-cell>
@@ -68742,7 +68763,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="4"><text:p>4</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>holy</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>grass</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="178"><text:p>178</text:p></table:table-cell>
@@ -69066,7 +69087,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="1"><text:p>1</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>wind</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>storm</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="191"><text:p>191</text:p></table:table-cell>
@@ -69091,7 +69112,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="2"><text:p>2</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>wind</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>storm</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="192"><text:p>192</text:p></table:table-cell>
@@ -69116,7 +69137,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="3"><text:p>3</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>wind</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>storm</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="193"><text:p>193</text:p></table:table-cell>
@@ -69141,7 +69162,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="4"><text:p>4</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>wind</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>storm</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="194"><text:p>194</text:p></table:table-cell>
@@ -69215,7 +69236,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="1"><text:p>1</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>ice</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>earth</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="197"><text:p>197</text:p></table:table-cell>
@@ -69240,7 +69261,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="1"><text:p>1</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>wind</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>storm</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="198"><text:p>198</text:p></table:table-cell>
@@ -69265,6 +69286,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="1"><text:p>1</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>grass</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="199"><text:p>199</text:p></table:table-cell>
@@ -69314,7 +69336,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="1"><text:p>1</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>holy</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>fire</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="201"><text:p>201</text:p></table:table-cell>
@@ -69339,7 +69361,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="1"><text:p>1</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>shadow</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>water</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="202"><text:p>202</text:p></table:table-cell>
@@ -69416,7 +69438,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="1"><text:p>1</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="10"><text:p>10</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>shadow</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>water</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="205"><text:p>205</text:p></table:table-cell>
@@ -69465,7 +69487,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="2"><text:p>2</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>holy</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>grass</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="207"><text:p>207</text:p></table:table-cell>
@@ -69490,7 +69512,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="2"><text:p>2</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>wind</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>grass</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="208"><text:p>208</text:p></table:table-cell>
@@ -69540,6 +69562,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="2"><text:p>2</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>fire</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="210"><text:p>210</text:p></table:table-cell>
@@ -69640,7 +69663,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="2"><text:p>2</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>shadow</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>grass</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="214"><text:p>214</text:p></table:table-cell>
@@ -69740,7 +69763,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="2"><text:p>2</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>shadow</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>water</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="218"><text:p>218</text:p></table:table-cell>
@@ -69765,7 +69788,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="3"><text:p>3</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>ice</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>water</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="219"><text:p>219</text:p></table:table-cell>
@@ -69790,7 +69813,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="3"><text:p>3</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>shadow</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>earth</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="220"><text:p>220</text:p></table:table-cell>
@@ -69840,7 +69863,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="3"><text:p>3</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>ice</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>water</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="222"><text:p>222</text:p></table:table-cell>
@@ -69889,7 +69912,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="3"><text:p>3</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>shadow</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>fire</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="2"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="boolean" office:boolean-value="true"><text:p>TRUE</text:p></table:table-cell>
     </table:table-row>
@@ -69966,7 +69989,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="3"><text:p>3</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>shadow</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>storm</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="227"><text:p>227</text:p></table:table-cell>
@@ -69991,7 +70014,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="3"><text:p>3</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>wind</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>earth</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="228"><text:p>228</text:p></table:table-cell>
@@ -70041,7 +70064,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="3"><text:p>3</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>wind</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>storm</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="230"><text:p>230</text:p></table:table-cell>
@@ -70066,7 +70089,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="4"><text:p>4</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>shadow</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>fire</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="231"><text:p>231</text:p></table:table-cell>
@@ -70141,6 +70164,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="4"><text:p>4</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>storm</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="234"><text:p>234</text:p></table:table-cell>
@@ -70165,7 +70189,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="4"><text:p>4</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>shadow</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>earth</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="235"><text:p>235</text:p></table:table-cell>
@@ -70190,7 +70214,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="4"><text:p>4</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>wind</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>water</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="236"><text:p>236</text:p></table:table-cell>
@@ -70269,7 +70293,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="4"><text:p>4</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>holy</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>fire</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="239"><text:p>239</text:p></table:table-cell>
@@ -70294,7 +70318,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="4"><text:p>4</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>shadow</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>water</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="240"><text:p>240</text:p></table:table-cell>
@@ -70319,7 +70343,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="4"><text:p>4</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="1"><text:p>1</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>holy</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>fire</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="241"><text:p>241</text:p></table:table-cell>
@@ -70344,7 +70368,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="4"><text:p>4</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>wind</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>storm</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="242"><text:p>242</text:p></table:table-cell>
@@ -70368,6 +70392,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="3"><text:p>3</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>grass</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="243"><text:p>243</text:p></table:table-cell>
@@ -70491,7 +70516,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="4"><text:p>4</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>ice</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>water</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="248"><text:p>248</text:p></table:table-cell>
@@ -70540,6 +70565,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="4"><text:p>4</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>storm</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="250"><text:p>250</text:p></table:table-cell>
@@ -70564,7 +70590,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>ice</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>water</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="251"><text:p>251</text:p></table:table-cell>
@@ -70588,7 +70614,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>shadow</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>earth</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="252"><text:p>252</text:p></table:table-cell>
@@ -70613,7 +70639,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>shadow</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>storm</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="253"><text:p>253</text:p></table:table-cell>
@@ -70638,7 +70664,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>shadow</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>earth</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="2"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="boolean" office:boolean-value="true"><text:p>TRUE</text:p></table:table-cell>
     </table:table-row>
@@ -70688,7 +70714,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="6"><text:p>6</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>shadow</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_enemies_element" office:value-type="string"><text:p>storm</text:p></table:table-cell>
     </table:table-row>
    </table:table>
    <table:table table:name="items" table:protected="true">
@@ -70696,9 +70722,9 @@
     <table:table-column table:style-name="co6" table:default-cell-style-name="ceOpen"/>
     <table:table-column table:style-name="co8" table:default-cell-style-name="ceOpen" table:number-columns-repeated="7"/>
     <table:table-column table:style-name="co7" table:default-cell-style-name="ceOpen"/>
-    <table:table-column table:style-name="co8" table:default-cell-style-name="ceOpen" table:number-columns-repeated="18"/>
+    <table:table-column table:style-name="co8" table:default-cell-style-name="ceOpen" table:number-columns-repeated="19"/>
     <table:table-column table:style-name="co9" table:default-cell-style-name="ceOpen"/>
-    <table:table-column table:style-name="co8" table:default-cell-style-name="ceOpen" table:number-columns-repeated="995"/>
+    <table:table-column table:style-name="co8" table:default-cell-style-name="ceOpen" table:number-columns-repeated="994"/>
     <table:table-row>
      <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>no</text:p></table:table-cell>
      <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>name</text:p></table:table-cell>
@@ -70728,6 +70754,7 @@
      <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>pattern</text:p></table:table-cell>
      <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>seal</text:p></table:table-cell>
      <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>imprint</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>purify</text:p></table:table-cell>
      <table:table-cell table:style-name="ceHeader" office:value-type="string"><text:p>note</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -70979,7 +71006,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="80"><text:p>80</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="7"/>
      <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_pattern" office:value-type="string"><text:p>twin</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="3"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>果てなき縦穴の道具。art と colors で色を変えています。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -71001,7 +71028,7 @@
      <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_element" office:value-type="string"><text:p>fire</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="5"/>
      <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_pattern" office:value-type="string"><text:p>point</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:number-columns-repeated="3"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>果てなき縦穴の道具。art と colors で色を変えています。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -71019,11 +71046,11 @@
      <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="90"><text:p>90</text:p></table:table-cell>
      <table:table-cell/>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_element" office:value-type="string"><text:p>holy</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_element" office:value-type="string"><text:p>storm</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="5"/>
      <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_pattern" office:value-type="string"><text:p>fan</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_seal" office:value-type="string"><text:p>undead</text:p></table:table-cell>
-     <table:table-cell/>
+     <table:table-cell table:number-columns-repeated="2"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>果てなき縦穴の道具。art と colors で色を変えています。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -71041,7 +71068,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="65"><text:p>65</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="8"/>
      <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_seal" office:value-type="string"><text:p>anchor</text:p></table:table-cell>
-     <table:table-cell/>
+     <table:table-cell table:number-columns-repeated="2"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>果てなき縦穴の道具。art と colors で色を変えています。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -71061,7 +71088,7 @@
      <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_element" office:value-type="string"><text:p>fire</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="6"/>
      <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_seal" office:value-type="string"><text:p>shelter</text:p></table:table-cell>
-     <table:table-cell/>
+     <table:table-cell table:number-columns-repeated="2"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>果てなき縦穴の道具。art と colors で色を変えています。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -71078,10 +71105,10 @@
      <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="75"><text:p>75</text:p></table:table-cell>
      <table:table-cell/>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_element" office:value-type="string"><text:p>holy</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_element" office:value-type="string"><text:p>storm</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="6"/>
      <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_seal" office:value-type="string"><text:p>reflect</text:p></table:table-cell>
-     <table:table-cell/>
+     <table:table-cell table:number-columns-repeated="2"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>果てなき縦穴の道具。art と colors で色を変えています。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -71099,7 +71126,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="35"><text:p>35</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="3"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>朱色の薬</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="6"/>
+     <table:table-cell table:number-columns-repeated="7"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>果てなき縦穴の道具。art と colors で色を変えています。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -71119,7 +71146,7 @@
      <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_element" office:value-type="string"><text:p>storm</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_visual" office:value-type="string"><text:p>nova</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>羅針盤の印の巻物</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="6"/>
+     <table:table-cell table:number-columns-repeated="7"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>果てなき縦穴の道具。art と colors で色を変えています。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -71137,7 +71164,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="15"><text:p>15</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="6"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="2"><text:p>2</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="3"/>
+     <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>果てなき縦穴の道具。art と colors で色を変えています。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -71153,7 +71180,7 @@
      <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_group" office:value-type="string"><text:p>missile</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="30"><text:p>30</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="10"/>
+     <table:table-cell table:number-columns-repeated="11"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>attack は命中した時のダメージ、count は落ちている本数。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -71169,7 +71196,7 @@
      <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_group" office:value-type="string"><text:p>missile</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="35"><text:p>35</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="10"/>
+     <table:table-cell table:number-columns-repeated="11"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>attack は命中した時のダメージ、count は落ちている本数。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -71187,8 +71214,8 @@
      <table:table-cell table:number-columns-repeated="3"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="40"><text:p>40</text:p></table:table-cell>
      <table:table-cell/>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_element" office:value-type="string"><text:p>holy</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="8"/>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_element" office:value-type="string"><text:p>storm</text:p></table:table-cell>
+     <table:table-cell table:number-columns-repeated="9"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>attack は命中した時のダメージ、count は落ちている本数。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -71206,7 +71233,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="40"><text:p>40</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="3"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>瑠璃色の薬</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="6"/>
+     <table:table-cell table:number-columns-repeated="7"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>amount は効果の続くターン数（1〜99）。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -71224,7 +71251,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="20"><text:p>20</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="3"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>煤色の薬</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="6"/>
+     <table:table-cell table:number-columns-repeated="7"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>amount は効果の続くターン数（1〜99）。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -71242,7 +71269,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="25"><text:p>25</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="3"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>月白の薬</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="6"/>
+     <table:table-cell table:number-columns-repeated="7"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>amount は効果の続くターン数（1〜99）。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -71260,7 +71287,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="30"><text:p>30</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="3"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>乳白色の薬</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="6"/>
+     <table:table-cell table:number-columns-repeated="7"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>amount は効果の続くターン数（1〜99）。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -71278,7 +71305,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="35"><text:p>35</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="3"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>藤色の薬</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="6"/>
+     <table:table-cell table:number-columns-repeated="7"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>amount は効果の続くターン数（1〜99）。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -71297,7 +71324,7 @@
      <table:table-cell table:number-columns-repeated="2"/>
      <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_visual" office:value-type="string"><text:p>sleep</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>樫の葉の印の巻物</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="6"/>
+     <table:table-cell table:number-columns-repeated="7"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>amount は効果の続くターン数（1〜99）。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -71312,7 +71339,7 @@
      <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_group" office:value-type="string"><text:p>craft</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="45"><text:p>45</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="10"/>
+     <table:table-cell table:number-columns-repeated="11"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>同じ種類の装備を合成。amount は強さの加算値（1〜99）。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -71329,7 +71356,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="130"><text:p>130</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_storage" office:value-type="string"><text:p>keep</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="5"/>
+     <table:table-cell table:number-columns-repeated="6"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>出し入れ自由。amount は収納数（1〜8）。</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -71385,7 +71412,7 @@
      <table:table-cell table:number-columns-repeated="3"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="88"><text:p>88</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="19"><text:p>19</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_element" office:value-type="string"><text:p>wind</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_element" office:value-type="string"><text:p>storm</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="5"/>
      <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_pattern" office:value-type="string"><text:p>fan</text:p></table:table-cell>
     </table:table-row>
@@ -71424,7 +71451,7 @@
      <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="126"><text:p>126</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="33"><text:p>33</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_element" office:value-type="string"><text:p>holy</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_element" office:value-type="string"><text:p>water</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="5"/>
      <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_pattern" office:value-type="string"><text:p>twin</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_seal" office:value-type="string"><text:p>quick</text:p></table:table-cell>
@@ -71464,7 +71491,8 @@
      <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="164"><text:p>164</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="47"><text:p>47</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="6"/>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_element" office:value-type="string"><text:p>grass</text:p></table:table-cell>
+     <table:table-cell table:number-columns-repeated="5"/>
      <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_pattern" office:value-type="string"><text:p>twin</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_seal" office:value-type="string"><text:p>butcher</text:p></table:table-cell>
     </table:table-row>
@@ -71543,7 +71571,7 @@
      <table:table-cell table:number-columns-repeated="3"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="240"><text:p>240</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="75"><text:p>75</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_element" office:value-type="string"><text:p>holy</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_element" office:value-type="string"><text:p>grass</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="5"/>
      <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_pattern" office:value-type="string"><text:p>spear</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_seal" office:value-type="string"><text:p>undead</text:p></table:table-cell>
@@ -71563,7 +71591,7 @@
      <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="259"><text:p>259</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="82"><text:p>82</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_element" office:value-type="string"><text:p>shadow</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_element" office:value-type="string"><text:p>fire</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="5"/>
      <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_pattern" office:value-type="string"><text:p>point</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_seal" office:value-type="string"><text:p>drain</text:p></table:table-cell>
@@ -71584,7 +71612,7 @@
      <table:table-cell table:number-columns-repeated="3"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="278"><text:p>278</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="89"><text:p>89</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_element" office:value-type="string"><text:p>ice</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_element" office:value-type="string"><text:p>water</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="5"/>
      <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_pattern" office:value-type="string"><text:p>spear</text:p></table:table-cell>
     </table:table-row>
@@ -71604,7 +71632,8 @@
      <table:table-cell table:number-columns-repeated="3"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="297"><text:p>297</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="96"><text:p>96</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="6"/>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_element" office:value-type="string"><text:p>earth</text:p></table:table-cell>
+     <table:table-cell table:number-columns-repeated="5"/>
      <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_pattern" office:value-type="string"><text:p>point</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -71643,7 +71672,7 @@
      <table:table-cell table:number-columns-repeated="3"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="335"><text:p>335</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="110"><text:p>110</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_element" office:value-type="string"><text:p>wind</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_element" office:value-type="string"><text:p>water</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="5"/>
      <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_pattern" office:value-type="string"><text:p>spear</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_seal" office:value-type="string"><text:p>quick</text:p></table:table-cell>
@@ -71684,7 +71713,7 @@
      <table:table-cell table:number-columns-repeated="3"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="373"><text:p>373</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="124"><text:p>124</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_element" office:value-type="string"><text:p>shadow</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_element" office:value-type="string"><text:p>fire</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="5"/>
      <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_pattern" office:value-type="string"><text:p>fan</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_seal" office:value-type="string"><text:p>drain</text:p></table:table-cell>
@@ -71705,7 +71734,7 @@
      <table:table-cell table:number-columns-repeated="3"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="392"><text:p>392</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="131"><text:p>131</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_element" office:value-type="string"><text:p>holy</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_element" office:value-type="string"><text:p>earth</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="5"/>
      <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_pattern" office:value-type="string"><text:p>fan</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_seal" office:value-type="string"><text:p>undead</text:p></table:table-cell>
@@ -71766,7 +71795,8 @@
      <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="40"><text:p>40</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="152"><text:p>152</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="7"/>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_element" office:value-type="string"><text:p>earth</text:p></table:table-cell>
+     <table:table-cell table:number-columns-repeated="6"/>
      <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_seal" office:value-type="string"><text:p>sturdy</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -71783,7 +71813,8 @@
      <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="58"><text:p>58</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="159"><text:p>159</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="7"/>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_element" office:value-type="string"><text:p>grass</text:p></table:table-cell>
+     <table:table-cell table:number-columns-repeated="6"/>
      <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_seal" office:value-type="string"><text:p>hunger</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -71838,7 +71869,7 @@
      <table:table-cell table:number-columns-repeated="3"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="112"><text:p>112</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="180"><text:p>180</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_element" office:value-type="string"><text:p>shadow</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_element" office:value-type="string"><text:p>water</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="63"><text:p>63</text:p></table:table-cell>
@@ -71893,7 +71924,7 @@
      <table:table-cell table:number-columns-repeated="3"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="166"><text:p>166</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="201"><text:p>201</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_element" office:value-type="string"><text:p>ice</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_element" office:value-type="string"><text:p>water</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="66"><text:p>66</text:p></table:table-cell>
@@ -71929,7 +71960,8 @@
      <table:table-cell table:number-columns-repeated="3"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="202"><text:p>202</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="215"><text:p>215</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="7"/>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_element" office:value-type="string"><text:p>earth</text:p></table:table-cell>
+     <table:table-cell table:number-columns-repeated="6"/>
      <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_seal" office:value-type="string"><text:p>guard</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -71985,7 +72017,7 @@
      <table:table-cell table:number-columns-repeated="3"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="256"><text:p>256</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="236"><text:p>236</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_element" office:value-type="string"><text:p>holy</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_element" office:value-type="string"><text:p>water</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="6"/>
      <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_seal" office:value-type="string"><text:p>reflect</text:p></table:table-cell>
     </table:table-row>
@@ -72004,7 +72036,7 @@
      <table:table-cell table:number-columns-repeated="3"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="274"><text:p>274</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="243"><text:p>243</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_element" office:value-type="string"><text:p>wind</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_element" office:value-type="string"><text:p>storm</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="6"/>
      <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_seal" office:value-type="string"><text:p>flight</text:p></table:table-cell>
     </table:table-row>
@@ -72042,7 +72074,7 @@
      <table:table-cell table:number-columns-repeated="3"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="310"><text:p>310</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="2"><text:p>2</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_element" office:value-type="string"><text:p>shadow</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_element" office:value-type="string"><text:p>storm</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="6"/>
      <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_seal" office:value-type="string"><text:p>clarity</text:p></table:table-cell>
     </table:table-row>
@@ -72080,7 +72112,7 @@
      <table:table-cell table:number-columns-repeated="3"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="346"><text:p>346</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="16"><text:p>16</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_element" office:value-type="string"><text:p>holy</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_element" office:value-type="string"><text:p>fire</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="6"/>
      <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_seal" office:value-type="string"><text:p>sturdy</text:p></table:table-cell>
     </table:table-row>
@@ -72117,7 +72149,7 @@
      <table:table-cell table:number-columns-repeated="3"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="62"><text:p>62</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="30"><text:p>30</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_element" office:value-type="string"><text:p>shadow</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_element" office:value-type="string"><text:p>fire</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="78"><text:p>78</text:p></table:table-cell>
@@ -72135,7 +72167,6 @@
      <table:table-cell table:number-columns-repeated="3"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="93"><text:p>93</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="37"><text:p>37</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_element" office:value-type="string"><text:p>wind</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="79"><text:p>79</text:p></table:table-cell>
@@ -72224,7 +72255,7 @@
      <table:table-cell table:number-columns-repeated="3"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="68"><text:p>68</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="72"><text:p>72</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_element" office:value-type="string"><text:p>holy</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_element" office:value-type="string"><text:p>fire</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="84"><text:p>84</text:p></table:table-cell>
@@ -72278,7 +72309,6 @@
      <table:table-cell table:number-columns-repeated="3"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="161"><text:p>161</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="93"><text:p>93</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_element" office:value-type="string"><text:p>wind</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="87"><text:p>87</text:p></table:table-cell>
@@ -72314,7 +72344,7 @@
      <table:table-cell table:number-columns-repeated="3"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="43"><text:p>43</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="107"><text:p>107</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_element" office:value-type="string"><text:p>ice</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_element" office:value-type="string"><text:p>water</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="89"><text:p>89</text:p></table:table-cell>
@@ -72356,15 +72386,17 @@
      <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_effect" office:value-type="string"><text:p>heal</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="90"><text:p>90</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="4"/>
-     <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>アンデッドに投げれば命中時に一撃で浄化する。飲めば傷薬。</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>飲むとHPを回復。アンデッドに投げれば必ず浄化し、生きた相手は回復させる。</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="89"><text:p>89</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>c&gt;t b&gt;h</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_group" office:value-type="string"><text:p>medicine</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="136"><text:p>136</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="128"><text:p>128</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_element" office:value-type="string"><text:p>holy</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_element" office:value-type="string"><text:p>water</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_visual" office:value-type="string"><text:p>blessing</text:p></table:table-cell>
+     <table:table-cell table:number-columns-repeated="7"/>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_purify" office:value-type="boolean" office:boolean-value="true"><text:p>TRUE</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="92"><text:p>92</text:p></table:table-cell>
@@ -73037,7 +73069,7 @@
      <table:table-cell table:number-columns-repeated="3"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="116"><text:p>116</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="153"><text:p>153</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_element" office:value-type="string"><text:p>water</text:p></table:table-cell>
+     <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_visual" office:value-type="string"><text:p>tide</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>指先の印の巻物</text:p></table:table-cell>
     </table:table-row>
@@ -73055,7 +73087,7 @@
      <table:table-cell table:number-columns-repeated="3"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="147"><text:p>147</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="160"><text:p>160</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_element" office:value-type="string"><text:p>water</text:p></table:table-cell>
+     <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_visual" office:value-type="string"><text:p>tide</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>狐の印の巻物</text:p></table:table-cell>
     </table:table-row>
@@ -73082,7 +73114,7 @@
      <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_category" office:value-type="string"><text:p>scroll</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_effect" office:value-type="string"><text:p>invoke</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="5"/>
-     <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>読むと術が発動する。一度きり。</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>木の葉の刃で周囲の敵を切り、突風で押し返す。</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="6"><text:p>6</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>v&gt;r u&gt;c</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_group" office:value-type="string"><text:p>scroll</text:p></table:table-cell>
@@ -73090,7 +73122,7 @@
      <table:table-cell table:number-columns-repeated="3"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="29"><text:p>29</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="174"><text:p>174</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_element" office:value-type="string"><text:p>wind</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_element" office:value-type="string"><text:p>grass</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_visual" office:value-type="string"><text:p>breeze</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>灯火の印の巻物</text:p></table:table-cell>
     </table:table-row>
@@ -73136,15 +73168,15 @@
      <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_category" office:value-type="string"><text:p>scroll</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_effect" office:value-type="string"><text:p>invoke</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="5"/>
-     <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>読むと術が発動する。一度きり。</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>冷たい雨が部屋の敵を打つ。残った敵を深い眠りに誘う。</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="6"><text:p>6</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>v&gt;e u&gt;p</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_group" office:value-type="string"><text:p>scroll</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>use/room/sleep/7</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>use/room/damage/18|use/room/sleep/7</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="3"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="122"><text:p>122</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="195"><text:p>195</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_element" office:value-type="string"><text:p>ice</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_element" office:value-type="string"><text:p>water</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_visual" office:value-type="string"><text:p>frost</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>海の印の巻物</text:p></table:table-cell>
     </table:table-row>
@@ -73270,7 +73302,7 @@
      <table:table-cell table:number-columns-repeated="3"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="159"><text:p>159</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="244"><text:p>244</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_element" office:value-type="string"><text:p>shadow</text:p></table:table-cell>
+     <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_visual" office:value-type="string"><text:p>confusion</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>麦の印の巻物</text:p></table:table-cell>
     </table:table-row>
@@ -73298,7 +73330,7 @@
      <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_category" office:value-type="string"><text:p>scroll</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_effect" office:value-type="string"><text:p>invoke</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="5"/>
-     <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>読むと術が発動する。一度きり。</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>昇る太陽が部屋の敵を焼き、読み手の傷を癒やす。</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="6"><text:p>6</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>v&gt;w u&gt;e</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_group" office:value-type="string"><text:p>scroll</text:p></table:table-cell>
@@ -73306,7 +73338,7 @@
      <table:table-cell table:number-columns-repeated="3"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="41"><text:p>41</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="3"><text:p>3</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_element" office:value-type="string"><text:p>holy</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_element" office:value-type="string"><text:p>fire</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_visual" office:value-type="string"><text:p>nova</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>風車の印の巻物</text:p></table:table-cell>
     </table:table-row>
@@ -73395,8 +73427,7 @@
      <table:table-cell table:number-columns-repeated="2"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="98"><text:p>98</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="38"><text:p>38</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_element" office:value-type="string"><text:p>water</text:p></table:table-cell>
-     <table:table-cell/>
+     <table:table-cell table:number-columns-repeated="2"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>月白の杖</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -73414,7 +73445,7 @@
      <table:table-cell table:number-columns-repeated="2"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="105"><text:p>105</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="45"><text:p>45</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_element" office:value-type="string"><text:p>ice</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_element" office:value-type="string"><text:p>water</text:p></table:table-cell>
      <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>乳白色の杖</text:p></table:table-cell>
     </table:table-row>
@@ -73506,8 +73537,7 @@
      <table:table-cell table:number-columns-repeated="2"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="140"><text:p>140</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="80"><text:p>80</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_element" office:value-type="string"><text:p>wind</text:p></table:table-cell>
-     <table:table-cell/>
+     <table:table-cell table:number-columns-repeated="2"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>水色の杖</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -73577,7 +73607,7 @@
      <table:table-cell table:number-columns-repeated="2"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="168"><text:p>168</text:p></table:table-cell>
      <table:table-cell/>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_element" office:value-type="string"><text:p>shadow</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_element" office:value-type="string"><text:p>grass</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_visual" office:value-type="string"><text:p>heal</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>珊瑚色の杖</text:p></table:table-cell>
     </table:table-row>
@@ -73742,8 +73772,7 @@
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="3"><text:p>3</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="2"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="231"><text:p>231</text:p></table:table-cell>
-     <table:table-cell/>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_element" office:value-type="string"><text:p>holy</text:p></table:table-cell>
+     <table:table-cell table:number-columns-repeated="2"/>
      <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_visual" office:value-type="string"><text:p>heal</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -73797,7 +73826,8 @@
      <table:table-cell table:number-columns-repeated="3"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="138"><text:p>138</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="192"><text:p>192</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_element" office:value-type="string"><text:p>grass</text:p></table:table-cell>
+     <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>船の飾り</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_seal" office:value-type="string"><text:p>guard</text:p></table:table-cell>
@@ -73872,8 +73902,7 @@
      <table:table-cell table:number-columns-repeated="3"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="174"><text:p>174</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="220"><text:p>220</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_element" office:value-type="string"><text:p>ice</text:p></table:table-cell>
-     <table:table-cell/>
+     <table:table-cell table:number-columns-repeated="2"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>猫の飾り</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -74023,7 +74052,8 @@
      <table:table-cell table:number-columns-repeated="3"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="246"><text:p>246</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="21"><text:p>21</text:p></table:table-cell>
-     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_element" office:value-type="string"><text:p>fire</text:p></table:table-cell>
+     <table:table-cell/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>狐の飾り</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_seal" office:value-type="string"><text:p>force</text:p></table:table-cell>
@@ -74150,8 +74180,7 @@
      <table:table-cell table:number-columns-repeated="3"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="309"><text:p>309</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="70"><text:p>70</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_element" office:value-type="string"><text:p>wind</text:p></table:table-cell>
-     <table:table-cell/>
+     <table:table-cell table:number-columns-repeated="2"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>結び目の飾り</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="4"/>
      <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_seal" office:value-type="string"><text:p>thrower</text:p></table:table-cell>
@@ -75047,14 +75076,13 @@
      <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_category" office:value-type="string"><text:p>consumable</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_effect" office:value-type="string"><text:p>invoke</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="5"/>
-     <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>羽根のように軽く、石の中で雲が流れる。 高値で売るか、砕いて飛の力を放つ。</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>羽根のように軽い碧石。高く売れる。砕くと部屋の敵を吹き飛ばし、足が速くなる。</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="2"/>
      <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_group" office:value-type="string"><text:p>treasure</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>use/room/damage/60</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>use/room/push/6|use/self/haste/10</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="3"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="2150"><text:p>2150</text:p></table:table-cell>
-     <table:table-cell/>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_element" office:value-type="string"><text:p>wind</text:p></table:table-cell>
+     <table:table-cell table:number-columns-repeated="2"/>
      <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_visual" office:value-type="string"><text:p>breeze</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -75063,14 +75091,13 @@
      <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_category" office:value-type="string"><text:p>consumable</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_effect" office:value-type="string"><text:p>invoke</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="5"/>
-     <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>王冠に嵌めると暁を告げる鐘の音がする。 高値で売るか、砕いて聖の力を放つ。</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>暁の鐘の音を宿す金剛石。高く売れる。砕くと状態異常が治り、HPが大きく回復する。</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="2"/>
      <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_group" office:value-type="string"><text:p>treasure</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>use/room/damage/60</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>use/self/cleanse/1|use/self/heal/200</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="3"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="2300"><text:p>2300</text:p></table:table-cell>
-     <table:table-cell/>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_element" office:value-type="string"><text:p>holy</text:p></table:table-cell>
+     <table:table-cell table:number-columns-repeated="2"/>
      <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_visual" office:value-type="string"><text:p>blessing</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -75079,14 +75106,13 @@
      <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_category" office:value-type="string"><text:p>consumable</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_effect" office:value-type="string"><text:p>invoke</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="5"/>
-     <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>夜の色が揺らぎ、明かりを吸い取る。 高値で売るか、砕いて闇の力を放つ。</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>夜の色が揺らぐ黒曜石。高く売れる。砕くと部屋の敵を怯えさせ、敵の気配を探れる。</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="2"/>
      <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_group" office:value-type="string"><text:p>treasure</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>use/room/damage/60</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>use/room/dread/8|use/self/sense/25</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="3"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="2450"><text:p>2450</text:p></table:table-cell>
-     <table:table-cell/>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_element" office:value-type="string"><text:p>shadow</text:p></table:table-cell>
+     <table:table-cell table:number-columns-repeated="2"/>
      <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_visual" office:value-type="string"><text:p>nova</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>
@@ -75095,14 +75121,13 @@
      <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_category" office:value-type="string"><text:p>consumable</text:p></table:table-cell>
      <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_effect" office:value-type="string"><text:p>invoke</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="5"/>
-     <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>雪解けの春が来ても決して溶けない。 高値で売るか、砕いて氷の力を放つ。</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>春が来ても溶けない水晶。高く売れる。砕くと部屋の敵の動きが止まる。</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="2"/>
      <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_group" office:value-type="string"><text:p>treasure</text:p></table:table-cell>
-     <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>use/room/damage/60</text:p></table:table-cell>
+     <table:table-cell table:style-name="ceOpen" office:value-type="string"><text:p>use/room/paralyze/6</text:p></table:table-cell>
      <table:table-cell table:number-columns-repeated="3"/>
      <table:table-cell table:style-name="ceOpen" office:value-type="float" office:value="2600"><text:p>2600</text:p></table:table-cell>
-     <table:table-cell/>
-     <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_element" office:value-type="string"><text:p>ice</text:p></table:table-cell>
+     <table:table-cell table:number-columns-repeated="2"/>
      <table:table-cell table:style-name="ceOpen" table:content-validation-name="list_items_visual" office:value-type="string"><text:p>frost</text:p></table:table-cell>
     </table:table-row>
     <table:table-row>

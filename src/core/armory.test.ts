@@ -5,20 +5,20 @@ import { keysOf } from "./adventure";
 import { clearStep, DIRECTION_DELTAS } from "./geometry";
 import type { Position } from "./types";
 
-describe("the nine affinities", () => {
-  it("assigns every element a distinct 4x and 2x target and an exact inverse in the opposite direction", () => {
-    expect(ELEMENT_KEYS).toHaveLength(9);
+describe("the five affinities", () => {
+  it("assigns every element a distinct 2x and 1.5x target and an exact inverse in the opposite direction", () => {
+    expect(ELEMENT_KEYS).toHaveLength(5);
     for (const a of ELEMENT_KEYS) {
       const multipliers = ELEMENT_KEYS.filter((b) => b !== a).map((b) => matchup(a, b));
-      expect(multipliers.sort((a, b) => a - b)).toEqual([0.25, 0.5, 1, 1, 1, 1, 2, 4]);
-      expect(matchup(a, a)).toBe(0.5);
+      expect(multipliers.sort((a, b) => a - b)).toEqual([1 / 2, 2 / 3, 1.5, 2]);
+      expect(matchup(a, a)).toBe(1);
       expect(matchup(a, EDGES[a].double)).toBe(2);
-      expect(matchup(a, EDGES[a].quad)).toBe(4);
+      expect(matchup(a, EDGES[a].boost)).toBe(1.5);
       for (const b of ELEMENT_KEYS) if (b !== a) expect(matchup(a, b) * matchup(b, a)).toBe(1);
     }
-    expect([matchup("fire", "grass"), matchup("grass", "water"), matchup("water", "fire")]).toEqual([2, 2, 2]);
-    expect(matchup("storm", "wind")).toBe(4);
-    expect(matchup("wind", "storm")).toBe(0.25);
+    expect([matchup("fire", "grass"), matchup("grass", "water"), matchup("water", "fire")]).toEqual([2, 1.5, 2]);
+    expect(matchup("storm", "water")).toBe(2);
+    expect(matchup("water", "storm")).toBe(0.5);
     expect(matchup("earth", undefined)).toBe(1);
   });
 });

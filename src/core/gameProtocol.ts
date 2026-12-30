@@ -16,7 +16,7 @@ import type {
   StatusType,
 } from "./types";
 
-export const ENGINE_VERSION = "0.19.0";
+export const ENGINE_VERSION = "0.20.0";
 export const GAME_SAVE_VERSION = 3;
 export const GAME_REPLAY_VERSION = 3;
 export const DEFAULT_GAME_SEED = 0x6d2b79f5;
@@ -413,6 +413,8 @@ export interface PriorRules {
   kingdomAt?: number;
   /** Number of commands before the switch to 0.18.0 in a previously upgraded run. */
   discoveryAt?: number;
+  /** Number of commands before first loading a previously upgraded run in 0.19.0. */
+  marketAt?: number;
   hash: string;
   count: number;
 }

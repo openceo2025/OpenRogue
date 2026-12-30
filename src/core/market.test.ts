@@ -7,12 +7,13 @@ import { parseGameReplay } from "./gameSerialization";
 import { idOf } from "./expedition";
 import type { EntityDefinition, FloorDefinition, Position } from "./types";
 
-import { behind, inside, unseen, priceTag } from "./market";
+import { behind, inside, unseen, priceTag, lockedAway } from "./market";
 import { HAND_COMMANDS } from "./gameProtocol";
-import { DISCOVERY, MARKET } from "./priorRules";
+import { ELEMENT_KEYS } from "./elements";
+import { DISCOVERY, MARKET, ROOMS } from "./priorRules";
 import { contentHash } from "./gameSerialization";
 import { rarity, localShare } from "./rarity";
-import { positionsEqual } from "./geometry";
+import { positionsEqual, reachableCells } from "./geometry";
 
 const source = (name: string) => ({
   text: readFileSync(`public/content/${name}/${name}.fods`, "utf8"),
@@ -57,11 +58,17 @@ function room(
           : "tile-001",
     ),
   );
+  // Fixed maps supply a real room for a shop. Leave the rest of the test level unchanged.
+  if (options.floor?.shop)
+    grid.forEach((row, y) => {
+      if (y === 5) row[12] = "tile-001";
+      for (let x = 13; x <= 19; x++) row.push(y >= 3 && y <= 7 && x < 19 ? "tile-001" : "tile-002");
+    });
   const map = {
     id: "map-016",
     name: "試験室",
     kind: "fixed" as const,
-    width: 13,
+    width: grid[0].length,
     height: 11,
     cells: grid,
     playerStart: { x: 6, y: 5 },
@@ -124,7 +131,12 @@ describe("the hands and the floor", () => {
     const spear = s.journey!.hand!;
     expect(spear.definitionId).toBe("item-037");
     expect(s.turn).toBe(initial);
-    for (const command of [{ type: "Attack" }, { type: "Lift" }, { type: "BagHand" }, { type: "Throw", slot: 0 }] as const) {
+    for (const command of [
+      { type: "Attack" },
+      { type: "Lift" },
+      { type: "BagHand" },
+      { type: "Throw", slot: 0 },
+    ] as const) {
       const r = g.dispatch(command);
       expect(r.events.some((e) => e.type === "CommandIgnored")).toBe(true);
       expect(r.snapshot.turn).toBe(initial);
@@ -174,7 +186,7 @@ describe("the hands and the floor", () => {
   it("encodes every hand action unambiguously, including over the 0.18 boundary", () => {
     const commands = HAND_COMMANDS.map((type) => ({ type }));
     expect(decodeCommands(encodeCommands(commands))).toEqual(commands);
-    expect(contentHash(catalog.pack)).toBe(MARKET);
+    expect(contentHash(catalog.pack)).toBe(ROOMS);
     const past = decodeCommands("1:" + court + "V026");
     const prior = { hash: DISCOVERY, count: past.length };
     const old = GameEngine.resume(catalog, { scenarioId: quest, seed: 1, commands: past, prior });
@@ -290,7 +302,9 @@ describe("floor goods, the blind sector and the single exit", () => {
     const c = room({
       floor: { shop: 195 },
       tune: (e) =>
-        e.id === "player-195" ? { ...e, person: { ...e.person!, stock: [16, 16], special: undefined, pass: undefined } } : e,
+        e.id === "player-195"
+          ? { ...e, person: { ...e.person!, stock: [16, 16], special: undefined, pass: undefined } }
+          : e,
     });
     const g = run("", 1, c);
     const shop = g.snapshot().journey!.shop!;
@@ -330,7 +344,9 @@ describe("floor goods, the blind sector and the single exit", () => {
     for (const lift of [false, true]) {
       const g = run(loaf);
       const tag = g.snapshot().journey!.shop!.goods.find((t) => t.no === 16)!;
-      const closed = lift ? (g.dispatch({ type: "Lift" }), g.dispatch({ type: "BagHand" })) : g.dispatch({ type: "PickUp" });
+      const closed = lift
+        ? (g.dispatch({ type: "Lift" }), g.dispatch({ type: "BagHand" }))
+        : g.dispatch({ type: "PickUp" });
       const j = closed.snapshot.journey!;
       expect(j).toMatchObject({ gold: 180, debt: 20, keeper: 0, shop: { unpaid: [tag.id] } });
       expect(j.people[0]).toMatchObject(j.shop!.door);
@@ -365,14 +381,128 @@ describe("floor goods, the blind sector and the single exit", () => {
   });
 });
 
+describe("shops and the five affinities", () => {
+  it("allocates all 255 monsters and every offensive element, with a neutral starter set", () => {
+    const monsters = catalog.pack.entities.filter((e) => e.kind === "enemy");
+    const items = catalog.pack.entities.flatMap((e) => (e.item ? [e.item] : []));
+    expect(monsters).toHaveLength(255);
+    expect(items).toHaveLength(255);
+    for (const k of ELEMENT_KEYS) {
+      const typed = items.filter((item) => item.element === k);
+      expect(monsters.filter((e) => e.monster?.element === k)).toHaveLength(51);
+      expect(typed.filter((item) => item.category === "weapon")).toHaveLength(4);
+      expect(typed.filter((item) => item.category === "armor")).toHaveLength(4);
+      expect(typed.filter((item) => item.category === "ammo")).toHaveLength(2);
+      for (const kind of ["staff", "scroll"]) {
+        expect(
+          typed.some(
+            (item) =>
+              item.group === kind && (item.effect?.type === "blast" || /\/(damage|siphon)\//.test(item.program ?? "")),
+          ),
+        ).toBe(true);
+      }
+    }
+    expect(monsters.some((e) => e.monster?.weak || e.monster?.resist)).toBe(false);
+    expect(items.every((item) => !item.element || ELEMENT_KEYS.includes(item.element))).toBe(true);
+    expect(items.filter((item) => item.purify)).toEqual([catalog.entities.get("item-091")!.item]);
+    expect(catalog.entities.get("item-010")!.item!.element).toBeUndefined();
+  });
+
+  it("replays a 0.19 forest annex without moving the player or rolling a new shop", () => {
+    const commands = decodeCommands("1:V00022222>22222>44144484444444122222222222>");
+    const run = { scenarioId: quest, seed: 1383, commands };
+    const old = GameEngine.resume(catalog, { ...run, prior: { hash: MARKET, count: commands.length } });
+    expect(old.snapshot().floor).toBe(4);
+    expect(old.snapshot().map.width).toBe(39);
+    expect(old.snapshot().journey!.shop!.door).toEqual({ x: 31, y: 14 });
+    const current = GameEngine.resume(catalog, run);
+    expect(current.snapshot().map.width).toBe(32);
+    expect(current.snapshot().journey!.shop!.door).toEqual({ x: 14, y: 9 });
+    old.wait();
+    reload(old);
+  });
+
+  it("keeps a held or billed 0.19 item across two migrations, but rejects out-of-order boundaries", () => {
+    for (const action of ["Z0", "p"]) {
+      const commands = decodeCommands("1:" + loaf + action);
+      const prior = { hash: DISCOVERY, marketAt: 2, count: commands.length };
+      const input = { scenarioId: quest, seed: 1, commands, prior };
+      const run = GameEngine.resume(catalog, input);
+      const j = run.snapshot().journey!;
+      if (action === "Z0") expect(j.hand?.definitionId).toBe("item-016");
+      else expect(j.debt).toBe(20);
+      run.dispatch({ type: action === "Z0" ? "ReturnHand" : "ReturnGoods" });
+      expect(reload(run).priorRules()).toEqual(prior);
+      expect(() =>
+        GameEngine.resume(catalog, { ...input, prior: { ...prior, marketAt: commands.length + 1 } }),
+      ).toThrow(/market command/);
+      expect(() => GameEngine.resume(catalog, { ...input, prior: { ...prior, hash: MARKET } })).toThrow(
+        /market command/,
+      );
+    }
+  });
+
+  it("reserves one connected cul-de-sac before spawns, and never warps into an unopened vault", () => {
+    const floor = catalog.scenarios.get(quest)!.floors[3];
+    const source = room({ floor: { ...floor, assistant: 196 }, gift: 6 });
+    const game = new ContentCatalog({ ...source.pack, maps: catalog.pack.maps });
+    const directions = new Set<string>();
+    for (let seed = 1; seed <= 80; seed++) {
+      const g = run("", seed, game);
+      const s = g.snapshot(),
+        j = s.journey!,
+        r = j.shop!,
+        map = s.map;
+      expect(map.width).toBe(catalog.maps.get(floor.mapId)!.width);
+      expect(map.rooms).toContainEqual({ x: r.x, y: r.y, width: r.width, height: r.height });
+      expect(inside(r, s.player.position)).toBe(false);
+      expect(r.staff).toHaveLength(2);
+      const key = (p: Position) => p.x + "," + p.y;
+      const pass = (p: Position) => catalog.tiles.get(map.cells[p.y]?.[p.x])?.blocks === false;
+      const doors = new Set<string>();
+      for (let y = r.y; y < r.y + r.height; y++)
+        for (let x = r.x; x < r.x + r.width; x++) {
+          for (const p of [
+            { x: x - 1, y },
+            { x: x + 1, y },
+            { x, y: y - 1 },
+            { x, y: y + 1 },
+          ])
+            if (!inside(r, p) && pass(p)) doors.add(key(p));
+        }
+      expect(doors).toEqual(new Set([key(r.door)]));
+      directions.add(r.door.y < r.y ? "n" : r.door.y >= r.y + r.height ? "s" : r.door.x < r.x ? "w" : "e");
+      const open = reachableCells(map.playerStart, (p) => pass(p) && !j.people.some((q) => positionsEqual(p, q)));
+      const closed = reachableCells(map.playerStart, (p) => pass(p) && !positionsEqual(p, r.door));
+      expect(r.goods.every((g) => open.has(key(g)) && inside(r, g))).toBe(true);
+      expect(new Set([...r.posts, ...r.goods].map(key)).size).toBe(10);
+      expect(s.entities.filter((e) => inside(r, e.position)).every((e) => r.goods.some((g) => g.id === e.id))).toBe(
+        true,
+      );
+      const goal = catalog.scenarios.get(quest)!.goalTileId;
+      expect(map.cells.some((row, y) => row.some((id, x) => id === goal && closed.has(key({ x, y }))))).toBe(true);
+      expect(j.vault).toBeDefined();
+      expect(j.traps.some((p) => lockedAway(j, p) || inside(r, p))).toBe(false);
+      const warp = g.useItem(0);
+      expect(warp.events.some((e) => e.type === "Teleported")).toBe(true);
+      expect(lockedAway(j, warp.snapshot.player.position)).toBe(false);
+      expect(open.has(key(warp.snapshot.player.position))).toBe(true);
+    }
+    expect(directions.size).toBe(4);
+  });
+});
+
 describe("optional treasure", () => {
-  it("keeps exactly one key, one common fusion seal, nine elemental treasures and rare optional rewards", () => {
+  it("keeps exactly one key, one common fusion seal, five elemental jewels and four utility treasures and rare optional rewards", () => {
     const items = catalog.pack.entities.filter((d) => d.item);
     expect(items.filter((e) => e.item!.group === "key").map((e) => e.id)).toEqual(["item-241"]);
     expect(items.filter((e) => e.item!.effect?.type === "fuse").map((e) => e.id)).toEqual(["item-035"]);
     expect(new Set(items.flatMap((e) => e.item!.imprint ?? [])).size).toBe(13);
     const jewels = items.filter((e) => e.item!.group === "treasure");
-    expect(new Set(jewels.map((e) => e.item!.element)).size).toBe(9);
+    const elemental = jewels.filter((e) => e.item?.element);
+    expect(elemental).toHaveLength(5);
+    expect(new Set(elemental.map((e) => e.item!.element)).size).toBe(5);
+    expect(new Set(jewels.filter((e) => !e.item?.element).map((e) => e.item!.program)).size).toBe(4);
     expect(jewels.every((e) => e.item!.price! >= 1400)).toBe(true);
     const royal = catalog.scenarios.get(quest)!;
     expect(royal.floors.filter((f) => f.shop)).toHaveLength(47);
@@ -466,7 +596,7 @@ describe("physical effects in the actual turn engine", () => {
     }
   });
   it("sends elemental attacks into the real damage calculation, with identical fallback strikes", () => {
-    const hit = (element: "wind" | "storm" | undefined) => {
+    const hit = (element: import("./elements").Element | undefined) => {
       const c = room({
         gift: 155,
         enemies: [[3, 8, 5]],
@@ -480,8 +610,11 @@ describe("physical effects in the actual turn engine", () => {
       const strike = result.events.find((e) => e.type === "DamageDealt" && e.attackerId === result.snapshot.player.id);
       return strike?.type === "DamageDealt" ? strike.amount : undefined;
     };
-    expect(hit("wind")).toBe(128);
-    expect(hit("storm")).toBe(16);
+    expect(hit("water")).toBe(64);
+    expect(hit("grass")).toBe(48);
+    expect(hit("storm")).toBe(32);
+    expect(hit("fire")).toBe(21);
+    expect(hit("earth")).toBe(16);
     expect(hit(undefined)).toBe(32);
   });
 
@@ -660,7 +793,9 @@ describe("spell book", () => {
   });
 
   it("executes and serializes every directly readable scroll on the same bounded rules", () => {
-    const scrolls = catalog.pack.entities.filter((e) => e.item?.category === "scroll" && e.item.effect?.type !== "identify");
+    const scrolls = catalog.pack.entities.filter(
+      (e) => e.item?.category === "scroll" && e.item.effect?.type !== "identify",
+    );
     expect(scrolls).toHaveLength(50);
     const verbs = new Set<string>();
     for (const row of scrolls) {
@@ -678,7 +813,9 @@ describe("spell book", () => {
       const g = run("t6", 3, c);
       const r = g.useItem(0);
       expect(r.spentAction, row.name).toBe(true);
-      expect(r.events, row.name).toContainEqual(expect.objectContaining({ type: "ItemUsed", visual: row.item!.visual }));
+      expect(r.events, row.name).toContainEqual(
+        expect.objectContaining({ type: "ItemUsed", visual: row.item!.visual }),
+      );
       for (const block of row.item!.program?.split("|") ?? []) verbs.add(block.split("/")[2]);
       expect(g.snapshot().inventory).toHaveLength(0);
       const text = g.serialize();

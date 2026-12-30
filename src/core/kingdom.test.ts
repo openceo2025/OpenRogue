@@ -320,8 +320,8 @@ describe("the shared rules for editable effects and actors", () => {
     const before = game.snapshot();
     const result = game.useItem(0);
     expect(result.events).toContainEqual(
-      // The black dragon resists fire. Apply the caster bonus before halving damage.
-      expect.objectContaining({ type: "DamageDealt", defenderId: before.journey!.bossId, amount: (20 + 6) / 2 }),
+      // Fire against the fire dragon is neutral. The caster bonus still applies.
+      expect.objectContaining({ type: "DamageDealt", defenderId: before.journey!.bossId, amount: 20 + 6 }),
     );
     expect(result.snapshot.inventory[0].charges).toBe(3);
     const bypass = arena(11, { boss: 254 }, (d) =>

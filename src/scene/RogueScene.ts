@@ -8,7 +8,6 @@ import { attackPreview, contacts } from "../ui/field";
 import { LIGHT_CELL, paintLight } from "./light";
 import { scoreWav } from "../core/score";
 import { idOf } from "../core/expedition";
-import { unseen } from "../core/market";
 import { DIRECTION_DELTAS, directionToward, positionsEqual } from "../core/geometry";
 import type {
   ActorMovedEvent,
@@ -775,18 +774,12 @@ export class RogueScene extends Phaser.Scene {
       this.carried.setTexture(key,0).setDisplaySize(37,37).setVisible(true);
     } else this.carried?.setVisible(false);
     if(j && shop){
-      const staffVisible=shop.staff.every(i=>{
-        const p=j.people[i];
-        return p && s.visible[p.y]?.[p.x]==="1";
-      });
+      // The player can read the keepers' facing. The floor never reveals their line of sight.
       const paint=(p:Position,door=false)=>{
         if(!known(p))return;
         const {x,y}=center(p);
-        const blind=staffVisible && unseen(j,p);
-        const ink=blind?0x22e394:0xffbe59;
-        layer.fillStyle(ink,blind?.44:.12).fillRect(x-23,y-23,46,46);
-        if (blind || door) layer.lineStyle(door?4:2,ink,.93).strokeRect(x-22,y-22,44,44);
-        if(blind)layer.fillStyle(0xb9ffe2,.88).fillTriangle(x-20,y-20,x-10,y-20,x-20,y-10);
+        layer.fillStyle(0xffbe59,.12).fillRect(x-23,y-23,46,46);
+        if (door) layer.lineStyle(4,0xffbe59,.93).strokeRect(x-22,y-22,44,44);
         if(door)layer.fillStyle(0xffd78c).fillRect(x-16,y+14,32,4).fillRect(x-16,y+6,32,3);
       };
       for(let y=shop.y;y<shop.y+shop.height;y++)for(let x=shop.x;x<shop.x+shop.width;x++)paint({x,y});

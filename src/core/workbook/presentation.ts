@@ -49,7 +49,7 @@ const LISTED_VALUES: Record<string, Record<string, readonly string[]>> = {
   [LIST_SHEETS.trap]: { hazard: keysOf(HAZARDS) },
   [LIST_SHEETS.sound]: { wave: ["sine","triangle","square","sawtooth"] },
   [LIST_SHEETS.map]: { generator: MAP_GENERATORS },
-  [LIST_SHEETS.item]: { pattern: keysOf(PATTERNS), seal: keysOf(SEALS), imprint: keysOf(SEALS), storage: keysOf(BAGS), visual: keysOf(VFX), element: keysOf(ELEMENTS), category: ITEM_CATEGORIES, effect: ITEM_EFFECTS, group: keysOf(GROUPS) },
+  [LIST_SHEETS.item]: { purify: ["true", "false"], pattern: keysOf(PATTERNS), seal: keysOf(SEALS), imprint: keysOf(SEALS), storage: keysOf(BAGS), visual: keysOf(VFX), element: keysOf(ELEMENTS), category: ITEM_CATEGORIES, effect: ITEM_EFFECTS, group: keysOf(GROUPS) },
 };
 
 /**

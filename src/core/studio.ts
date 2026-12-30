@@ -167,7 +167,7 @@ export function entityCells(entity: EntityDefinition): CellUpdates {
     Object.assign(cells,{...rest,lineage:type});
   }
   if (item) Object.assign(cells, {
-    visual:item.visual, element:item.element, alias:item.alias, storage:item.storage, fuel:item.fuel, capacityGain:item.capacityGain,
+    visual:item.visual, element:item.element, purify:item.purify, alias:item.alias, storage:item.storage, fuel:item.fuel, capacityGain:item.capacityGain,
     group:item.group, program:item.program, charges:item.charges, sourceNo:item.sourceNo, trapNo:item.trapNo,
     price:item.price, sound:item.sound, pattern:item.pattern, seal:item.seal, imprint:item.imprint,
     description: item.description, category: item.category,

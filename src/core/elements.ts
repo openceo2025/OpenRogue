@@ -1,55 +1,40 @@
-// The legacy key "wind" describes the airborne element. All spreadsheet keys stay stable.
+/** Clockwise around the pentagon is the strongest matchup. The inner star
+ * points to the other advantage. Every reverse direction is its reciprocal. */
 export const ELEMENTS = {
   fire: "火",
   grass: "草",
-  water: "水",
   earth: "土",
   storm: "雷",
-  wind: "飛",
-  holy: "聖",
-  shadow: "闇",
-  ice: "氷",
+  water: "水",
 } as const;
 export type Element = keyof typeof ELEMENTS;
 export const ELEMENT_KEYS = Object.keys(ELEMENTS) as Element[];
 
-/** Every element has one ordinary advantage, one decisive one and the exact reverse on defense. */
-export const EDGES: Record<Element, { double: Element; quad: Element; why: string; decisive: string }> = {
-  fire: { double: "grass", quad: "ice", why: "火が草を焼く", decisive: "火が氷を溶かす" },
-  grass: { double: "water", quad: "holy", why: "草が水を吸う", decisive: "草が聖なる光を養分に変える" },
-  water: { double: "fire", quad: "earth", why: "水が火を消す", decisive: "水が大地を削る" },
-  earth: { double: "holy", quad: "storm", why: "土煙が光を遮る", decisive: "大地に雷が逃げる" },
-  storm: { double: "shadow", quad: "wind", why: "閃光が闇を裂く", decisive: "雷が空の獲物を撃ち落とす" },
-  wind: { double: "earth", quad: "grass", why: "飛べば地割れを越えられる", decisive: "翼の風が草をなぎ倒す" },
-  holy: { double: "ice", quad: "shadow", why: "陽光で氷が解ける", decisive: "聖なる光が闇を払う" },
-  shadow: { double: "wind", quad: "fire", why: "闇が飛行の目印を隠す", decisive: "深い闇が火を呑み込む" },
-  ice: { double: "storm", quad: "water", why: "氷の膜が電気を通しにくくする", decisive: "氷が水の流れを凍らせる" },
+export const EDGES: Record<Element, { double: Element; boost: Element; why: string; secondary: string }> = {
+  fire: { double: "grass", boost: "storm", why: "火が草を焼く", secondary: "炎が雷の熱を取り込む" },
+  grass: { double: "earth", boost: "water", why: "根が岩を割る", secondary: "草が水を吸う" },
+  earth: { double: "storm", boost: "fire", why: "雷が大地に逃げる", secondary: "土が火を覆う" },
+  storm: { double: "water", boost: "grass", why: "雷が水面を走る", secondary: "落雷が大樹を裂く" },
+  water: { double: "fire", boost: "earth", why: "水が火を消す", secondary: "水が土を削る" },
 };
 
 export function matchup(attack?: Element, defense?: Element): number {
-  if (!attack || !defense) return 1;
-  if (attack === defense) return 0.5;
-  if (EDGES[attack].quad === defense) return 4;
-  if (EDGES[defense].quad === attack) return 0.25;
+  if (!attack || !defense || attack === defense) return 1;
   if (EDGES[attack].double === defense) return 2;
-  if (EDGES[defense].double === attack) return 0.5;
-  return 1;
+  if (EDGES[defense].double === attack) return 1 / 2;
+  return EDGES[attack].boost === defense ? 1.5 : 1 / 1.5;
 }
-export const factor = (n: number) => (n === 0.25 ? "¼" : n === 0.5 ? "½" : String(n));
+
+export const factor = (n: number) => (n === 2 / 3 ? "2/3" : n === 1 / 2 ? "1/2" : n === 4 / 3 ? "4/3" : String(n));
+
 export function relations(element: Element, defense = false) {
-  const label = (n: number) =>
-    ELEMENT_KEYS.filter((b) => b !== element && matchup(element, b) === n)
-      .map((k) => ELEMENTS[k])
-      .join("・");
-  return defense
-    ? "被ダメージ　" +
-        label(4) +
-        "¼倍、" +
-        label(2) +
-        "と同属性は半減。" +
-        label(0.5) +
-        "2倍、" +
-        label(0.25) +
-        "4倍に注意。"
-    : "攻撃　" + label(4) + "4倍、" + label(2) + "2倍。" + label(0.5) + "と同属性は半減、" + label(0.25) + "¼倍。";
+  const vs = (n: number) =>
+    ELEMENTS[ELEMENT_KEYS.find((k) => (defense ? matchup(k, element) : matchup(element, k)) === n)!];
+  return (
+    (defense ? "被ダメージ　" : "攻撃　") +
+    (defense ? [1 / 2, 2 / 3, 1.5, 2] : [2, 1.5, 2 / 3, 1 / 2])
+      .map((n) => vs(n) + (defense ? "から" : "に") + factor(n) + "倍")
+      .join("、") +
+    "。同属性は等倍。"
+  );
 }

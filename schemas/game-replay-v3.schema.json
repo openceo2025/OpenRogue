@@ -40,6 +40,7 @@
         "hash": { "type": "string", "pattern": "^[0-9a-f]{8}$" },
         "fieldAt": { "type": "integer", "minimum": 0, "maximum": 100000 },
         "discoveryAt": { "type": "integer", "minimum": 0, "maximum": 100000 },
+        "marketAt": { "type": "integer", "minimum": 0, "maximum": 100000 },
         "kingdomAt": { "type": "integer", "minimum": 0, "maximum": 100000 },
         "count": { "type": "integer", "minimum": 0, "maximum": 100000 }
       }

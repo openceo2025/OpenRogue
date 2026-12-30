@@ -1,6 +1,7 @@
 import { iconPrice, type Journey, type Look, type Market, type Resident, type Stall } from "./adventure";
 import { addToBag, carriedItem, removeFromBag } from "./inventory";
 import { chebyshevDistance, DIRECTION_DELTAS, positionsEqual } from "./geometry";
+import { inside, shopLayout } from "./shopRoom";
 import { deriveSeed } from "./seededRandom";
 import type { World } from "./expedition";
 import type { EntityInstance, FloorMap, InventoryItem, Position } from "./types";
@@ -8,7 +9,7 @@ import type { GameEvent } from "./gameProtocol";
 
 export const LOOKS: Look[] = ["north", "east", "south", "west"];
 const id = (kind: "player" | "item", n: number) => kind + "-" + String(n).padStart(3, "0");
-export const inside = (r: Stall, p: Position) => p.x >= r.x && p.x < r.x + r.width && p.y >= r.y && p.y < r.y + r.height;
+export { inside } from "./shopRoom";
 export const nextToDoor = (r: Stall, p: Position) => Math.abs(r.door.x - p.x) + Math.abs(r.door.y - p.y) <= 1;
 export const counter = (shop: Market, p: Position) => inside(shop, p) || nextToDoor(shop, p);
 export const reserved = (j: Journey | undefined, p: Position) => !!j?.shop?.goods.some((g) => positionsEqual(g, p));
@@ -46,8 +47,7 @@ function extend(map: FloorMap, dx: number, dy: number, wall: string) {
   map.height += dy;
 }
 
-/** Town plans can draw a 7x4 shop directly north of the entrance. On a generated
- * floor extend an outer wall instead. Never put a shop or a vault on the through route. */
+/** Only a vault or an exact replay of a 0.19 shop may extend a map. */
 function sideRoom(w: World, vault: boolean): Stall | undefined {
   const { map } = w.state,
     p = map.playerStart;
@@ -83,6 +83,16 @@ function sideRoom(w: World, vault: boolean): Stall | undefined {
     for (let u = end - 2; u > 0; u--) {
       const at = cell(u, v);
       if (!clear(at.x, at.y)) continue;
+      const shop = w.state.journey?.shop;
+      if (
+        !w.beforeRooms &&
+        shop &&
+        vault &&
+        at.x >= shop.x - 1 &&
+        at.x <= shop.x + shop.width &&
+        at.y < shop.y + shop.height
+      )
+        break;
       if (w.reachable(at) && !w.resident(at) && !(w.state.journey?.shop && inside(w.state.journey.shop, at))) {
         const cost = chebyshevDistance(p, at) + end - u + Math.abs((vault ? p.x : p.y) - v) / across;
         if (!best || cost < best.cost) best = { u, v, cost };
@@ -102,7 +112,7 @@ function sideRoom(w: World, vault: boolean): Stall | undefined {
   return room;
 }
 
-export function layMarket(w: World) {
+export function layMarket(w: World, room?: Stall) {
   const { state, area, catalog } = w,
     j = state.journey!;
   delete j.shop;
@@ -114,7 +124,7 @@ export function layMarket(w: World) {
     keeper.person &&
     ["merchant", "peddler"].includes(keeper.person.role)
   ) {
-    const r = sideRoom(w, false);
+    const r = w.beforeRooms ? sideRoom(w, false) : room;
     if (r) {
       const stock = area.wares ?? [
         ...(keeper.person.stock ?? []),
@@ -122,30 +132,18 @@ export function layMarket(w: World) {
       ];
       const shop: Market = { ...r, posts: [], staff: [], goods: [], unpaid: [] };
       j.shop = shop;
-      const north = r.door.y === r.y + r.height;
-      const place = (forward: number, side: number) =>
-        north ? { x: r.door.x + side, y: r.door.y - forward } : { x: r.door.x + forward, y: r.door.y + side };
+      const layout = shopLayout(r);
       for (const [i, no] of [area.shop, area.assistant].entries()) {
         if (!no) continue;
         const seller = catalog.entities.get(id("player", no));
         if (!seller?.stats || !seller.person || !["merchant", "peddler"].includes(seller.person.role)) continue;
-        const post = i ? place(3, 1) : place(2, 0);
+        const post = layout.posts[i];
         shop.posts.push(post);
         shop.staff.push(j.people.length);
         j.people.push({ ...post, no, hp: seller.stats.hp, stock: i ? [] : [...stock] });
       }
-      const shelf = [
-        [1, -2],
-        [1, 2],
-        [2, -2],
-        [1, 0],
-        [2, 2],
-        [3, -2],
-        [3, 2],
-        [4, 0],
-      ];
       stock.forEach((no, i) => {
-        const pos = place(shelf[i][0], shelf[i][1]);
+        const pos = layout.shelves[i];
         const product = w.spawn(id("item", no), pos);
         state.entities.push(product);
         shop.goods.push({ ...pos, id: product.id, no, price: iconPrice(product.item!) });

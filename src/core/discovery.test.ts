@@ -7,7 +7,7 @@ import { GameEngine } from "./GameEngine";
 import { idOf, salePrice, APPRAISAL_PRICE } from "./expedition";
 import { priorCatalog, FIELD, KINGDOM } from "./priorRules";
 import { bagItem, quickShot, underfoot } from "./inventory";
-import { BAGS, VFX, affinity, elementalDamage } from "./discovery";
+import { BAGS, VFX, affinity, elementalDamage, holyWater } from "./discovery";
 import { describeItem, throwSummary } from "./itemText";
 import type { EntityDefinition, FixedMapDefinition, FloorDefinition } from "./types";
 import type { GameCommand } from "./gameProtocol";
@@ -405,10 +405,10 @@ describe("affinities and presentations", () => {
     const living = run(4);
     expect(living.snapshot.progress.kills).toBe(0);
     expect(living.snapshot.entities.find((e) => e.kind === "enemy")?.stats?.hp).toBe(500);
-    expect(elementalDamage(10, affinity("ice", { weak: "ice" }))).toBe(15);
-    expect(elementalDamage(10, affinity("fire", undefined, "fire"))).toBe(5);
+    expect(elementalDamage(10, affinity("water", { weak: "water" }))).toBe(15);
+    expect(elementalDamage(10, affinity("fire", undefined, "fire"))).toBe(10);
     expect(throwSummary(catalog.entities.get("item-091")!.item!, undefined, { undead: true })).toBe("一撃で浄化");
-    expect(throwSummary({ category: "ammo", element: "ice", attack: 10 }, undefined, { weak: "ice" })).toBe(
+    expect(throwSummary({ category: "ammo", element: "water", attack: 10 }, undefined, { weak: "water" })).toBe(
       "1本で15ダメージ",
     );
   });
@@ -423,6 +423,24 @@ describe("affinities and presentations", () => {
     expect(result.snapshot.latestMessage.text).toContain("罠はない");
     verify();
   });
+  it("edits purification separately from element, and rejects retired keys or incompatible effects by row", () => {
+    const changed = parseFods(override.text);
+    const base = {category:"herb", name:"森の浄水", effect:"heal", amount:30};
+    setRow(changed,"items",91,{...base, element:"grass", purify:true});
+    setRow(changed,"items",90,{...base, name:"清水", element:"water"});
+    setRow(changed,"items",89,{...base, element:"ice"});
+    setRow(changed,"items",92,{...base, category:"consumable", purify:true});
+    setRow(changed,"items",93,{...base, effect:"haste", purify:true});
+    const { catalog: book, report } = loadGameContent(defaults, {...override,text:writeFods(changed)});
+    const water = book.entities.get("item-091")!.item!;
+    expect(holyWater(water)).toBe(true);
+    expect(water.element).toBe("grass");
+    expect(holyWater(book.entities.get("item-090")!.item!)).toBe(false);
+    for(const id of ["item-089","item-092","item-093"]) {
+      expect(report.fallbacks.some(row=>row.id===id)).toBe(true);
+      expect(book.entities.get(id)).toEqual(catalog.entities.get(id));
+    }
+  });
   it("falls back by row when an override gives an impossible affinity or undefined effect", () => {
     const changed = parseFods(override.text);
     setRow(changed, "items", 133, { name: "broken", category: "scroll", effect: "blast", amount: 1, visual: "script" });
@@ -434,8 +452,8 @@ describe("affinities and presentations", () => {
       ai: "guard",
       speed: 1,
       exp: 1,
-      weak: "holy",
-      resist: "holy",
+      weak: "earth",
+      resist: "earth",
     });
     setRow(changed, "players", 3, { name: "broken", maxHp: 3, attack: 3, defense: 2, fullness: 256 });
     const { report, catalog: book } = loadGameContent(defaults, { ...override, text: writeFods(changed) });

@@ -4,49 +4,26 @@ import { keysOf } from "../core/adventure";
 import "./battleAtlas.css";
 
 const gems: Record<Aspect, [number, number, string]> = {
-  fire: [160, 102, "#ff896b"],
-  grass: [210, 189, "#a2df7a"],
-  water: [110, 189, "#72c4ff"],
-  ice: [160, 30, "#acf1ff"],
-  storm: [273, 95, "#ffdb74"],
-  shadow: [273, 225, "#d5a3fa"],
-  wind: [160, 290, "#75e2d4"],
-  earth: [47, 225, "#eda46e"],
-  holy: [47, 95, "#fff2c7"],
+  fire: [160, 37, "#ff8d70"],
+  grass: [279, 123, "#a2df7a"],
+  earth: [233, 263, "#f4b17d"],
+  storm: [87, 263, "#ffdc6c"],
+  water: [41, 123, "#72c4ff"],
 };
 const menu = (k: Aspect) => {
   const [x, y, color] = gems[k];
   return `<button type="button" data-gem="${k}" style="--gem:${color};top:${y / 3.2}%;left:${x / 3.2}%"
-    aria-pressed="false" aria-label="${ELEMENTS[k]}属性">${ELEMENTS[k]}</button>`;
+    aria-pressed="false" aria-label="${ELEMENTS[k]}属性">${ELEMENTS[k]}<span aria-hidden="true"></span></button>`;
 };
-function connection(a: Aspect, b: Aspect, kind: "two" | "four" | "dim") {
+function connection(a: Aspect, b: Aspect, kind: "two" | "boost") {
   const [x, y] = gems[a],
     [xx, yy] = gems[b];
-  const l = Math.hypot(xx - x, yy - y),
-    ux = (xx - x) / l,
-    uy = (yy - y) / l;
-  // Bow the decisive ray around the inner three sigils when it crosses another stone.
-  const bends = [0, 30, -30, 56, -56, 85, -85];
-  const bend =
-    bends.find((v) =>
-      ELEMENT_KEYS.every((k) => {
-        if (k === a || k === b) return true;
-        const [cx, cy] = gems[k];
-        return Array.from({ length: 19 }, (_, i) => (i + 1) / 20).every(
-          (t) =>
-            Math.hypot(x + (xx - x) * t - 2 * v * uy * t * (1 - t) - cx, y + (yy - y) * t + 2 * v * ux * t * (1 - t) - cy) >
-            28,
-        );
-      }),
-    ) ?? 0;
-  const mx = (x + xx) / 2 - uy * bend,
-    my = (y + yy) / 2 + ux * bend;
-  function end(px: number, py: number, r: number) {
-    const d = Math.hypot(mx - px, my - py);
-    return px + ((mx - px) * r) / d + " " + (py + ((my - py) * r) / d);
-  }
-  return `<path d="M${end(x, y, 24)} Q${mx} ${my} ${end(xx, yy, 26)}" stroke="var(--${kind})"
-    fill="none" stroke-width="${kind === "dim" ? 1.7 : 3.5}" marker-end="url(#or-${kind})"/>`;
+  const len = Math.hypot(xx - x, yy - y);
+  const dx = (xx - x) / len,
+    dy = (yy - y) / len;
+  const gap = dy < -0.72 ? 47 : 33;
+  return `<path d="M${x + dx * 30} ${y + dy * 30} L${xx - dx * gap} ${yy - dy * gap}"
+    fill="none" stroke="var(--${kind})" marker-end="url(#or-${kind})"/>`;
 }
 
 const facings = ["上", "右上", "右", "右下", "下", "左下", "左", "左上"];
@@ -73,34 +50,37 @@ export function battleAtlas() {
   return `<section class="battle-atlas" aria-label="属性と攻撃範囲" hidden>
    <div class="atlas-columns">
      <div>
-       <h3>九つの属性</h3>
-       <div class="atlas-key"><span>青矢印　2倍</span><span>金矢印　4倍</span></div>
+       <h3>五つの属性 <small>攻撃する属性をタップ</small></h3>
+       <div class="atlas-key"><span>外周の矢印　2倍</span><span>星の矢印　1.5倍</span></div>
        <div class="element-dial">
          <svg viewBox="0 0 320 320" aria-hidden="true">
-           <defs>${["dim", "two", "four"].map((k) => `<marker id="or-${k}" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="${k === "dim" ? 5 : 3.5}" markerHeight="${k === "dim" ? 5 : 3.5}" orient="auto-start-reverse"><path d="M0 0 L8 4 L0 8 L2 4 Z" fill="var(--${k})"/></marker>`).join("")}</defs>
-           <circle cx="160" cy="160" r="105" fill="none" stroke="#3e5770" stroke-dasharray="1 5" stroke-width="3"/>
-           <circle cx="160" cy="160" r="81" fill="#12283a" stroke="#28465d"/>
-           ${ELEMENT_KEYS.map((k) => connection(k, EDGES[k].double, ["fire", "water", "grass"].includes(k) ? "two" : "dim")).join("")}
-           <g data-links></g>
-         </svg>${ELEMENT_KEYS.map(menu).join("")}
+           <defs>${["two", "boost"].map((k) => `<marker id="or-${k}" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="4" markerHeight="4" orient="auto-start-reverse"><path d="M0 0 L8 4 L0 8 L2 4 Z" fill="var(--${k})"/></marker>`).join("")}</defs>
+           <circle cx="160" cy="162" r="126" fill="#102133" stroke="#395069" stroke-dasharray="1 6" stroke-width="2"/>
+           <g opacity=".33" stroke-width="2.4">
+            ${ELEMENT_KEYS.map((k) => connection(k, EDGES[k].double, "two") + connection(k, EDGES[k].boost, "boost")).join("")}
+           </g>
+           <g data-links stroke-width="3.8"></g>
+         </svg>
+         <div class="dial-center" aria-hidden="true"></div>
+         ${ELEMENT_KEYS.map(menu).join("")}
        </div>
        <div class="atlas-insight" aria-live="polite"></div>
      </div>
      <div>
-       <h3>相性表 <small>縦に攻撃側、横に防御側</small></h3>
+       <h3>相性表 <small>行が攻撃、列が防御</small></h3>
        <table aria-label="攻撃属性ごとの倍率">
          <thead><tr><th>×</th>${ELEMENT_KEYS.map((k) => `<th scope="col">${ELEMENTS[k]}</th>`).join("")}</tr></thead>
          <tbody>${ELEMENT_KEYS.map(
            (a) =>
              `<tr data-attacker="${a}"><th scope="row">${ELEMENTS[a]}</th>${ELEMENT_KEYS.map((b) => {
                const f = matchup(a, b);
-               return `<td data-factor="${f}"><button type="button" data-from="${a}" data-to="${b}" tabindex="-1"
-             aria-label="${ELEMENTS[a]}から${ELEMENTS[b]}へ${factor(f)}倍">${f === 1 ? "·" : factor(f)}</button></td>`;
+               return `<td data-factor="${factor(f)}"><button type="button" data-from="${a}" data-to="${b}" tabindex="-1"
+             aria-label="${ELEMENTS[a]}から${ELEMENTS[b]}へ${factor(f)}倍">${factor(f)}</button></td>`;
              }).join("")}</tr>`,
          ).join("")}</tbody>
        </table>
        <div class="atlas-pair" aria-live="polite"></div>
-       <p>表をタップして両方向を比較できます。「·」と無属性は等倍。同属性は半減。攻撃は武器と敵、防御は敵と盾を比べます。</p>
+       <p>表をタップすると攻守が逆のときも比べられます。武器は敵に与える倍率、盾は敵から受ける倍率です。同属性と無属性は等倍です。</p>
        <h3 class="atlas-heading">武器の間合い <span>
         <button type="button" data-rotate="-1" aria-label="左へ45度回転">↶</button>
         <output>上</output>
@@ -117,26 +97,33 @@ export function bindAtlas(root: HTMLElement) {
   const panel = root.querySelector<HTMLElement>(".battle-atlas")!;
   const toggle = root.querySelector<HTMLButtonElement>("[data-atlas]")!;
   const cells = Array.from(panel.querySelectorAll<HTMLButtonElement>("button[data-from]"));
-  function choose(k: Aspect, defender: Aspect = EDGES[k].quad) {
-    const { quad, double, why, decisive } = EDGES[k];
-    const threat = (f: number) => ELEMENTS[ELEMENT_KEYS.find((e) => k !== e && matchup(k, e) === f)!];
-    panel
-      .querySelectorAll("[data-gem]")
-      .forEach((b) => b.setAttribute("aria-pressed", String(b.getAttribute("data-gem") === k)));
+  function choose(k: Aspect, defender: Aspect = EDGES[k].double) {
+    const { boost, double, why, secondary } = EDGES[k];
+    panel.querySelector(".dial-center")!.textContent = ELEMENTS[k] + "の攻撃";
+    panel.querySelectorAll<HTMLButtonElement>("[data-gem]").forEach((b) => {
+      const name = b.dataset.gem as Aspect,
+        ratio = matchup(k, name);
+      b.setAttribute("aria-pressed", String(name === k));
+      b.setAttribute("aria-label", ELEMENTS[name] + "属性　" + ELEMENTS[k] + "から" + factor(ratio) + "倍");
+      b.querySelector("span")!.textContent = name === k ? "" : "×" + factor(ratio);
+      b.dataset.value = ratio > 1 ? "up" : "down";
+    });
     for (const b of cells) {
       const selected = b.dataset.from === k && b.dataset.to === defender;
       b.tabIndex = selected ? 0 : -1;
       b.setAttribute("aria-pressed", String(selected));
     }
-    const pair = (a: Aspect, b: Aspect) => `<span>${ELEMENTS[a]} → ${ELEMENTS[b]}　<b>${factor(matchup(a, b))}倍</b></span>`;
+    const pair = (a: Aspect, b: Aspect) =>
+      `<span>${ELEMENTS[a]} → ${ELEMENTS[b]}　<b>${factor(matchup(a, b))}倍</b></span>`;
     panel.querySelector(".atlas-pair")!.innerHTML = pair(k, defender) + pair(defender, k);
     panel
       .querySelectorAll<HTMLElement>("[data-attacker]")
       .forEach((row) => row.classList.toggle("chosen", row.dataset.attacker === k));
-    panel.querySelector("[data-links]")!.innerHTML = connection(k, double, "two") + connection(k, quad, "four");
-    panel.querySelector(".atlas-insight")!.innerHTML = `<strong>${ELEMENTS[k]}で攻撃</strong>
-      <div><b>×4　${ELEMENTS[quad]}</b> ${decisive}</div><div><b>×2　${ELEMENTS[double]}</b> ${why}</div>
-      <small>苦手　${threat(0.25)}には¼倍、${threat(0.5)}と同属性は½倍</small>`;
+    panel.querySelector("[data-links]")!.innerHTML = connection(k, double, "two") + connection(k, boost, "boost");
+    panel.querySelector(".atlas-insight")!.innerHTML = `
+      <div><b>×2　${ELEMENTS[double]}</b>${why}</div>
+      <div><b>×1.5　${ELEMENTS[boost]}</b>${secondary}</div>
+      <small>逆向きなら 2倍 → 1/2倍、1.5倍 → 2/3倍</small>`;
   }
   toggle.onclick = () => {
     const show = panel.hidden;
@@ -182,5 +169,5 @@ export function bindAtlas(root: HTMLElement) {
         panel.querySelector(".weapon-fan")!.innerHTML = previews(turn);
       }),
   );
-  choose("storm");
+  choose("fire");
 }

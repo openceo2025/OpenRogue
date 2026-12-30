@@ -2,7 +2,7 @@ import Phaser from "phaser";
 import { loadGameContent, type LoadedGameContent } from "./core/content";
 import { decompressWorkbook } from "./decompress";
 import { GameEngine } from "./core/GameEngine";
-import { trialStart } from "./ui/trialStart";
+import { SHOP_TRIAL_SEED, trialStart } from "./ui/trialStart";
 import { DIRECTION_DELTAS, directionToward, positionsEqual } from "./core/geometry";
 import { chartPoint } from "./ui/chart";
 import { contacts, nextTarget } from "./ui/field";
@@ -1930,7 +1930,7 @@ void loadContent()
     const trialId="scenario-"+(query.get("scenario")??"").padStart(3,"0");
     const selected=content.catalog.scenarios.get(trialId);
     if(query.get("trial")==="1" && selected && (selected.listed || trialId===content.catalog.pack.entryScenarioId)) {
-      const raw=query.get("seed")??"";
+      const raw=query.get("seed")??(query.get("at")==="dungeon" ? String(SHOP_TRIAL_SEED) : "");
       const seed=/^\d{1,10}$/.test(raw)&&Number(raw)<=0xffffffff ? Number(raw) : crypto.getRandomValues(new Uint32Array(1))[0];
       const choice=Number(query.get("hero"));
       const hero=startingHeroes(content.catalog).some(h=>Number(h.id.slice(-3))===choice) ? choice : undefined;

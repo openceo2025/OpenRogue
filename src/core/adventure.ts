@@ -142,6 +142,7 @@ export interface Programmable {
   storage?: import("./discovery").BagPower;
   fuel?: number;
   capacityGain?: number;
+  purify?: boolean;
   alias?: string;
   group?: Group;
   program?: string;

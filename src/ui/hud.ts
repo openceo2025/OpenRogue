@@ -918,8 +918,9 @@ export class Hud {
       const monster = this.options.enemies.get(enemy.definitionId)?.monster;
       const weakness = monster?.weak ? " 弱" + ELEMENTS[monster.weak] : monster?.element ? " "+ELEMENTS[monster.element] : "";
       const risk = focus.incomingRatio>1 ? " 被×"+factor(focus.incomingRatio) : "";
+      const protection = focus.incomingRatio<1 ? " 被×"+factor(focus.incomingRatio) : "";
       const power = focus.outgoingRatio!==1 ? " 与×"+factor(focus.outgoingRatio) : "";
-      health = `HP ${focus.enemy.stats.hp}/${focus.enemy.stats.maxHp}${weakness}${risk || power}`;
+      health = `HP ${focus.enemy.stats.hp}/${focus.enemy.stats.maxHp}${weakness}${risk || power || protection}`;
       const { actions } = focus;
       const status = statusText(enemy, snapshot.turn);
       if (status) title += ` · ${status}`;
@@ -1203,7 +1204,7 @@ function helpHtml(): string {
     <ul class="effects">
       <li>城や街の人に重なることはできません。迷宮で出会う人とは歩いて場所を入れ替えられます。隣で「話す」「取引」「休む」を選びます。接している人が複数なら、メニューの「旅の記録」から相手を選べます。</li>
       <li>道具屋では値札に乗って「拾う」と入口がふさがります。店内で精算か返品を。未払いで店を出ると店主が追ってきます。行商人は後払いで3マス離れると盗みになります。</li>
-      <li>緑の床は全店主の背後90度が重なる死角です。店主は毎ターン上下左右のどれかを向きます。商品を「持つ」で掲げ、ずっと死角を通って入口まで出ると盗み成功。見つかったら買うか、元の場所に戻します。</li>
+      <li>店主の背後90度が死角です。店主は毎ターン上下左右のどれかを向きます。商品を「持つ」で掲げ、全員の死角を通って入口まで出ると盗み成功。見つかったら買うか、元の場所に戻します。</li>
       <li>宝箱も宝物庫の扉も「宝の鍵」を1本使います。シーフは鍵が不要。開けなくても先へ進めます。階段が封印中なら、その階の主を倒しましょう。</li>
       <li>杖を選ぶと方向を指定できます。素振りで正面の罠を発見。変身中も拾う・置く・交換ができます。道具を使うには「変身解除」で元の姿に戻ります。</li>
     </ul>
@@ -1217,7 +1218,7 @@ function helpHtml(): string {
       <li>砥石などを武器や防具に重ねると強化。合成の道具は残す装備に重ね、次に素材を選びます。収納道具には、しまいたい物を重ねます。</li>
       <li>袋を選ぶと中身をそのまま使えます。変化の袋など、入れたときに効果の出る袋もあります。売るときは本体と中身の合計額を確認できます。</li>
       <li>「？」は未識別の道具です。使って効果を確かめるか、識別の巻物・識別の袋・店の鑑定で、その冒険中は同種の道具すべての正体が分かります。</li>
-      <li>王国図鑑の「属性と間合い」で相性を確認。火は草に2倍、氷に4倍。逆向きは½倍と¼倍です。同属性は半減、無属性は等倍。「与」は武器で与えるダメージ、「被」は盾で受けるダメージです。聖水を投げるとアンデッドを浄化し、生者は回復します。</li>
+      <li>王国図鑑の「属性と間合い」で相性を確認。火は草に2倍、雷に1.5倍。逆向きは1/2倍と2/3倍です。同属性と無属性は等倍。「与」は武器で与えるダメージ、「被」は盾で受けるダメージです。聖水を投げるとアンデッドを浄化し、生者は回復します。</li>
       <li>矢の「E」はセット中の印。「撃つ」で正面へ1本。眠り草などは飲むと自分に、投げて当てると敵に効きます。混乱中は移動・攻撃・投げる方向がランダムです。</li>
     </ul>
     <h3>戦う・休む・中断する</h3>

@@ -17,8 +17,7 @@
   overscroll-behavior: contain;
   touch-action: pan-y;
   --two: #6cdaef;
-  --four: #ffce69;
-  --dim: #6f899d;
+  --boost: #ffce69;
   font-size: 14px;
   color: #e5f0fa;
 }
@@ -45,18 +44,18 @@
 }
 .atlas-key {
   display: flex;
-  gap: 20px;
+  gap: 14px;
   color: var(--two);
   font-size: 13px;
 }
 .atlas-key span:last-child,
-.atlas-insight div:first-of-type b {
-  color: var(--four);
+.atlas-insight div:nth-of-type(2) b {
+  color: var(--boost);
 }
 .element-dial {
   position: relative;
   width: min(100%, 330px);
-  margin: 5px auto 10px;
+  margin: 4px auto 6px;
   aspect-ratio: 1;
 }
 .element-dial svg {
@@ -69,7 +68,7 @@
   transform: translate(-50%, -50%);
   display: grid;
   place-items: center;
-  width: clamp(42px, 14%, 48px);
+  width: clamp(40px, 15%, 50px);
   aspect-ratio: 1;
   padding: 0;
   border-radius: 50%;
@@ -86,6 +85,36 @@
     0 0 0 3px #172537,
     0 0 0 4px var(--gem);
 }
+.dial-center {
+  position: absolute;
+  left: 50%;
+  top: 51%;
+  transform: translate(-50%, -50%);
+  color: #f8e6bf;
+  font-size: clamp(11px, 3.6vw, 14px);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.element-dial [data-gem] span:not(:empty) {
+  position: absolute;
+  top: calc(100% - 3px);
+  left: 50%;
+  transform: translateX(-50%);
+  background: #13283d;
+  color: #dfd2ff;
+  border: 1px solid #595481;
+  padding: 1px 6px;
+  line-height: 1.18;
+  border-radius: 8px;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.element-dial [data-gem][data-value="up"] span:not(:empty) {
+  color: #ffe2a0;
+  border-color: #a08042;
+  background: #382a16;
+}
 .atlas-insight {
   padding: 12px 13px;
   background: #0c1a2b;
@@ -94,7 +123,7 @@
 }
 .atlas-insight b {
   display: inline-block;
-  min-width: 66px;
+  min-width: 80px;
   color: var(--two);
 }
 .battle-atlas table {
@@ -113,8 +142,8 @@
 .battle-atlas [data-factor="1"] {
   color: #90a9c1;
 }
-.battle-atlas [data-factor="4"] {
-  color: var(--four);
+.battle-atlas [data-factor="1.5"] {
+  color: var(--boost);
   background: #4e3922;
   font-weight: bold;
 }
@@ -123,7 +152,7 @@
   background: #143c4b;
   font-weight: bold;
 }
-.battle-atlas :is([data-factor="0.5"], [data-factor="0.25"]) {
+.battle-atlas :is([data-factor="1/2"], [data-factor="2/3"]) {
   color: #cab8ff;
   background: #272644;
 }
@@ -137,7 +166,7 @@
 .guide-card .battle-atlas button[data-from] {
   display: block;
   width: 100%;
-  min-height: 28px;
+  min-height: 38px;
   border: 0;
   border-radius: 0;
   padding: 0;
@@ -164,7 +193,7 @@
   color: #e0ebf6;
 }
 .atlas-pair span:first-child b {
-  color: var(--four);
+  color: var(--boost);
 }
 .atlas-heading span {
   display: inline-flex;
@@ -182,7 +211,7 @@
   width: 42px;
   min-height: 36px;
   padding: 0;
-  color: var(--four);
+  color: var(--boost);
 }
 .weapon-fan {
   display: flex;

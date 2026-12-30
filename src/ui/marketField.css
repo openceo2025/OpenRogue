@@ -36,16 +36,9 @@
   color: #b8d0df;
   font-size: 12px;
 }
-.market-strip.blind .market-name span {
-  color: #81eabb;
-}
 #field:has(.market-strip) {
   background: linear-gradient(115deg, #282733, #162034);
   border-color: #6b5838;
-}
-#field:has(.market-strip.blind) {
-  background: linear-gradient(115deg, #153534, #162435);
-  border-color: #347f69;
 }
 #field .market-strip button {
   min-width: 45px;

@@ -94,9 +94,11 @@ These optional format 4 columns are read by header name. A missing or empty colu
 
 - Set `scenarios.unidentified` to `TRUE` to shuffle the names and art of items with an `alias`. Each group (or category without a group) gets a separate shuffle based on the adventure seed. This consumes no combat or floor rolls. A new seed can give the same name to a different item. Identification is per record for the rest of the adventure, including copies on the floor or in storage. The built-in campaign and shaft enable this option.
 - Using an item with an observable effect or wearing an accessory identifies it. The `identify` effect and the `identify` storage power reveal one selected unknown type. A merchant can appraise one for 30 gold while the account is settled. Identification does not carry into another adventure.
-- Valid elements are `fire`, `grass`, `water`, `earth`, `storm`, `wind`, `holy`, `shadow`, `ice`. The original key `wind` now displays as 飛. A neutral attack or defense has multiplier 1. Matching elements halve damage. The following arrows multiply damage, and the reverse directions use their reciprocals. Other pairs are neutral. For the defending hero use the shield element, for a transformed actor use its monster record. A monster with either explicit `weak` or `resist` uses the earlier custom table instead (1.5 for weakness, 0.5 for resistance and 1 otherwise). Round down with a minimum of one for positive damage. Holy healing herbs thrown at an `undead` enemy consume its remaining HP regardless of evasion.
-  - ×2, reverse ½ — `fire → grass → water → fire` and `earth → holy → ice → storm → shadow → wind → earth`.
-  - ×4, reverse ¼ — `fire → ice → water → earth → storm → wind → grass → holy → shadow → fire`.
+- Valid values of `element`, `weak` and `resist` are `fire`, `grass`, `earth`, `storm` and `water`. An empty field is untyped. Matching elements and untyped pairings deal normal damage. A shield supplies the hero's defensive element and a weapon supplies the attack element. A transformation uses the monster's element for both. Items that deal damage supply their own element. Round down after applying the multiplier with a minimum of one for positive damage.
+  - ×2, reverse ×1/2 — `fire → grass → earth → storm → water → fire`.
+  - ×1.5, reverse ×2/3 — `fire → storm → grass → water → earth → fire`.
+  - A monster with either explicit `weak` or `resist` uses its custom defensive table (1.5 for weakness, 0.5 for resistance and 1 otherwise). No built-in monster uses these exceptions.
+  - When adapting a 0.19 override, choose one of the five values or clear fields using `wind`, `holy`, `shadow` or `ice`. A retired key triggers row fallback. To create holy water, set `category=herb`, `effect=heal` and `purify=TRUE`. This works with any element and bypasses evasion against undead enemies.
 - Visual choices are `scan`, `atlas`, `bolt`, `nova`, `ember`, `frost`, `breeze`, `sleep`, `haste`, `slow`, `confusion`, `seal`, `quake`, `tide`, `heal`, `blessing`, `warp` and `sight`. A visual changes presentation only. For example, `use/self/detect/8` searches for traps and `visual=scan` displays rings, even if there is nothing new to find. The workshop previews the same animation as the field.
 
 | `items.storage` for `effect=store` | On insertion | `fuel` |
@@ -221,7 +223,9 @@ The title screen prioritizes a listed opening court. The start scenario and othe
 | `items` | yes | How many random items to place, 0–100 |
 | `item`, `weight` | no | Repeated pairs after `items`: an item number and its weight |
 
-A shop fits in the walled recess of a prepared town or adds a 6 × 5 room to the east. A vault can add a 3 × 3 room to the south. Leave 7 columns or 4 rows respectively below the 200-cell dimension limit and a reachable approach. The original stairs must always be reachable. The game will skip an optional shop if the map cannot accommodate it.
+A generated shop uses one of the map's rooms. It must have a single entrance off the through route and clear space for all staff and goods. Neither the stairs nor the start can be in the shop. Use at least three rooms. If the initial layout has no such room, the engine tries a bounded sequence of layouts derived from the floor seed. It reserves the chosen room and its threshold before placing other occupants. Blocking the threshold cannot cut off the stairs. Keeper facing is visible, but sight sectors have no colored overlay or live readout.
+
+A fixed layout may draw an empty rectangular shop with a solid border and one opening away from the corners. Make the interior at least 3 cells wide and 3 high with area at least 12. Keep the approach straight through the opening and the first step outside it free. If no suitable chamber is available the optional shop is skipped. Only a vault can add a 3 × 3 room to the south. Leave 4 rows below the 200-cell dimension limit and a reachable approach for a vault. Random placements and warps exclude locked vault cells.
 
 Rarity uses the scenario's random floor-item slots. For each floor multiply `items` by the selected record's share of the total item weight. Sum those expected counts, divide by the number of random slots in the itinerary and multiply by 100. Rank 5 is (0, 0.08] percent, 4 through 0.20, 3 through 0.40, 2 through 1, and 1 above 1. Zero is unranked. Percentages for the current floor use its weights only. Fixed placements, enemy drops, shop stock, chests and vaults are independent.
 
@@ -298,7 +302,7 @@ A field sheet with the hand-drawn layout of a map.
 | `dropChance` | with `drop` | Chance of leaving the drop, 1–100 percent |
 | `accuracy` | no | Chance that its attacks hit the player, 1–100 percent, or 100 when empty |
 | `evasion` | no | Chance that the player's attacks miss it, 0–99 percent, or 0 when empty |
-| `element` | no | Element of attacks. An empty field gives neutral damage. |
+| `element` | no | Monster attack and defense element. A blank gives neutral damage. |
 | `weak`, `resist` | no | One weakness and one resistance. They cannot name the same element. |
 | `undead` | no | `TRUE` makes this enemy vulnerable to purification by thrown holy water. |
 | `art` | no | Number of another enemy whose drawing this enemy uses (see [Borrowed Drawings](#borrowed-drawings)) |
@@ -320,7 +324,8 @@ Every enemy attacks the player when it is next to them and not cut off by a wall
 | `defense` | armor | Defense bonus while equipped, 0–99 |
 | `count` | no | Ammo only. 1–99 per bundle, default 1. Older sheets can omit the column. |
 | `description` | no | Flavor text shown when the item is inspected, up to 200 characters |
-| `element` | no | Element of damage or of the damage the armor resists. |
+| `element` | no | Attack element for a weapon, projectile or damaging effect. An armor element affects incoming damage. |
+| `purify` | no | Set to `TRUE` only for a healing herb. Thrown at an undead enemy, it removes all remaining HP. Drinking it or hitting a living target still heals. |
 | `pattern` | no | Weapons only. `point` (default), `fan` (front and both 45° neighbors), `twin` (front and back), `circle` (eight adjacent tiles), `spear` (up to two in line). |
 | `seal` | no | Intrinsic trait. The equipment or ammunition must support it. See below. |
 | `imprint` | no | Only a `weaponUp` or `armorUp` tool. Choose a seal from the corresponding category. Replaces the target instance's added mark (`etched`) and preserves its intrinsic seal. |

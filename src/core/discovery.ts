@@ -59,9 +59,8 @@ export function needsFuel(power?: BagPower) {
   return !!power && power !== "keep" && power !== "sort" && power !== "identify";
 }
 
-export function affinity(element?: Element, monster?: Pick<Monster, "weak" | "resist" | "element">, shield?: Element, legacy = false) {
+export function affinity(element?: Element, monster?: Pick<Monster, "weak" | "resist" | "element">, shield?: Element) {
   if (!element) return 1;
-  if (legacy) return element === shield || monster?.resist === element ? .5 : monster?.weak === element ? 1.5 : 1;
   if (monster?.resist === element) return .5;
   if (monster?.weak === element) return 1.5;
   if (monster?.weak || monster?.resist) return 1;
@@ -70,13 +69,13 @@ export function affinity(element?: Element, monster?: Pick<Monster, "weak" | "re
 export const elementalDamage = (amount: number, ratio: number) => (amount > 0 ? Math.max(1, Math.floor(amount * ratio)) : 0);
 
 export function holyWater(item: ItemProperties) {
-  return item.category === "herb" && item.element === "holy" && item.effect?.type === "heal";
+  return item.category === "herb" && item.purify === true && item.effect?.type === "heal";
 }
 
 export function monsterTraits(m?: Pick<Monster, "element" | "weak" | "resist" | "undead">) {
   return [
     m?.undead && "アンデッド（聖水で浄化）",
-    m?.element && ELEMENTS[m.element] + "属性 " + relations(m.element,true),
+    m?.element && ELEMENTS[m.element] + "属性" + (m.weak || m.resist ? "" : " " + relations(m.element,true)),
     m?.weak && "弱点 " + ELEMENTS[m.weak],
     m?.resist && "耐性 " + ELEMENTS[m.resist],
   ]

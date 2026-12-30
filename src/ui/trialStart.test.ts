@@ -5,7 +5,7 @@ import { underfoot } from "../core/inventory";
 import { GameEngine } from "../core/GameEngine";
 import { attackPreview } from "./field";
 import { CLOCKWISE } from "../core/armory";
-import { trialStart } from "./trialStart";
+import { trialStart, SHOP_TRIAL_SEED } from "./trialStart";
 
 let catalog: ContentCatalog;
 const court = "scenario-004",
@@ -20,6 +20,27 @@ beforeAll(() => {
 }, 20_000);
 
 describe("shortcuts for phone trials", () => {
+  it("visits a real forest room, with one way out for the hand and an immediate bill for the bag", () => {
+    const start = () => trialStart(catalog, court, SHOP_TRIAL_SEED, undefined, "dungeon")!;
+    const run = start();
+    const s = run.snapshot(),
+      room = s.journey!.shop!;
+    expect(s.floor).toBe(4);
+    expect(s.journey!.area.peace).toBeFalsy();
+    expect(s.map.rooms).toContainEqual({ x: room.x, y: room.y, width: room.width, height: room.height });
+    expect(underfoot(s)?.name).toBe("パン");
+    expect(room.goods).toHaveLength(8);
+    expect(room.goods.every((g) => s.visible[g.y][g.x] === "1")).toBe(true);
+    expect(run.dispatch({ type: "Lift" }).snapshot.journey!.shop!.question).toBeUndefined();
+    expect(run.movePlayer("south").snapshot.journey).toMatchObject({ thefts: 1, hand: { name: "パン" } });
+    const shopper = start();
+    const billed = shopper.dispatch({ type: "PickUp" }).snapshot.journey!;
+    expect(billed.people[room.staff[0]]).toMatchObject(room.door);
+    expect(billed.debt).toBe(20);
+    expect(shopper.dispatch({ type: "ReturnGoods" }).snapshot.journey!.debt).toBeUndefined();
+    expect(trialStart(catalog, court, 77, undefined, "dungeon")).toBeUndefined();
+  });
+
   it("demonstrates the three different outcomes from the same shop square", () => {
     const start = () => trialStart(catalog, court, 1, undefined, "shop")!;
     const a = start();

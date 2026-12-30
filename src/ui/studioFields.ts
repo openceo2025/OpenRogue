@@ -38,7 +38,8 @@ export function techniquePreview(cells: CellUpdates): string {
   const notes = [
     blade && `<strong>${PATTERNS[blade]}　<small>▲ は自分</small></strong>`,
     seal && `<span>${SEAL_TEXT[seal]}</span>`,
-    element && `<span>${ELEMENTS[element]}属性 · ${relations(element, cells.category === "armor")}</span>`,
+    element && `<span>${ELEMENTS[element]}属性${cells.category === "herb" && cells.effect === "heal" ?
+      " · 回復量は相性に左右されません" : " · " + relations(element, cells.category === "armor")}</span>`,
   ].filter(Boolean);
   return notes.length ? `${blade ? shapePreview(blade) : ""}<div>${notes.join("")}</div>` : "";
 }
@@ -112,7 +113,7 @@ export function recordForm(project: Project, kind: EntityKind, cells: CellUpdate
       select(cells,"weak","弱点（1.5倍）",Object.entries(ELEMENTS),true) +
       select(cells,"resist","耐性（半減）",Object.entries(ELEMENTS),true) +
       select(cells,"undead","アンデッド",[["true","聖水で一撃"]],true),
-      "弱点と耐性を両方空欄にすると九属性の相性表が適用されます。どちらかを選ぶと指定した相性だけが有効です。") +
+      "弱点と耐性を両方空欄にすると五属性の相性表が適用されます。どちらかを選ぶと指定した相性だけが有効です。") +
     group("行動と戦利品", select(cells, "ai", "行動パターン", ENEMY_AI.map((ai) => [ai, AI[ai]])) +
       select(cells, "speed", "1ターンの行動回数", [[1, "1回"], [2, "2回"]]) +
       num(cells, "accuracy", "攻撃が当たる確率（%）", 1, 100, true) +
@@ -138,6 +139,7 @@ export function recordForm(project: Project, kind: EntityKind, cells: CellUpdate
   const visual = cells.visual ?? (category==="scroll" ? "nova" : "");
   const presentation = group("属性・識別・演出",
     select(cells,"element",category==="armor"?"防御属性":"属性",Object.entries(ELEMENTS),true) +
+    (category==="herb" && cells.effect==="heal" ? select(cells,"purify","投げたとき",[["true","アンデッド浄化"]],true) : "") +
     (canHide(cells)?textField("alias","未識別の仮名",32):"") +
     (cells.effect==="food"?num(cells,"capacityGain","最大満腹度の増加量",1,255,true):"") +
     (cells.effect && cells.effect!=="store" && cells.group!=="accessory" && cells.group!=="key" ? select(cells,"visual","使用時の演出",Object.entries(VFX),true) +
@@ -182,6 +184,7 @@ export function updateField(cells: CellUpdates, field: string, value: ReturnType
     if(!needsFuel(cells.storage as BagPower|undefined))delete cells.fuel;
     else cells.fuel??=3;
     if(cells.effect!=="food")delete cells.capacityGain;
+    if(cells.category!=="herb" || cells.effect!=="heal")delete cells.purify;
     if(!canHide(cells))delete cells.alias;
     if(!cells.effect || cells.effect==="store" || cells.group==="accessory" || cells.group==="key")delete cells.visual;
   }

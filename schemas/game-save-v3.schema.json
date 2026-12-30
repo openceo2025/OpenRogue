@@ -31,6 +31,7 @@
         "hash": { "type": "string", "pattern": "^[0-9a-f]{8}$" },
         "fieldAt": { "type": "integer", "minimum": 0, "maximum": 100000 },
         "discoveryAt": { "type": "integer", "minimum": 0, "maximum": 100000 },
+        "marketAt": { "type": "integer", "minimum": 0, "maximum": 100000 },
         "kingdomAt": { "type": "integer", "minimum": 0, "maximum": 100000 },
         "count": { "type": "integer", "minimum": 0, "maximum": 100000 }
       }
@@ -101,7 +102,8 @@
         "imprint": { "$ref": "#/$defs/seal" },
         "cursed": { "type": "boolean" },
         "prey": { "$ref": "#/$defs/number" },
-        "element": { "enum": ["fire","ice","storm","wind","earth","water","holy","shadow","grass"] },
+        "element": { "enum": ["fire","grass","earth","storm","water"] },
+        "purify": { "type": "boolean" },
         "visual": { "enum": ["scan","atlas","bolt","nova","ember","frost","breeze","sleep","haste","slow","confusion","seal","quake","tide","heal","blessing","warp","sight"] },
         "storage": { "enum": ["keep","identify","change","heal","arrows","sort","forge","recharge","copy","meal","master"] },
         "fuel": { "type": "integer", "minimum": 0, "maximum": 99 },
@@ -180,7 +182,8 @@
         "imprint": { "$ref": "#/$defs/seal" },
         "cursed": { "type": "boolean" },
         "prey": { "$ref": "#/$defs/number" },
-        "element": { "enum": ["fire","ice","storm","wind","earth","water","holy","shadow","grass"] },
+        "element": { "enum": ["fire","grass","earth","storm","water"] },
+        "purify": { "type": "boolean" },
         "visual": { "enum": ["scan","atlas","bolt","nova","ember","frost","breeze","sleep","haste","slow","confusion","seal","quake","tide","heal","blessing","warp","sight"] },
         "storage": { "enum": ["keep","identify","change","heal","arrows","sort","forge","recharge","copy","meal","master"] },
         "fuel": { "type": "integer", "minimum": 0, "maximum": 99 },

@@ -92,7 +92,7 @@ export const LIST_COLUMNS: Record<ListKind, readonly string[]> = {
     "art",
     "colors", "family", "rank", "lineage", "ability", "chance", "power", "trap", "flesh", "element", "weak", "resist", "undead",
   ],
-  item: ["no", "name", "category", "effect", "amount", "attack", "critical", "defense", "count", "description", "art", "colors", "group", "program", "charges", "sourceNo", "trapNo", "price", "sound", "element", "visual", "alias", "storage", "fuel", "capacityGain", "pattern", "seal", "imprint"],
+  item: ["no", "name", "category", "effect", "amount", "attack", "critical", "defense", "count", "description", "art", "colors", "group", "program", "charges", "sourceNo", "trapNo", "price", "sound", "element", "visual", "alias", "storage", "fuel", "capacityGain", "pattern", "seal", "imprint", "purify"],
   tile: ["no", "name", "blocks", "art", "colors"],
   trap: ["no","name","hazard","amount","sound"],
   music: ["no","name","tempo","pulse","bass","drums"],
@@ -853,6 +853,10 @@ function readProperties(r:FieldReader,item:ItemProperties,name:string) {
   const storage=r.choice("storage",keysOf(BAGS),false);
   const fuel=r.integer("fuel",1,99,false);
   const capacityGain=r.integer("capacityGain",1,255,false);
+  const purify=r.boolean("purify",false);
+  if (purify && (item.category !== "herb" || item.effect?.type !== "heal"))
+    r.invalid("purify","requires a healing herb","Set category to herb and effect to heal, or clear purify.");
+  if (purify) item.purify=true;
   const pattern=r.choice("pattern",keysOf(PATTERNS),false);
   const seal=r.choice("seal",keysOf(SEALS),false);
   const imprint=r.choice("imprint",keysOf(SEALS),false);
