@@ -29,6 +29,7 @@ export interface World {
   classic: boolean;
   beforeMarket?: boolean;
   beforeRooms?: boolean;
+  beforeFolio?: boolean;
   resident: (at: Position) => boolean;
   identify: (item: InventoryItem, events?: GameEvent[]) => boolean;
   state: SerializableGameState;

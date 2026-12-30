@@ -1,3 +1,4 @@
+import { visibleResident } from "./retaliation";
 import { THROW_RANGE } from "./gameProtocol";
 import { clearStep, DIRECTION_DELTAS, DIRECTIONS, positionsEqual } from "./geometry";
 import type { Direction, EntityInstance, GameSnapshot, Position } from "./types";
@@ -35,7 +36,8 @@ export function visibleFlight(snapshot: GameSnapshot, direction: Direction): Fli
   const open = (at: Position) => visible[at.y]?.[at.x] === "1"
     && snapshot.tiles.some((tile) => tile.id === map.cells[at.y][at.x] && !tile.blocks);
   return traceFlight(player.position, direction, (a, b) => clearStep(a, b, open),
-    (at) => snapshot.entities.find((entity) => entity.kind === "enemy" && positionsEqual(entity.position, at)));
+    (at) => snapshot.entities.find((entity) => entity.kind === "enemy" && positionsEqual(entity.position, at)) ??
+      visibleResident(snapshot, at));
 }
 
 /** Find the closest reachable free floor, in a stable order. Actors can stand over loot. */

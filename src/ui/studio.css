@@ -291,3 +291,9 @@
   margin: 10px 0 0;
   padding-top: 8px;
 }
+.st-picture { display: grid; grid-template-columns: 1fr 1fr; align-items: center; margin-bottom: 15px; gap: 8px; }
+#studio-picture { text-align: center; min-width: 0; border-radius: 8px; background: radial-gradient(ellipse at bottom,#2a4d61,#081521); }
+#studio-picture .portrait { --picture: min(100%, 170px); }
+.st-picture > div + div { display: grid; gap: 6px; }
+.st-picture small { color: #a8b9c8; font-size: 12px; }
+#studio-picture-file[hidden] { display: none; }

@@ -2,14 +2,14 @@ import Phaser from "phaser";
 import { loadGameContent, type LoadedGameContent } from "./core/content";
 import { decompressWorkbook } from "./decompress";
 import { GameEngine } from "./core/GameEngine";
-import { SHOP_TRIAL_SEED, trialStart } from "./ui/trialStart";
+import { trialSeed, trialStart } from "./ui/trialStart";
 import { DIRECTION_DELTAS, directionToward, positionsEqual } from "./core/geometry";
 import { chartPoint } from "./ui/chart";
 import { contacts, nextTarget } from "./ui/field";
 import { cycle, knownRoute, landmarks, remainingRoute, routeWarning, tapRoute } from "./ui/route";
 import { dashDirection, enemyInSight, interrupts, keepResting, restRefusal } from "./core/autoMove";
 import { encodeCommand } from "./core/commandCode";
-import { ENGINE_VERSION, type GameCommand, type GameCommandResult } from "./core/gameProtocol";
+import { validNickname, ENGINE_VERSION, type GameCommand, type GameCommandResult } from "./core/gameProtocol";
 import { restoreRun, RunCatalogs } from "./ui/runCatalog";
 import type { Direction, GameSnapshot, Position } from "./core/types";
 import { formatWorkbookIssue, type WorkbookReport, type WorkbookSource } from "./core/workbook/resolve";
@@ -18,9 +18,9 @@ import { ArtLibrary } from "./ui/art";
 import { DirectionKeys } from "./ui/directionKeys";
 import { BestRecords } from "./ui/bestRecords";
 import { nearDoor } from "./ui/marketField";
-import { showEffects } from "./ui/guide";
+import { showEffects, showEntry } from "./ui/guide";
 import { priceTag } from "./core/market";
-import { actorAction, arrivalName, nearCache, neighbors, startingHeroes } from "./ui/kingdom";
+import { adjacentPeople, interlocutor, actorAction, arrivalName, nearCache, neighbors, startingHeroes } from "./ui/kingdom";
 import { Hud, type ModalState, type TitleScenario } from "./ui/hud";
 import { isPointerClick, MapControl, slideDirection, type PanelTouch } from "./ui/mapControl";
 import { BagDrag } from "./ui/bagDrag";
@@ -38,6 +38,7 @@ import type { Studio } from "./ui/studio";
 import "./styles.css";
 import "./ui/bag.css";
 import "./ui/studioEntry.css";
+import "./ui/folio.css";
 
 const KEY_REPEAT_MS = 110;
 const KEY_HOLD_DELAY_MS = 240;
@@ -336,6 +337,7 @@ class GameApp {
     return crypto.getRandomValues(new Uint32Array(1))[0];
   }
 
+  private firstPicture=new URLSearchParams(window.location.search).get("portrait");
   private firstAtlas=new URLSearchParams(window.location.search).get("atlas")==="1";
   private firstItems=new URLSearchParams(window.location.search).get("items");
 
@@ -359,7 +361,11 @@ class GameApp {
     if (skipTitle) this.beginRun();
     else {
       this.showTitle();
-      if (this.firstAtlas) {
+      if (this.firstPicture && !("studioOpen" in this.mode && this.mode.studioOpen())) {
+        this.openModal({view:"guide",fromTitle:true});
+        showEntry(this.root,this.firstPicture);
+        this.firstPicture=null;
+      } else if (this.firstAtlas) {
         this.firstAtlas=false;
         this.openModal({view:"guide",fromTitle:true});
         this.root.querySelector<HTMLButtonElement>("[data-atlas]")?.click();
@@ -618,6 +624,10 @@ class GameApp {
       this.saving = saved.status === "saved" ? saved.run : undefined;
     }
     const { snapshot } = result;
+    this.hud.trackGround(this.snapshot, snapshot, result.events);
+    const learned = result.events.filter(event=>event.type==="ItemIdentified");
+    if (learned.length && !(result.command.type==="Visit" && result.command.action==="appraise"))
+      this.hud.reveal(learned.map(e=>e.from+"は「"+e.name+"」だった。").join("　"));
     this.snapshot = snapshot;
     this.scene.present(result.events, snapshot, result.command.type === "Wait");
     if (result.events.some((event) => event.type === "FloorChanged")) {
@@ -816,7 +826,12 @@ class GameApp {
 
   /** Releasing and pressing again still permits deliberate air swings. Holding never changes targets. */
   private attack(repeat: boolean): boolean {
-    if (!this.snapshot) return false;
+    if (!this.snapshot || this.modal) return false;
+    const person = interlocutor(this.snapshot);
+    if (person) {
+      if (!repeat) this.talk(person.index);
+      return false;
+    }
     const target = contacts(this.snapshot).find((entry) => entry.targeted)?.enemy.id;
     if (repeat && (!target || target !== this.heldTarget)) return false;
     this.heldTarget = target;
@@ -985,7 +1000,7 @@ class GameApp {
       if (this.dashArmed && !this.turnMode) this.startDash(direction);
       else this.step(direction, this.turnMode);
     } else if (key === "a" && this.snapshot?.journey?.area.peace && !this.snapshot.journey.wanted && actorAction(this.snapshot)) this.interact();
-    else if (key === "a") this.play({ type: "Attack" });
+    else if (key === "a") this.attack(false);
     else if (key === "b") this.openModal({ view: "bag" });
     else if (key === "x") this.play({ type: "Wait" });
     else if (key === "y") this.toggleTurnMode();
@@ -996,6 +1011,14 @@ class GameApp {
 
   private onKey(event: KeyboardEvent): void {
     if (this.recovering) return;
+    if (event.target instanceof HTMLInputElement && event.target.matches("[data-nickname]")) {
+      if (!event.isComposing && event.key === "Enter") {
+        event.preventDefault();
+        if (!event.repeat) this.nameItem(event.target);
+      } else if (!event.isComposing && event.key === "Escape") event.target.blur();
+      return;
+    }
+    if (event.target instanceof HTMLElement && event.target.closest(".naming summary") && ["Enter"," "].includes(event.key)) return;
     if (event.target instanceof HTMLSelectElement && event.target.id==="anthology") return;
     if ("studioOpen" in this.mode && this.mode.studioOpen()) return;
     this.shiftHeld = event.shiftKey;
@@ -1145,7 +1168,7 @@ class GameApp {
 
   private onClick(event: MouseEvent): void {
     const target = (event.target as HTMLElement | null)?.closest<HTMLElement>("[data-action]");
-    if (!target) return;
+    if (!target || (this.modal && !target.closest("#modal"))) return;
     const action = target.dataset.action;
     if (this.recovering || this.phase === "loading") return;
     if (this.phase === "blocked") {
@@ -1155,6 +1178,14 @@ class GameApp {
         this.retrySave = undefined;
         this.enterRun();
       }
+      return;
+    }
+    if (action==="expand-picture") {
+      const open=target.getAttribute("aria-expanded")==="true";
+      target.setAttribute("aria-expanded",String(!open));
+      const previous = target.getAttribute("aria-label") ?? "";
+      target.setAttribute("aria-label",previous.replace(/(拡大|縮小)$/,open?"拡大":"縮小"));
+      target.scrollIntoView({block:"nearest"});
       return;
     }
     if (action==="choose-career" || action==="choose-sex") {
@@ -1188,6 +1219,10 @@ class GameApp {
     else if (action === "to-title") this.toTitle();
     else if (action === "studio" && this.phase === "title" && "studio" in this.mode) this.mode.studio();
     else if (action === "pick-scenario") this.selectScenario(target.dataset.scenario ?? "");
+    else if (action === "look" && this.phase==="playing" && !this.modal && target.dataset.id) {
+      this.openModal({view:"guide"});
+      showEntry(this.root,target.dataset.id);
+    }
     else if (action === "guide") this.openModal({ view:"guide", fromTitle:this.phase==="title" && !this.confirmingDiscard });
     else if ((action==="guide-play" || action==="guide-edit") && this.phase==="title" && this.modal?.view==="guide" && target.dataset.id) {
       this.closeModal(true);
@@ -1202,7 +1237,33 @@ class GameApp {
     } else if (this.phase !== "playing") return;
     else if (action==="journal" && this.snapshot?.journey) this.openModal({view:"journal"});
     else if (action==="talk") this.talk(Number(target.dataset.index));
-    else if (action==="shop-help") this.openModal({view:"marketHelp"});
+    else if (action==="confront" && this.modal?.view==="visit") {
+      this.openModal({...this.modal, confront:!this.modal.confront});
+    } else if (action==="strike-person" && this.modal?.view==="visit" && this.modal.confront && this.snapshot) {
+      const speaker = this.modal.speaker ?? this.modal.index;
+      const person = adjacentPeople(this.snapshot).find(x=>x.index===speaker);
+      const direction = person && directionToward(this.snapshot.player.position,person.p);
+      if (!direction || this.snapshot.journey?.hand) return;
+      this.modal = null;
+      if (this.snapshot.player.facing !== direction && !this.play({type:"Turn",direction},{render:false})) return;
+      this.play({type:"Attack"});
+    } else if (action==="name-item") {
+      const field=target.closest(".naming")?.querySelector<HTMLInputElement>("[data-nickname]");
+      if (field) this.nameItem(field);
+    } else if (action==="use-floor" && this.snapshot && !this.modal) {
+      const floor = underfoot(this.snapshot);
+      if (!floor || this.snapshot.journey?.form || priceTag(this.snapshot.journey,floor)) return;
+      const source = {kind:"floor"} as const;
+      if (floor.category==="ammo" || aimedEffect(floor)) this.startAim(source,aimedEffect(floor));
+      else if (floor.contents?.length) this.openItem(source);
+      else if (targeted(floor)) this.openModal({view:"bag",selection:{tool:source}});
+      else {
+        // A one-tap action on the map must not bring up the bag after changing equipment.
+        const result=this.play(useCommand(source));
+        const ignored=result?.events.find(e=>e.type==="CommandIgnored");
+        if (ignored?.reason==="bag-full") this.hud.toast("バッグに空きがありません。");
+      }
+    }
     else if (action==="buy-hand" || action==="return-hand") this.replyHand(action==="buy-hand");
     else if (action==="counter" || action==="pay-goods") {
       const index=this.snapshot?.journey?.shop?.staff[0];
@@ -1227,19 +1288,26 @@ class GameApp {
     } else if (action==="inspect-offer" && this.modal?.view==="visit") {
       const inspect = Number(target.dataset.index);
       const top = this.root.querySelector(".shop-list")?.scrollTop ?? 0;
-      this.openModal({...this.modal, inspect:this.modal.inspect===inspect?undefined:inspect,notice:undefined});
+      this.openModal({...this.modal, inspect:this.modal.inspect===inspect?undefined:inspect,notice:undefined,confirmSale:undefined});
       this.root.querySelector(".shop-list")?.scrollTo(0,top);
     } else if ((action==="shop-buy" || action==="shop-sell") && this.modal?.view==="visit") {
-      this.openModal({...this.modal,sell:action==="shop-sell",notice:undefined,inspect:undefined});
+      this.openModal({...this.modal,sell:action==="shop-sell",notice:undefined,inspect:undefined,confirmSale:undefined});
     } else if (action==="check-sale" && this.modal?.view==="visit") {
       const top=this.root.querySelector(".shop-list")?.scrollTop ?? 0;
       const inspect=Number(target.dataset.index);
-      this.openModal({...this.modal,inspect:this.modal.inspect===inspect?undefined:inspect,notice:undefined});
+      this.openModal({...this.modal,inspect,confirmSale:this.modal.confirmSale===inspect?undefined:inspect,notice:undefined});
       this.root.querySelector(".shop-list")?.scrollTo(0,top);
     } else if ((action==="buy" || action==="sell" || action==="appraise" || action==="credit" || action==="pay") && this.modal?.view==="visit") {
       const m=this.modal;
-      const receipt=this.play({type:"Visit",action,index:m.index,slot:Number(target.dataset.index ?? 0)},{render:false});
-      if (receipt && this.phase==="playing") this.openModal({...m,notice:receipt.snapshot.latestMessage.text,inspect:undefined});
+      const slot=Number(target.dataset.index ?? 0);
+      const top=this.root.querySelector(".shop-list")?.scrollTop ?? 0;
+      const receipt=this.play({type:"Visit",action,index:m.index,slot},{render:false});
+      if (receipt && this.phase==="playing") {
+        const learned=receipt.events.find(e=>e.type==="ItemIdentified");
+        const notice=learned ? learned.from+"は「"+learned.name+"」だった。" : receipt.snapshot.latestMessage.text;
+        this.openModal({...m,notice,inspect:action==="appraise"?slot:undefined,confirmSale:undefined});
+        this.root.querySelector(".shop-list")?.scrollTo(0,top);
+      }
     }
     else if (action === "cancel-aim") this.cancelAim();
     else if (action === "confirm-aim" && this.aim?.direction) this.commitAim(this.aim.direction);
@@ -1322,7 +1390,7 @@ class GameApp {
     }
     this.mapControl = new MapControl(this.root, {
       begin: event => {
-        if (this.phase !== "playing" || this.modal || !(event.target instanceof Element)) return;
+        if (this.phase !== "playing" || this.fieldLocked() || !(event.target instanceof Element)) return;
         const target = event.target;
         if (target.closest("#pad")) {
           const button = target.closest<HTMLButtonElement>("button");
@@ -1342,11 +1410,12 @@ class GameApp {
       },
       tap: point => this.tapDestination(point),
       walk: (direction, horizontal) => {
-        if (!this.snapshot || this.phase !== "playing" || this.modal || this.auto || this.aim) return false;
+        if (!this.snapshot || this.phase !== "playing" || this.fieldLocked() || this.auto || this.aim) return false;
         // The floating pad always walks, including when the precision pad is in run mode.
         return this.step(this.turnMode ? direction : slideDirection(this.snapshot, direction, horizontal), false);
       },
       aim: (point, commit) => {
+        if (this.fieldLocked()) return;
         const pixel = this.canvasPoint(point);
         const direction = pixel && this.scene.directionAt(pixel.x, pixel.y);
         if (direction && commit) this.commitAim(direction);
@@ -1365,10 +1434,15 @@ class GameApp {
       y: edge((point.y - rect.top) * canvas.height / rect.height,canvas.height) };
   }
 
+  private fieldLocked() {
+    return !!this.modal || !!this.root.querySelector('#modal:not([hidden]), #overlay:not([hidden]), [role="dialog"]:not([hidden])') ||
+      ("studioOpen" in this.mode && this.mode.studioOpen());
+  }
+
   private tapDestination(point: Position): void {
     const snapshot = this.snapshot;
     const pixel = this.canvasPoint(point,true);
-    if (!snapshot || !pixel || this.modal || this.aim || this.auto || this.phase !== "playing") return;
+    if (!snapshot || !pixel || this.fieldLocked() || this.aim || this.auto || this.phase !== "playing") return;
     const goal = this.scene.cellAt(pixel.x, pixel.y);
     const facing = this.scene.directionAt(pixel.x, pixel.y);
     if (this.turnMode) {
@@ -1385,13 +1459,15 @@ class GameApp {
       this.play({type:"OpenCache"});
       return;
     }
-    const target = contacts(snapshot).find(({enemy})=>positionsEqual(enemy.position,goal));
+    const visible = contacts(snapshot);
+    const target = visible.find(({enemy})=>positionsEqual(enemy.position,goal)) ??
+      (positionsEqual(goal,snapshot.player.position) ? undefined : visible.find(c=>c.reachable && c.distance===1 && c.direction===facing));
     if (target?.reachable) {
       if (snapshot.journey?.hand) return this.hud.toast("両手がふさがっています。置くか、投げてください。");
       // Face the exact tapped cell, even if a previous animation has not settled.
       // Each command goes through the normal synchronous suspend path.
-      if (!target.targeted && !this.play({type:"Turn",direction:target.direction},{render:false})) return;
-      this.attack(false);
+      if (snapshot.player.facing !== target.direction && !this.play({type:"Turn",direction:target.direction},{render:false})) return;
+      this.play({type:"Attack"});
       return;
     }
     const path = tapRoute(snapshot, goal, this.goalTileId());
@@ -1570,12 +1646,13 @@ class GameApp {
     if (!this.snapshot || !neighbors(this.snapshot).some(p=>p.index===index)) return;
     const j=this.snapshot.journey;
     if (priceTag(j,j?.hand)) return this.hud.toast("先に手に持った商品を精算するか戻してください。");
+    const speaker = index;
     if (j?.shop?.staff.includes(index)) index=j.shop.staff[0];
     this.cancelInput();
     const response=this.play({type:"Visit",index,action:"talk",slot:0},{render:false});
     if (!response) return;
     const {latestMessage,journey}=response.snapshot;
-    this.openModal({view:"visit",index,notice:latestMessage.text===journey?.local[index]?.speech?undefined:latestMessage.text});
+    this.openModal({view:"visit",index,speaker,notice:latestMessage.text===journey?.local[index]?.speech?undefined:latestMessage.text});
   }
 
   private bindBagDrag(): void {
@@ -1635,9 +1712,26 @@ class GameApp {
     this.openModal({ view: "item", source, page, returnTo });
   }
 
+  private nameItem(input: HTMLInputElement) {
+    if (this.modal?.view!=="item" || this.modal.source.kind==="equipment" || !this.snapshot) return;
+    const name = input.value.trim().replace(/^？+/,"").trim();
+    if (!validNickname(name)) return this.hud.bagHint("名前は16文字以内で入力してください。");
+    const source = this.modal.source;
+    const index = input.dataset.nickname ? Number(input.dataset.nickname) : undefined;
+    const item = sourceItem(this.snapshot,{...source,inside:index});
+    if (!item?.unknown) return;
+    if ((item.alias ? item.name.slice(1) : "")===name) {
+      input.closest("details")?.removeAttribute("open");
+      return;
+    }
+    const result = this.play({type:"NameItem",source:itemLocation(source),name,...(index!==undefined && {index})});
+    if (result && !result.events.some(e=>e.type==="CommandIgnored"))
+      this.hud.bagHint(name ? "「？"+name+"」と名付けた。" : "元の呼び名に戻した。");
+  }
+
   private closeModal(all = false): void {
     if (this.modal?.view==="purchase") return;
-    this.drag?.cancel();
+    this.cancelInput();
     const modal = this.modal;
     const back = modal?.view === "item" && modal.returnTo === "bag" || modal?.view === "bag" && (modal.exchange || modal.selection);
     if (!all && modal?.view === "change") this.modal = { view: "bag", page: modal.page };
@@ -1662,12 +1756,15 @@ class GameApp {
   private itemAction(command?: GameCommand, confirmed = false): void {
     if (!command || !this.modal || !this.snapshot || (!confirmed && this.confirmChange(command))) return;
     const page = "page" in this.modal ? this.modal.page : undefined;
+    const containerId = command.type==="TakeItem" && this.modal.view==="item" ? sourceItem(this.snapshot,this.modal.source)?.id : undefined;
     const result = this.play(command, { render: false });
     if (!result) return;
     const ignored = result.events.find(event => event.type === "CommandIgnored");
     if (!ignored) {
       if (result.spentAction) this.modal = null;
-      else if (command.type !== "TakeItem") this.modal = { view: "bag", page: command.type === "SortBag" ? 0 : page };
+      else if (command.type!=="TakeItem" || this.modal.view!=="item" ||
+               sourceItem(result.snapshot,this.modal.source)?.id!==containerId)
+        this.modal = { view: "bag", page: command.type === "SortBag" ? 0 : page };
     }
     this.render();
     if (ignored) {
@@ -1930,7 +2027,7 @@ void loadContent()
     const trialId="scenario-"+(query.get("scenario")??"").padStart(3,"0");
     const selected=content.catalog.scenarios.get(trialId);
     if(query.get("trial")==="1" && selected && (selected.listed || trialId===content.catalog.pack.entryScenarioId)) {
-      const raw=query.get("seed")??(query.get("at")==="dungeon" ? String(SHOP_TRIAL_SEED) : "");
+      const raw=query.get("seed")??trialSeed(query.get("at"));
       const seed=/^\d{1,10}$/.test(raw)&&Number(raw)<=0xffffffff ? Number(raw) : crypto.getRandomValues(new Uint32Array(1))[0];
       const choice=Number(query.get("hero"));
       const hero=startingHeroes(content.catalog).some(h=>Number(h.id.slice(-3))===choice) ? choice : undefined;

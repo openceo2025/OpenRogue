@@ -4,7 +4,8 @@ import { ContentCatalog, loadGameContent, type LoadedGameContent } from "./conte
 import type { AssetSource, EntityDefinition, EntityKind, FixedMapDefinition, FloorDefinition, PixelArt, SpawnEntry } from "./types";
 import { addColumn, paletteColors, setDrawing, setRow, setFloor, tileColorsFromArt, writeWorkbook, type CellUpdates, type Drawing } from "./workbook/edit";
 import { parseFods, writeFods, type Workbook } from "./workbook/fods";
-import { ART_KINDS, FLOOR_OPTIONAL_COLUMNS, GAME_ID, LIST_COLUMNS, LIST_SHEETS, MAX_RECORD_NUMBER, WORKBOOK_FORMAT, WORKBOOK_FORMAT_VERSION, artId, parseWorkbook, recordId } from "./workbook/records";
+import { validPicture } from "./portraits";
+import { PORTRAITS_SHEET, ART_KINDS, FLOOR_OPTIONAL_COLUMNS, GAME_ID, LIST_COLUMNS, LIST_SHEETS, MAX_RECORD_NUMBER, WORKBOOK_FORMAT, WORKBOOK_FORMAT_VERSION, artId, parseWorkbook, recordId } from "./workbook/records";
 import { defaultDrawingRule, defaultPaletteFor, formatWorkbookIssue, type WorkbookSource } from "./workbook/resolve";
 
 /** Local, data-only projects. Normal play never reads this storage key. */
@@ -36,6 +37,8 @@ export interface RecordEdit {
   cells: CellUpdates;
   /** Omit for a stats-only edit. Copy a donor's resolved drawing before painting. */
   drawing?: Drawing;
+  /** Undefined retains the existing row. Null removes just this illustration override. */
+  picture?: string | null;
 }
 
 export class StudioIssue extends Error {
@@ -136,7 +139,7 @@ function reservedName(entity: EntityDefinition): boolean {
 export function copyTargets(project: Project, kind: EntityKind, exclude?:number): EntityDefinition[] {
   const ids = new Set(project.content.report.overrides);
   return project.content.catalog.pack.entities.filter(e=>e.kind===kind && numberOf(e.id)!==exclude &&
-    !ids.has(e.id) && !ids.has(e.id+"-art") && !ids.has(kind+"-art-"+e.id.slice(-3)));
+    !ids.has(e.id) && !ids.has(e.id+"-portrait") && !ids.has(e.id+"-art") && !ids.has(kind+"-art-"+e.id.slice(-3)));
 }
 
 export function nextFree(project: Project, kind: EntityKind, exclude?:number): number | undefined {
@@ -193,11 +196,42 @@ export function editableDrawing(art: PixelArt | undefined, palette: ReadonlyMap<
   };
 }
 
+function setPicture(book:Workbook, id:string, picture:string|null) {
+  let sheet = book.sheets.find(s=>s.name.trim().toLowerCase()===PORTRAITS_SHEET);
+  if (!sheet) {
+    if (picture===null) return;
+    sheet = {name:PORTRAITS_SHEET, rows:[["slot","image","note"]]};
+    book.sheets.push(sheet);
+  }
+  const head = sheet.rows.findIndex(r=>r.some(v=>String(v).trim().toLowerCase()==="slot"));
+  const header = (sheet.rows[head] ?? []).map(v=>String(v).trim().toLowerCase());
+  const key = header.indexOf("slot"), image = header.indexOf("image");
+  if (key<0 || image<0) throw new StudioIssue("portraits シートの slot と image の列を確認してください。");
+  const found = sheet.rows.findIndex((r,i)=>i>head && String(r[key]).trim()===id);
+  if (picture===null) {
+    if (found>=0) sheet.rows.splice(found,1);
+    return;
+  }
+  if (!validPicture(picture)) throw new StudioIssue("この詳細絵は保存できません。別の画像を選んでください。");
+  const row = found<0 ? [] : sheet.rows[found];
+  row[key]=id;
+  row[image]=picture;
+  if (found<0) sheet.rows.push(row);
+}
+
 export function commitRecord(project: Project, edit: RecordEdit): Project {
   const { kind, cells, number, drawing } = edit;
   const id = recordId(kind, number);
   if (!project.content.catalog.entities.has(id)) throw new StudioIssue("その番号はワークブックにありません。");
   const book = structuredClone(project.book);
+  if (edit.picture!==undefined) {
+    setPicture(book,id,edit.picture);
+    // An illustration by itself must not freeze the inherited gameplay row or its pixel art.
+    const original = entityCells(project.content.catalog.entities.get(id)!);
+    if (!drawing && [...new Set([...Object.keys(cells), ...Object.keys(original)])].every(k=>cells[k]===original[k])) {
+      return checkedProject(project.sources,book);
+    }
+  }
   const name = LIST_SHEETS[kind];
   let sheet = book.sheets.find((entry) => entry.name.trim().toLowerCase() === name);
   if (!sheet) {

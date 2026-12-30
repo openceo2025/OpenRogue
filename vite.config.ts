@@ -1,4 +1,4 @@
-import { readFileSync, writeFileSync } from "node:fs";
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { gzipSync } from "node:zlib";
 import { defineConfig, type Plugin } from "vite";
@@ -51,7 +51,16 @@ function singlePage(): Plugin {
         this.error("Standalone resources could not be inlined.");
       if (!options.dir) this.error("Missing standalone output directory.");
       // Read after Vite has replaced its module preload markers.
-      writeFileSync(resolve(options.dir, "OpenRogue.html"), source);
+      // Keep the mobile build lazy. Only the portable file carries every WebP, outside the JS bundle.
+      const art = "public/content/default/assets/portraits";
+      const images = readdirSync(art).filter(file => /^(player|enemy|item)-\d\d\.webp$/.test(file)).sort()
+        .map(file => '<script type="application/octet-stream" id="art-' + file.slice(0,-5) + '">' +
+          readFileSync(resolve(art,file)).toString("base64") + "</script>").join("\n");
+      // Phaser contains a literal closing body tag in its SVG loader. An earlier
+      // match would splice the images into JavaScript and corrupt the whole page.
+      const end = source.lastIndexOf("</body>");
+      if (end < 0 || end <= source.lastIndexOf("</script>")) this.error("Missing standalone body end.");
+      writeFileSync(resolve(options.dir, "OpenRogue.html"), source.slice(0,end) + images + source.slice(end));
     },
   };
 }

@@ -1,9 +1,10 @@
-import { attackCells, bears, weaponPattern, wearing, SEALS } from "./armory";
+import { attackCells, bears, weaponPattern, weaponReach, engrave, forge, quarry, wearing, SEALS } from "./armory";
 import { bound, sameFamily } from "./magic";
 import { bill, detectHand, faceMarket, inside, lockedAway, priceTag, reserved } from "./market";
 import { blockedAction, handleHand, leaveWithHand } from "./hand";
-import { HAND_COMMANDS } from "./gameProtocol";
+import { validNickname, HAND_COMMANDS } from "./gameProtocol";
 import { factor } from "./elements";
+import { residentTarget, retaliate } from "./retaliation";
 import type { ContentCatalog } from "./content";
 import {
   checkBill, chooseHero, enterArea, safeSeat, idOf, journey, openCache, promote, resolveName, trait,
@@ -12,7 +13,7 @@ import {
 import { equippedTrigger, expireForms, invoke, restoreForm, searchFront, revealTraps } from "./effects";
 import { encounterStats, enemyTalent, imitate, stepTrap } from "./encounters";
 import { Discoveries, affinity, elementalDamage, ELEMENTS, holyWater, type Element } from "./discovery";
-import { FIELD, KINGDOM, DISCOVERY, MARKET, ROOMS, priorCatalog } from "./priorRules";
+import { FIELD, KINGDOM, DISCOVERY, MARKET, ROOMS, PHASES, priorCatalog } from "./priorRules";
 import { roomsName, roomsRatio } from "./prePhases";
 import { previousAffinity, previousLabel, previousWater, revisedSpell } from "./preRooms";
 import {
@@ -88,6 +89,7 @@ import type {
   InventoryItem,
   ItemProperties,
   ItemLocation,
+  LooseItem,
   Position,
   ScenarioDefinition,
   SpawnEntry,
@@ -150,7 +152,8 @@ export class GameEngine {
     // Underfoot items and objects in flight may already be detached copies.
     item.name = reveal.to;
     item.artKey = reveal.artKey;
-    if (events) this.logMessage({ text: reveal.from + "は「" + reveal.to + "」だった！",
+    if (events && !this.beforeFolio) this.emit(events, {type:"ItemIdentified", from:reveal.from, name:reveal.to, definitionId:item.definitionId});
+    if (events) this.logMessage({ text: reveal.from + "は「" + reveal.to + (this.beforeFolio ? "」だった！" : "」だった。"),
       speakerName: reveal.to, artKey: reveal.artKey, tone: "loot" }, events);
     return true;
   }
@@ -164,7 +167,7 @@ export class GameEngine {
     const player = this.player();
     return {
       state, player, catalog:this.catalog, hero:this.playerDefinition, classic:this.classic, beforeMarket:this.beforeMarket,
-      beforeRooms:this.beforeRooms,
+      beforeRooms:this.beforeRooms, beforeFolio:this.beforeFolio,
       resident:at=>!!this.resident(at), identify:(item,events)=>this.identify(item,events),
       area:this.scenario.floors[state.floor-1], goal:this.scenario.goalTileId,
       spawn:(id,p)=>this.instantiate(id,p), item:id=>this.createInventoryItem(id),
@@ -205,6 +208,7 @@ export class GameEngine {
     private readonly beforeMarket = classic,
     private readonly beforeRooms = beforeMarket,
     private readonly beforePhases = beforeRooms,
+    private readonly beforeFolio = beforePhases,
   ) {
     const scenario = catalog.scenarios.get(scenarioId);
     if (!scenario) throw new Error(`Unknown scenario ${scenarioId}`);
@@ -287,28 +291,33 @@ export class GameEngine {
     const discovery = prior?.discoveryAt;
     const market = prior?.marketAt;
     const rooms = prior?.roomsAt;
-    const preRooms = rooms ?? prior?.count;
+    const phases = prior?.phasesAt;
+    const prePhases = phases ?? prior?.count;
+    const preRooms = rooms ?? prePhases;
+    if (phases !== undefined && (!Number.isInteger(phases) || phases < 0 || phases > prior!.count || prior!.hash === PHASES)) {
+      throw new SessionIntegrityError("Invalid five-phase command boundary.");
+    }
     const preMarket = market ?? preRooms;
-    if (rooms !== undefined && (!Number.isInteger(rooms) || rooms < 0 || rooms > prior!.count || prior!.hash === ROOMS)) {
+    if (rooms !== undefined && (!Number.isInteger(rooms) || rooms < 0 || rooms > prePhases! || [ROOMS, PHASES].includes(prior!.hash))) {
       throw new SessionIntegrityError("Invalid rooms command boundary.");
     }
     const preDiscovery = discovery ?? preMarket;
-    if (market !== undefined && (!Number.isInteger(market) || market < 0 || market > preRooms! || [MARKET, ROOMS].includes(prior!.hash))) {
+    if (market !== undefined && (!Number.isInteger(market) || market < 0 || market > preRooms! || [MARKET, ROOMS, PHASES].includes(prior!.hash))) {
       throw new SessionIntegrityError("Invalid market command boundary.");
     }
-    if (discovery !== undefined && (!Number.isInteger(discovery) || discovery < 0 || discovery > preMarket! || [DISCOVERY, MARKET, ROOMS].includes(prior!.hash))) {
+    if (discovery !== undefined && (!Number.isInteger(discovery) || discovery < 0 || discovery > preMarket! || [DISCOVERY, MARKET, ROOMS, PHASES].includes(prior!.hash))) {
       throw new SessionIntegrityError("Invalid discovery command boundary.");
     }
     if (field !== undefined && (!Number.isInteger(field) || field < 0 || field > (bridge ?? preDiscovery!)
-        || [FIELD, KINGDOM, DISCOVERY, MARKET, ROOMS].includes(prior!.hash))) {
+        || [FIELD, KINGDOM, DISCOVERY, MARKET, ROOMS, PHASES].includes(prior!.hash))) {
       throw new SessionIntegrityError("Invalid field command boundary.");
     }
-    if (bridge !== undefined && (!Number.isInteger(bridge) || bridge < 0 || bridge > preDiscovery! || [KINGDOM, DISCOVERY, MARKET, ROOMS].includes(prior!.hash))) {
+    if (bridge !== undefined && (!Number.isInteger(bridge) || bridge < 0 || bridge > preDiscovery! || [KINGDOM, DISCOVERY, MARKET, ROOMS, PHASES].includes(prior!.hash))) {
       throw new SessionIntegrityError("Invalid kingdom command boundary.");
     }
-    const beforeDiscovery = !!prior && ![DISCOVERY, MARKET, ROOMS].includes(prior.hash);
-    let engine = new GameEngine(original, scenarioId, { seed }, beforeDiscovery, !!prior && ![MARKET, ROOMS].includes(prior.hash), !!prior && prior.hash !== ROOMS, !!prior);
-    engine.legacy = !!prior && ![FIELD, KINGDOM, DISCOVERY, MARKET, ROOMS].includes(prior.hash);
+    const beforeDiscovery = !!prior && ![DISCOVERY, MARKET, ROOMS, PHASES].includes(prior.hash);
+    let engine = new GameEngine(original, scenarioId, { seed }, beforeDiscovery, !!prior && ![MARKET, ROOMS, PHASES].includes(prior.hash), !!prior && ![ROOMS, PHASES].includes(prior.hash), !!prior && prior.hash !== PHASES, !!prior);
+    engine.legacy = !!prior && ![FIELD, KINGDOM, DISCOVERY, MARKET, ROOMS, PHASES].includes(prior.hash);
     for (let i = 0; i <= commands.length; i++) {
       if (prior && (i === field || i === bridge)) {
         const historical = priorCatalog(catalog, i === bridge ? KINGDOM : FIELD);
@@ -349,21 +358,35 @@ export class GameEngine {
             [KINGDOM, DISCOVERY, MARKET].includes(prior.hash)) next.updateAffinities();
         engine = next;
       }
-      if (prior && i === prior.count) {
-        const next = new GameEngine(catalog, scenarioId, { seed });
+      if (prior && i === prePhases && prior.hash !== PHASES) {
+        // Drawings never change the gameplay fingerprint. Keep 0.21's shop and bag rules
+        // until its last recorded command, including a prefix upgraded through 0.20.
+        // A run jumping straight to this release has no 0.21 commands.
+        const previous = phases === undefined ? catalog : priorCatalog(catalog, PHASES);
+        if (!previous) throw new SessionIntegrityError("Unknown five-phase rules.");
+        const next = new GameEngine(previous, scenarioId, { seed }, false, false, false, false, true);
         next.state = engine.state;
         next.commands = engine.commands;
-        next.prior = { ...prior };
+        next.prior = { ...prior, count: i };
         // Keep the untyped physical equipment of pre-kingdom saves intact.
         if (rooms !== undefined) next.updateAffinities(true);
         else if (market !== undefined || discovery !== undefined || bridge !== undefined ||
             [KINGDOM, DISCOVERY, MARKET, ROOMS].includes(prior.hash)) next.updateAffinities(prior.hash === ROOMS);
         engine = next;
       }
+      if (prior && i === prior.count) {
+        const next = new GameEngine(catalog, scenarioId, { seed });
+        next.state = engine.state;
+        next.commands = engine.commands;
+        next.prior = { ...prior };
+        next.updateImprintText();
+        engine = next;
+      }
       if (i === commands.length) break;
       const c = commands[i];
-      if ((prior && ![KINGDOM, DISCOVERY, MARKET, ROOMS].includes(prior.hash) && i < (bridge ?? preDiscovery!) &&
+      if ((prior && ![KINGDOM, DISCOVERY, MARKET, ROOMS, PHASES].includes(prior.hash) && i < (bridge ?? preDiscovery!) &&
           ["ChooseHero","Visit","OpenCache","Imitate","Revert"].includes(c.type)) ||
+          (engine.beforeFolio && c.type === "NameItem") ||
           (engine.beforeMarket && HAND_COMMANDS.some(k=>k===c.type)) ||
           (engine.classic && (c.type === "UseStored" || c.type === "IdentifyItem" || (c.type === "Visit" && c.action === "appraise")))) {
         throw new SessionIntegrityError("New command before the earlier rules boundary.");
@@ -377,6 +400,22 @@ export class GameEngine {
       if ((i + 1) % 64 === 0) yield i + 1;
     }
     return engine;
+  }
+
+  /** Keep the player's old charges and remaining space. Only update wording
+   * on already-issued tools, whose effects now accumulate. */
+  private updateImprintText() {
+    const adapt = (held: InventoryItem | EntityInstance) => {
+      const item = "position" in held ? held.item : held;
+      if (item?.imprint && item.description?.startsWith("対象にドラッグ。強化し、追加印を付け替える。")) {
+        item.description = this.catalog.entities.get(held.definitionId)?.item?.description;
+      }
+      item?.contents?.forEach(adapt);
+    };
+    this.state.entities.forEach(adapt);
+    this.state.inventory.forEach(adapt);
+    if (this.state.journey?.hand) adapt(this.state.journey.hand);
+    if (this.state.journey?.stolen) adapt(this.state.journey.stolen.item);
   }
 
   /** Convert the physical copies once, at the historical boundary. Leave the
@@ -551,6 +590,15 @@ export class GameEngine {
         case "UseFloor":
           this.executeUseItem(recordedCommand, events);
           break;
+        case "NameItem": {
+          const owner = this.locatedItem(recordedCommand.source);
+          const item = recordedCommand.index === undefined ? owner : owner?.contents?.[recordedCommand.index];
+          if (!owner || !item || priceTag(this.state.journey,owner) ||
+              !this.discoveries.nameItem(this.state,item.definitionId,recordedCommand.name)) {
+            this.ignore(recordedCommand,"cannot-use",events);
+          }
+          break;
+        }
         case "SelectAmmo": {
           const item = bagItem(this.state, recordedCommand.slot);
           if (item?.category !== "ammo") this.ignore(recordedCommand, "cannot-use", events);
@@ -983,18 +1031,19 @@ export class GameEngine {
     const delta = DIRECTION_DELTAS[direction];
     const at = { x: player.position.x + delta.x, y: player.position.y + delta.y };
     const weapon = this.state.journey?.form ? undefined : this.state.equipment.weapon;
-    const pattern = weaponPattern(weapon);
+    const pattern = this.beforeFolio ? weaponPattern(weapon) : weaponReach(weapon);
     if (this.state.journey?.traps.length) searchFront(this.world(),events);
     const cells = attackCells(player.position, direction, pattern, (a,b)=>this.canStep(a,b));
     // Lock the occupants before effects move them. A push on the tip of a spear must not hit twice.
-    const victims = cells.map(cell=>({ ...cell, defender:this.blockingEntityAt(cell.at) }))
+    const victims = cells.map(cell=>({ ...cell, defender:this.blockingEntityAt(cell.at) ??
+        (positionsEqual(at,cell.at) && this.resident(cell.at) ? residentTarget(this.world(), cell.at) : undefined) }))
       .filter(v=>v.defender?.kind==="enemy");
     if (!victims.length) {
       const wall = !this.canStep(player.position,at);
       this.emit(events, { type: "AttackMade", attackerId: player.id, direction, at, outcome:wall?"wall":"miss" });
       if (wall && bears(weapon,"excavate")) this.dig(at,events);
     }
-    const swing = pattern==="point" ? {} : { swingFacing:direction };
+    const swing = (typeof pattern === "string" ? pattern === "point" : pattern[0] === "point") ? {} : { swingFacing:direction };
     for (const {at, direction, defender} of victims) {
       if (this.state.status!=="playing" || !defender?.stats?.hp) continue;
       const hit = bears(weapon,"true") || this.rollHit(player, defender, events);
@@ -1049,17 +1098,33 @@ export class GameEngine {
     this.emit(events, { type: "ItemDropped", itemId: id, definitionId, at: { ...position }, droppedById: this.player().id });
   }
 
+  /** The weave opens once. A whole stack occupies one pocket. A partial use
+   * (a charge, one arrow, an equipment swap) leaves that pocket occupied. */
+  private unravel(location: LooseItem, container: InventoryItem, owner: ItemProperties, events: GameEvent[], announce = true) {
+    if (this.beforeFolio || !owner.effect || owner.effect.type !== "store") return;
+    if (owner.effect.amount > 1) {
+      owner.effect = { ...owner.effect, amount: owner.effect.amount - 1 };
+      return;
+    }
+    this.removeLocated(location, container, events);
+    if (announce) this.world().say(container.name + "は最後の一枠を使い切り、ほどけた。", events, "info", container);
+  }
+
   /** Reference the owning object, even when the container is underfoot and the bag is full. */
-  private stored(command: Extract<GameCommand,{type:"UseStored"}>) {
+  private stored(command: Extract<GameCommand,{type:"UseStored"}>, events: GameEvent[]) {
     const container = this.locatedItem(command.container);
     const owner = command.container === "floor" ? this.itemAt(this.player().position)?.item : container;
     const item = owner?.contents?.[command.index];
     if (!container || !capacity(container) || !owner || !item || capacity(item)) return;
-    return {item, replace:(next?: InventoryItem)=>{
+    return {item, freesSlot: !this.beforeFolio && command.container !== "floor" && capacity(container) === 1,
+      replace:(next?: InventoryItem)=>{
       const contents = owner.contents!;
       if (next) contents[command.index] = next;
-      else contents.splice(command.index,1);
-      if (!contents.length) delete owner.contents;
+      else {
+        contents.splice(command.index,1);
+        if (!contents.length) delete owner.contents;
+        this.unravel(command.container,container,owner,events);
+      }
     }};
   }
 
@@ -1074,7 +1139,7 @@ export class GameEngine {
     const player = this.player();
     const floor = command.type === "UseFloor" ? this.itemAt(player.position) : undefined;
     const index = command.type === "UseItem" ? indexOfSlot(this.state, command.slot) : -1;
-    const stored = command.type==="UseStored" ? this.stored(command) : undefined;
+    const stored = command.type==="UseStored" ? this.stored(command,events) : undefined;
     const item = stored?.item ?? (floor ? carriedItem(floor) : this.state.inventory[index]);
     if (!item) return this.ignore(command, "no-item", events);
     if (command.type === "UseStored" && item.category === "ammo") return this.executeThrow(command,events);
@@ -1106,7 +1171,7 @@ export class GameEngine {
       if (item.group === "accessory") {
         const j = journey(this.state);
         if (floor || stored) {
-          if (this.state.inventory.length >= this.bagSize()) return this.ignore(command,"bag-full",events);
+          if (this.state.inventory.length >= this.bagSize() && !stored?.freesSlot) return this.ignore(command,"bag-full",events);
           if (floor) this.removeFloorItem(floor,"picked-up",events);
           else stored!.replace();
           addToBag(this.state,item);
@@ -1139,7 +1204,7 @@ export class GameEngine {
       } else if (stored) stored.replace();
       else if (floor) this.removeFloorItem(floor, "used", events);
       else removeFromBag(this.state, index);
-      if (effect.type!=="invoke") this.identify(item,events);
+      if (!this.beforeFolio || effect.type!=="invoke") this.identify(item,events);
       this.used(item,events);
       this.applyItemEffect(player, item, events);
     }
@@ -1164,7 +1229,7 @@ export class GameEngine {
   }
 
   private improveItem(command: Extract<GameCommand, { type: "ImproveItem" | "IdentifyItem" | "FuseItems" | "UseStored" }>, events: GameEvent[]): void {
-    const stored = command.type === "UseStored" ? this.stored(command) : undefined;
+    const stored = command.type === "UseStored" ? this.stored(command,events) : undefined;
     const tool = command.type === "UseStored" ? stored?.item : this.locatedItem(command.tool);
     const target = command.target !== undefined && this.locatedItem(command.target);
     const materialAt = "material" in command ? command.material : undefined;
@@ -1190,16 +1255,20 @@ export class GameEngine {
     if (plus === undefined) return this.ignore(command, "cannot-use", events);
     consume();
     if (materialAt!==undefined && material) this.removeLocated(materialAt, material, events);
+    if (material && !this.beforeFolio) Object.assign(target, forge(target,material,plus));
     target.plus = plus;
-    const imprint=tool.imprint ?? (material && !target.etched ? material.etched ?? material.seal : undefined);
+    const imprint=tool.imprint ?? (this.beforeFolio && material && !target.etched ? material.etched ?? material.seal : undefined);
     if (imprint) {
-      target.etched=imprint;
+      engrave(target,imprint,this.beforeFolio);
       this.world().say(target.name+"に「"+SEALS[imprint]+"」を刻んだ。",events,"loot",target);
     }
     if (command.target === "floor") {
       const placed=this.itemAt(this.player().position)!;
       placed.plus=plus;
-      if (imprint && placed.item) placed.item.etched=imprint;
+      if (placed.item && !this.beforeFolio) {
+        const { id, definitionId, name, artKey, plus, ...properties } = target;
+        placed.item = cloneItemProperties(properties);
+      } else if (imprint && placed.item) placed.item.etched=imprint;
     }
     this.emit(events, { type: "ItemUpgraded", itemId: target.id, slot: target.category, plus, ...(material && { materialId: material.id }) });
     const effect = material ? `${itemDisplayName(material)}を合成し` : `${tool.name}で強化し`;
@@ -1224,19 +1293,21 @@ export class GameEngine {
       storePower(this.world(),container,owner,item,events);
     } else {
       const stack = stackIndex(this.state, item);
-      if (stack < 0 && this.state.inventory.length >= this.bagSize()) return this.ignore(command, "bag-full", events);
-      if (stack < 0) addToBag(this.state, item);
-      else {
-        const held = this.state.inventory[stack];
-        held.count = (held.count ?? 1) + (item.count ?? 1);
-      }
+      const bundle = this.state.inventory[stack];
+      const freesSlot = !this.beforeFolio && command.container !== "floor" && limit === 1;
+      if (stack < 0 && this.state.inventory.length >= this.bagSize() && !freesSlot) return this.ignore(command, "bag-full", events);
       contents.splice(command.index, 1);
       if (!contents.length) delete owner.contents;
+      this.unravel(command.container,container,owner,events,false);
+      if (stack < 0) addToBag(this.state, item);
+      else bundle.count = (bundle.count ?? 1) + (item.count ?? 1);
     }
     this.emit(events, { type: "StorageChanged", operation: store ? "store" : "take", containerId: container.id, itemId: item.id });
     const action = store ? "にしまった" : "から出した";
+    const remaining = store || this.beforeFolio ? limit : limit - 1;
     this.logMessage({
-      text: `${itemDisplayName(item)}を${container.name}${action}（${contents.length}/${limit}）。`,
+      text: remaining ? `${itemDisplayName(item)}を${container.name}${action}（${contents.length}/${remaining}）。`
+        : `${itemDisplayName(item)}を取り出し、${container.name}はほどけた。`,
       speakerName: container.name, artKey: container.artKey, soundKey: "se.pickup", tone: "loot",
     }, events);
   }
@@ -1335,7 +1406,7 @@ export class GameEngine {
     const player = this.player();
     const floor = command.type === "ThrowFloor" ? this.itemAt(player.position) : undefined;
     const index = command.type === "Throw" ? indexOfSlot(this.state, command.slot) : -1;
-    const stored = command.type==="UseStored" ? this.stored(command) : undefined;
+    const stored = command.type==="UseStored" ? this.stored(command,events) : undefined;
     const inHand=command.type==="ThrowHand";
     const j=this.state.journey;
     const item = inHand ? j?.hand : stored?.item ?? (floor ? carriedItem(floor) : this.state.inventory[index]);
@@ -1361,7 +1432,8 @@ export class GameEngine {
     if (active(player, "confuse", this.state.turn)) this.face(player, this.confusedDirection(player, events), events);
     const direction = player.facing;
     const canStep = (from: Position, to: Position) => this.canStep(from, to);
-    const flight = traceFlight(player.position, direction, canStep, (at) => this.blockingEntityAt(at));
+    const flight = traceFlight(player.position, direction, canStep, (at) => this.blockingEntityAt(at) ??
+      (this.resident(at) ? residentTarget(this.world(), at) : undefined));
     const { path, end, target } = flight;
     const purify = target && (this.beforeRooms ? previousWater(projectile) : holyWater(projectile)) &&
       this.catalog.entities.get(target.definitionId)?.monster?.undead;
@@ -1383,6 +1455,15 @@ export class GameEngine {
         this.world().say(projectile.name+"の聖なる光が"+target.name+"を浄化した！",events,"loot",projectile);
         this.used(projectile,events,target.position);
         this.dealDamage(player,target,target.stats.hp,false,projectile.name,events,"throw");
+      } else if (!this.state.entities.includes(target) && projectile.category === "herb" &&
+                 projectile.effect && EFFECT_RULES[projectile.effect.type].thrown === "effect" && projectile.effect.type !== "blast") {
+        // A healing throw can aid a bystander. A status-only herb does not enlist them.
+        const person = this.resident(target.position);
+        if (person && projectile.effect.type === "heal") {
+          const before = person.hp;
+          person.hp = Math.min(target.stats!.maxHp, person.hp + projectile.effect.amount);
+          this.world().say(target.name+"のHPが"+(person.hp-before)+"回復した。",events,"loot",projectile);
+        } else this.world().say(target.name+"には効かなかった。",events);
       } else this.hitWithItem(player, target, projectile, events);
       if (target.stats?.hp && bears(projectile,"venom")) this.poison(target,events);
       invoke(this.world(),projectile,"throw",events,target,end);
@@ -1482,7 +1563,7 @@ export class GameEngine {
         const equipped = this.state.equipment[slot];
         if (!equipped) return;
         equipped.plus += amount;
-        if (item.imprint) equipped.etched=item.imprint;
+        if (item.imprint) engrave(equipped,item.imprint,this.beforeFolio);
         this.emit(events, { type: "ItemUpgraded", itemId: equipped.id, slot, plus: equipped.plus });
         say(`${item.name}で${slot === "weapon" ? "武器" : "防具"}が強くなり、${itemDisplayName(equipped)}になった。`);
         return;
@@ -1824,7 +1905,7 @@ export class GameEngine {
     const hero = attacker.kind==="player";
     const weapon = hero && !this.state.journey?.form ? this.state.equipment.weapon : undefined;
     const monster = this.catalog.entities.get(defender.definitionId)?.monster;
-    if ((monster?.undead && bears(weapon,"undead")) || (weapon?.prey && sameFamily(this.world(),weapon.prey,defender))) damage *= 2;
+    if ((monster?.undead && bears(weapon,"undead")) || quarry(weapon).some(n=>sameFamily(this.world(),n,defender))) damage *= 2;
     if (defender.kind==="player" && wearing(this.state,"guard")) damage=Math.max(1, damage-2);
     const hp=defender.stats.hp;
     this.dealDamage(attacker, defender, Math.max(1, damage), critical, attacker.name, events,undefined,element,hero && bears(weapon,"butcher") ? "weapon" : undefined);
@@ -1890,6 +1971,9 @@ export class GameEngine {
       const label = this.beforeRooms ? previousLabel(element,ratio,this.beforeMarket) :
         (this.beforePhases ? roomsName(element) : ELEMENTS[element])+text+(ratio!==1 ? "×"+factor(ratio):"");
       sourceName += "【"+label+"】";
+    }
+    if (!playerHit && amount > 0 && attacker.kind === "player" && defender.definitionId.startsWith("player-")) {
+      retaliate(this.world(), defender, events);
     }
     if (playerHit && defender.stats.hp === defender.stats.maxHp && defender.stats.hp>1 && amount>=defender.stats.hp && wearing(this.state,"sturdy")) {
       amount=defender.stats.hp-1;
@@ -1964,7 +2048,7 @@ export class GameEngine {
         if (at) this.placeItem(j.stolen.item,at,events);
         delete j.stolen;
       }
-      if (attacker.kind==="player") j.gold += Math.min(50,2+(defender.exp ?? 0));
+      if (attacker.kind==="player" && (this.beforeFolio || defender.definitionId.startsWith("enemy-"))) j.gold += Math.min(50,2+(defender.exp ?? 0));
     }
     const drop = this.catalog.entities.get(defender.definitionId)?.drop;
     const carcass = meat && defender.definitionId.startsWith("enemy-") && (meat==="staff" || this.randomInt(100,"carve",events)<35)
@@ -2308,6 +2392,10 @@ function assertGameCommand(command: GameCommand): void {
     case "ChooseHero":
       if (Number.isInteger(command.no) && command.no >= 1 && command.no <= 255) return;
       break;
+    case "NameItem":
+      if (isLoose(command.source) && validNickname(command.name) &&
+          (command.index === undefined || (isSlot(command.index) && command.index < MAX_STORAGE))) return;
+      break;
     case "Visit":
       if (isSlot(command.index) && command.index < 4 && VISITS.includes(command.action) && isSlot(command.slot)) return;
       break;
@@ -2393,6 +2481,9 @@ function pickSpawn(entries: SpawnEntry[], roll: number): string {
 
 function cloneCommand(command: GameCommand): GameCommand {
   switch (command.type) {
+    case "NameItem":
+      return { type: command.type, source: command.source, name: command.name,
+        ...(command.index !== undefined && { index: command.index }) };
     case "ChooseHero":
       return { type: command.type, no: command.no };
     case "Visit":
@@ -2439,6 +2530,10 @@ function cloneItemProperties<T extends ItemProperties>(item: T): T {
   return {
     ...item,
     ...(item.effect && { effect: { ...item.effect } }),
+    ...(item.inlays && { inlays: [...item.inlays] }),
+    ...(item.patterns && { patterns: [...item.patterns] }),
+    ...(item.techniques && { techniques: [...item.techniques] }),
+    ...(item.morePrey && { morePrey: [...item.morePrey] }),
     ...(item.contents && { contents: item.contents.map(cloneInventoryItem) }),
   };
 }
@@ -2494,6 +2589,7 @@ function cloneState(state: SerializableGameState): SerializableGameState {
     ...(state.fullness !== undefined ? { fullness: state.fullness } : {}),
     ...(state.fullnessMax !== undefined && { fullnessMax: state.fullnessMax }),
     ...(state.identified && { identified: [...state.identified] }),
+    ...(state.nicknames && { nicknames: { ...state.nicknames } }),
     floorStartTurn: state.floorStartTurn,
     status: state.status,
     random: { ...state.random },

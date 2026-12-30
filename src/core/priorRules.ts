@@ -16,6 +16,7 @@ export const DISCOVERY = "d35e3819"; // 0.18.0
 export const MARKET = "46c6ae9e"; // 0.19.0
 export const ROOMS = "8be7303d"; // 0.20.0
 export const PHASES = "8c7443b6"; // 0.21.0
+export const FOLIO = "3f564df8"; // 0.22.0
 const oldChance = [
   0, 0, 0, 20, 10, 10, 20, 25, 0, 0, 20, 0, 0, 0, 20,
   15, 15, 8, 6, 6, 8, 6, 6, 15, 15, 15, 30, 30, 10,
@@ -78,6 +79,21 @@ function fieldCatalog(pack: ContentPack): ContentCatalog | undefined {
 export function priorCatalog(current: ContentCatalog, hash: string): ContentCatalog | undefined {
   const currentHash = contentHash(current.pack);
   if (hash === currentHash) return current;
+  if (currentHash === FOLIO) {
+    // The artwork is presentation only. Reconstruct the two changes to the
+    // shipped items, including the unused fourth charge of the old quiver.
+    const entities = current.pack.entities.map(e => {
+      if (!e.item) return e;
+      if (e.id === "item-211") return { ...e, item: { ...e.item, fuel: 4 } };
+      const text = e.item.description;
+      if (!e.item.imprint || !text?.startsWith("装備を強化し、新しい印を加える。")) return e;
+      return { ...e, item: { ...e.item,
+        description: text.replace("装備を強化し、新しい印を加える。", "対象にドラッグ。強化し、追加印を付け替える。") } };
+    });
+    const earlier = { ...current.pack, entities };
+    if (contentHash(earlier) !== PHASES) return;
+    return priorCatalog(new ContentCatalog(earlier), hash);
+  }
   if (currentHash === PHASES && [ROOMS, MARKET, DISCOVERY, KINGDOM, FIELD, FIRST, CONTINUED, MOBILE].includes(hash)) {
     const earlier = beforePhases(current.pack);
     if (contentHash(earlier) !== ROOMS) return;

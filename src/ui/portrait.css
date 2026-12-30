@@ -1,0 +1,30 @@
+.portrait {
+  display: inline-block;
+  vertical-align: middle;
+  position: relative;
+  width: var(--picture, 104px);
+  aspect-ratio: 1;
+  flex: none;
+  overflow: hidden;
+  isolation: isolate;
+  pointer-events: none;
+  user-select: none;
+}
+.portrait .portrait-frame {
+  position: absolute;
+  display: block;
+  inset: 0;
+  max-width: none;
+}
+.portrait.atlas .portrait-frame { inset: -2.5%; }
+.portrait .portrait-frame > img {
+  display: block;
+  position: absolute;
+  object-fit: contain;
+  max-width: none;
+  max-height: none;
+  image-rendering: auto;
+  pointer-events: none;
+}
+.portrait-pixel, .portrait.no-picture .portrait-frame { display: none; }
+.portrait.no-picture .portrait-pixel { display: grid; place-items: center; height: 100%; }

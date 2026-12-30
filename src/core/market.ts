@@ -132,7 +132,7 @@ export function layMarket(w: World, room?: Stall) {
       ];
       const shop: Market = { ...r, posts: [], staff: [], goods: [], unpaid: [] };
       j.shop = shop;
-      const layout = shopLayout(r);
+      const layout = shopLayout(r,w.beforeFolio);
       for (const [i, no] of [area.shop, area.assistant].entries()) {
         if (!no) continue;
         const seller = catalog.entities.get(id("player", no));
@@ -225,7 +225,8 @@ export function giveBack(w: World, item: InventoryItem, events: GameEvent[]) {
     shop = j.shop!,
     tag = priceTag(j, item);
   if (!tag) return false;
-  const open = (p: Position) => !w.state.entities.some((e) => e.item && positionsEqual(e.position, p));
+  const open = (p: Position) => (w.beforeFolio || chebyshevDistance(p,shop.door)>1) &&
+    !w.state.entities.some((e) => e.item && positionsEqual(e.position, p));
   let place: Position | undefined = { x: tag.x, y: tag.y };
   if (!open(place)) {
     place = undefined;

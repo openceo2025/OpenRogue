@@ -32,6 +32,7 @@
         "fieldAt": { "type": "integer", "minimum": 0, "maximum": 100000 },
         "discoveryAt": { "type": "integer", "minimum": 0, "maximum": 100000 },
         "marketAt": { "type": "integer", "minimum": 0, "maximum": 100000 },
+        "phasesAt": { "type": "integer", "minimum": 0, "maximum": 100000 },
         "roomsAt": { "type": "integer", "minimum": 0, "maximum": 100000 },
         "kingdomAt": { "type": "integer", "minimum": 0, "maximum": 100000 },
         "count": { "type": "integer", "minimum": 0, "maximum": 100000 }
@@ -100,6 +101,10 @@
         "pattern": { "enum": ["point","fan","twin","circle","spear"] },
         "seal": { "$ref": "#/$defs/seal" },
         "etched": { "$ref": "#/$defs/seal" },
+        "patterns": { "type":"array", "uniqueItems":true, "maxItems":4, "items": { "enum":["fan","twin","circle","spear"] } },
+        "inlays": { "type":"array", "uniqueItems":true, "maxItems":27, "items": { "$ref":"#/$defs/seal" } },
+        "techniques": { "type":"array", "uniqueItems":true, "maxItems":1020, "items": { "type":"string", "maxLength":64, "pattern":"^[a-z]+/[a-z]+/[a-zA-Z]+/[0-9]{1,3}/[0-9]{1,3}$" } },
+        "morePrey": { "type":"array", "uniqueItems":true, "maxItems":254, "items": { "$ref":"#/$defs/number" } },
         "imprint": { "$ref": "#/$defs/seal" },
         "cursed": { "type": "boolean" },
         "prey": { "$ref": "#/$defs/number" },
@@ -180,6 +185,10 @@
         "pattern": { "enum": ["point","fan","twin","circle","spear"] },
         "seal": { "$ref": "#/$defs/seal" },
         "etched": { "$ref": "#/$defs/seal" },
+        "patterns": { "type":"array", "uniqueItems":true, "maxItems":4, "items": { "enum":["fan","twin","circle","spear"] } },
+        "inlays": { "type":"array", "uniqueItems":true, "maxItems":27, "items": { "$ref":"#/$defs/seal" } },
+        "techniques": { "type":"array", "uniqueItems":true, "maxItems":1020, "items": { "type":"string", "maxLength":64, "pattern":"^[a-z]+/[a-z]+/[a-zA-Z]+/[0-9]{1,3}/[0-9]{1,3}$" } },
+        "morePrey": { "type":"array", "uniqueItems":true, "maxItems":254, "items": { "$ref":"#/$defs/number" } },
         "imprint": { "$ref": "#/$defs/seal" },
         "cursed": { "type": "boolean" },
         "prey": { "$ref": "#/$defs/number" },
@@ -449,6 +458,7 @@
         "actionsLeft": { "type": "integer", "minimum": 0, "maximum": 2 },
         "fullness": { "type": "integer", "minimum": 0, "maximum": 255 },
         "fullnessMax": { "type": "integer", "minimum": 1, "maximum": 255 },
+        "nicknames": { "type":"object", "maxProperties":255, "propertyNames": { "pattern":"^item-[0-9]{3}$" }, "additionalProperties": { "type":"string", "minLength":1, "maxLength":16 } },
         "identified": { "type": "array", "maxItems": 255, "uniqueItems": true, "items": { "$ref": "#/$defs/id" } },
         "floorStartTurn": { "type": "integer", "minimum": 1 },
         "status": { "enum": ["playing", "won", "lost"] },
@@ -459,6 +469,15 @@
     "location": { "oneOf": [{ "$ref": "#/$defs/loose" }, { "enum": ["weapon", "armor"] }] },
     "command": {
       "oneOf": [
+        {
+          "type":"object", "additionalProperties":false, "required":["type","source","name"],
+          "properties": {
+            "type": { "const":"NameItem" },
+            "source": { "$ref":"#/$defs/loose" },
+            "index": { "type":"integer", "minimum":0, "maximum":7 },
+            "name": { "type":"string", "maxLength":16, "pattern":"^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028-\\u202e\\u2066-\\u2069]*$" }
+          }
+        },
         {
           "type": "object", "additionalProperties": false, "required": ["type", "no"],
           "properties": { "type": { "const": "ChooseHero" }, "no": { "type": "integer", "minimum": 1, "maximum": 255 } }

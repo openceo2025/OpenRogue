@@ -1,5 +1,7 @@
 import { bindAtlas, battleAtlas, shapePreview } from "./battleAtlas";
-import { weaponPattern } from "../core/armory";
+import { enlargeable, portrait as illustration } from "./portrait";
+import { sigils } from "./sigils";
+import { weaponReach } from "../core/armory";
 import type { ContentCatalog } from "../core/content";
 import { GROUPS, keysOf } from "../core/adventure";
 import { effectLines } from "../core/itemText";
@@ -66,9 +68,10 @@ export function bindGuide(host: HTMLElement, catalog: ContentCatalog, library: A
       data-id="${h(shelf.value + "-" + e.no)}">${play ? "この物語を選択" : "この番号を工房で開く"} <span aria-hidden="true">›</span></button>`
         : "";
     const item=e && shelf.value==="item"?catalog.entities.get("item-"+e.no)?.item:undefined;
-    const shape=item?.category==="weapon"?shapePreview(weaponPattern(item)):"";
+    const shape=item?.category==="weapon"?shapePreview(weaponReach(item)):"";
+    const picture=e && illustration(catalog,shelf.value+"-"+e.no,portrait(e,60));
     card.innerHTML = e
-      ? `<header>${portrait(e, 60)}<div><small>#${h(e.no)}　${h(e.group)}</small><h3>${h(e.name)}</h3></div>${shape}</header>${action}
+      ? `<header>${picture && ["enemy","player","item"].includes(shelf.value) ? enlargeable(picture, e.name) : picture}<div><small>#${h(e.no)}　${h(e.group)}</small><h3>${h(e.name)}</h3>${item ? sigils(item) : ""}</div>${shape}</header>${action}
       ${e.facts.map((v) => `<p>${h(v)}</p>`).join("")}
       ${e.score ? '<audio aria-label="試聴" controls preload="none"></audio>' : ""}`
       : "<p>該当なし。分類や検索語を変えてみてください。</p>";
@@ -109,7 +112,7 @@ export function bindGuide(host: HTMLElement, catalog: ContentCatalog, library: A
       "<p>該当なし。分類や検索語を変えてみてください。</p>";
     effects.scrollTop=0;
   }
-  function draw() {
+  function draw(selected?:GuideEntry) {
     if (shelf.value==="effects") return compare();
     const page = results.slice(offset, offset + perPage);
     list.innerHTML = page
@@ -121,7 +124,8 @@ export function bindGuide(host: HTMLElement, catalog: ContentCatalog, library: A
     list.scrollTop = 0;
     status.textContent = (results.length ? offset + 1 : 0) + "–" + (offset + page.length) + " / " + results.length + "件";
     for (const b of root.querySelectorAll<HTMLButtonElement>("[data-delta]")) b.disabled = results.length <= perPage;
-    show(page[0]);
+    show(selected ?? page[0]);
+    if (selected) list.querySelector('[aria-pressed="true"]')?.scrollIntoView({block:"nearest"});
   }
   function filter() {
     offset = 0;
@@ -139,6 +143,16 @@ export function bindGuide(host: HTMLElement, catalog: ContentCatalog, library: A
     search.value = "";
     filter();
   }
+  root.addEventListener("record", event=>{
+    const match = /^(item|enemy|player)-(\d{3})$/.exec((event as CustomEvent<string>).detail);
+    if (!match) return;
+    shelf.value = match[1];
+    loadShelf();
+    const index = results.findIndex(e=>e.no===match[2]);
+    if (index<0) return;
+    offset = index-index%perPage;
+    draw(results[index]);
+  });
   shelf.addEventListener("change", loadShelf);
   select.addEventListener("change", filter);
   search.addEventListener("input", filter);
@@ -153,6 +167,11 @@ export function bindGuide(host: HTMLElement, catalog: ContentCatalog, library: A
     }
   });
   loadShelf();
+}
+
+/** Jump straight from the field or a shared link to the same numbered guide record. */
+export function showEntry(host: HTMLElement, id: string) {
+  host.querySelector(".guide-card")?.dispatchEvent(new CustomEvent("record",{detail:id}));
 }
 
 export function showEffects(host: HTMLElement, category: string) {

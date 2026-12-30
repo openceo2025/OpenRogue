@@ -1,6 +1,7 @@
+import { residentTarget } from "./retaliation";
 import { spell } from "./magic";
-import { wearing } from "./armory";
-import { blockValue, readProgram, type Clause, type Trigger } from "./adventure";
+import { techniques, wearing } from "./armory";
+import { blockValue, type Clause, type Trigger } from "./adventure";
 import { idOf, journey, type World } from "./expedition";
 import type { GameEvent } from "./gameProtocol";
 import { chebyshevDistance, DIRECTION_DELTAS, positionsEqual } from "./geometry";
@@ -50,8 +51,9 @@ function front(w: World): Position {
   return { x: w.player.position.x + delta.x, y: w.player.position.y + delta.y };
 }
 
-export function lineTarget(w: World) {
-  return traceFlight(w.player.position, w.player.facing, w.step, w.blocker).target;
+export function lineTarget(w: World, includeResidents = false) {
+  return traceFlight(w.player.position, w.player.facing, w.step,
+    includeResidents ? p => w.blocker(p) ?? residentTarget(w,p) : w.blocker).target;
 }
 
 function targets(w: World, clause: Clause, other?: EntityInstance): EntityInstance[] {
@@ -59,6 +61,12 @@ function targets(w: World, clause: Clause, other?: EntityInstance): EntityInstan
   const at = front(w);
   const living = (e: EntityInstance | undefined) =>
     e?.kind === "enemy" && state.entities.includes(e) && e.stats?.hp ? [e] : [];
+  const direct = (target?: EntityInstance) => {
+    if (target && !state.entities.includes(target)) {
+      return clause.verb === "damage" || clause.verb === "siphon" ? [target] : [];
+    }
+    return living(target);
+  };
   switch (clause.target) {
     case "self":
       return [player];
@@ -66,9 +74,9 @@ function targets(w: World, clause: Clause, other?: EntityInstance): EntityInstan
       return living(other);
     case "front":
       if (clause.trigger === "throw" || clause.trigger === "hit") return living(other);
-      return w.step(player.position, at) ? living(w.blocker(at)) : [];
+      return w.step(player.position, at) ? direct(w.blocker(at) ?? residentTarget(w,at)) : [];
     case "line":
-      return living(lineTarget(w));
+      return direct(lineTarget(w,true));
     case "nearby":
       return state.entities.filter(
         (e) =>
@@ -218,10 +226,10 @@ export function invoke(
   other?: EntityInstance,
   impact?: Position,
 ) {
-  if (!item.program) return;
+  if (!item.program && !item.techniques?.length) return;
   const { state, hero, player } = w;
   let done = false;
-  for (const clause of readProgram(item.program)) {
+  for (const clause of techniques(item)) {
     if (state.status !== "playing" || clause.trigger !== trigger) continue;
     if (clause.chance < 100 && w.random(100, "item:" + item.definitionId + ":" + trigger, events) >= clause.chance) continue;
     const value = blockValue(clause, item.group, hero.person);
@@ -261,6 +269,6 @@ export function equippedTrigger(w: World, trigger: "hit" | "step" | "guard", eve
   const { equipment, journey: j, inventory } = w.state;
   const accessory = j?.accessory ? inventory.find((i) => i.id === j.accessory) : undefined;
   for (const item of [equipment.weapon, equipment.armor, accessory]) {
-    if (item?.program && item.program.includes(trigger + "/")) invoke(w, item, trigger, events, other);
+    if (item && (item.program?.includes(trigger + "/") || item.techniques?.some(block=>block.startsWith(trigger+"/")))) invoke(w, item, trigger, events, other);
   }
 }

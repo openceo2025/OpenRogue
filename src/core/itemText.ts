@@ -1,7 +1,6 @@
-import { PATTERNS, SEALS, SEAL_TEXT, weaponPattern } from "./armory";
-import { relations } from "./elements";
+import { PATTERNS, SEALS, SEAL_TEXT, weaponReach, seals, techniques } from "./armory";
 import { describeClause, GROUPS, readProgram, VERBS, type AbilityBonus } from "./adventure";
-import { ELEMENTS, BAGS, BAG_DETAILS, holyWater, affinity, elementalDamage } from "./discovery";
+import { BAGS, BAG_DETAILS, holyWater, affinity, elementalDamage } from "./discovery";
 import type { Monster } from "./adventure";
 import { isStatus, STATUS } from "./status";
 import type { ItemCategory, ItemProperties } from "./types";
@@ -49,7 +48,7 @@ export function itemSummary(item: DescribedItem, who?:AbilityBonus): string {
   if (item.unknown) return "未識別 ・ "+(item.group ? GROUPS[item.group] : itemCategoryLabel(item.category));
   if (item.group==="key") return "宝箱・扉 · 進行には不要";
   if (item.imprint) return "刻印 · "+SEALS[item.imprint]+" ＋"+(item.effect?.amount ?? 1);
-  const traits=[item.seal && SEALS[item.seal],item.etched && SEALS[item.etched],item.cursed && "呪い"].filter(Boolean).join("・");
+  const traits=[...seals(item).map(k => SEALS[k]),item.cursed && "呪い"].filter(Boolean).join("・");
   if (item.group==="accessory" && traits) return "装着 · "+traits;
   if (item.effect?.type==="invoke" && item.program) {
     const block=readProgram(item.program)[0];
@@ -60,7 +59,7 @@ export function itemSummary(item: DescribedItem, who?:AbilityBonus): string {
   if (item.category === "ammo") return throwSummary(item,who);
   if (item.category === "weapon") {
     const effect=item.program && VERBS[readProgram(item.program)[0].verb];
-    return ["攻撃+"+((item.attack??0)+plus),weaponPattern(item)!=="point" && PATTERNS[weaponPattern(item)],traits || effect,
+    return ["攻撃+"+((item.attack??0)+plus),weaponReach(item).filter(k=>k!=="point").map(k=>PATTERNS[k]).join("・"),traits || effect,
       item.critical ? "会心+"+item.critical+"%" : undefined].filter(Boolean).join(" · ");
   }
   if (item.category === "armor") return ["防御+"+((item.defense ?? 0)+plus),traits || (item.program && VERBS[readProgram(item.program)[0].verb])].filter(Boolean).join(" · ");
@@ -84,7 +83,7 @@ export function itemSummary(item: DescribedItem, who?:AbilityBonus): string {
     case "identify": return "未識別品を1つ鑑定";
     case "store":
       return (item.storage ? BAGS[item.storage] : "収納")+" "+(item.contents?.length??0)+"/"+amount+
-        (item.fuel===undefined ? "" : " ・ 残"+item.fuel+"回");
+        (item.fuel===undefined ? "" : " ・ 残"+Math.min(item.fuel,amount)+"回");
     case "fuse":
       return `合成 · 強さ+${amount}`;
     case "weaponUp":
@@ -115,45 +114,41 @@ export function effectLines(item: DescribedItem): string[] {
     lines.push(itemSummary(item), BAG_DETAILS[item.storage ?? "keep"]);
   } else if (holyWater(item)) lines.push("飲むと回復。投げるとアンデッドを一撃で浄化。");
   else if (item.effect?.type!=="invoke") lines.push(describeBase(item)[0] ?? itemSummary(item));
-  if (item.seal) lines.push(SEAL_TEXT[item.seal]);
+  for (const k of seals(item)) lines.push(SEAL_TEXT[k]);
   if (item.imprint) lines.push(SEAL_TEXT[item.imprint]);
   if (item.capacityGain) lines.push(`最大満腹度＋${item.capacityGain}`);
-  if (item.program) lines.push(...readProgram(item.program).map(c=>describeClause(c,item.group)));
+  lines.push(...techniques(item).map(c=>describeClause(c,item.group)));
   return lines;
 }
 
 /** Plain sentences explaining exactly what an item does. */
-export function describeItem(item: DescribedItem, who?:AbilityBonus): string[] {
-  if (item.unknown) return ["まだ正体がわからない。使って効果が出るか、識別の巻物・識別の袋・店の鑑定で同じ種類がすべて判明する。"];
-  const notes=describeBase(item,who);
-  if (holyWater(item)) notes.push((item.element ? ELEMENTS[item.element]+"属性。" : "") +
-    "アンデッドに投げれば必ず命中し、一撃で浄化する。他の敵は回復する。");
-  else if (item.element) notes.push(ELEMENTS[item.element]+"属性。"+relations(item.element,item.category==="armor"));
-  if (item.category==="weapon") notes.unshift("範囲　"+PATTERNS[weaponPattern(item)]+"。");
-  if (item.seal) notes.push("固有印「"+SEALS[item.seal]+"」"+SEAL_TEXT[item.seal]);
-  if (item.etched) notes.push("刻印「"+SEALS[item.etched]+"」"+SEAL_TEXT[item.etched]);
-  if (item.imprint) notes.push("「"+SEALS[item.imprint]+"」を刻む。以前の刻印は置き換わる。"+SEAL_TEXT[item.imprint]);
+export function describeItem(item: DescribedItem, who?:AbilityBonus, hasGearSummary = false): string[] {
+  if (item.unknown) return ["まだ正体がわからない。使うか鑑定すると同じ種類もわかる。"];
+  const notes = hasGearSummary && (item.category==="weapon" || item.category==="armor") ? [] : describeBase(item,who);
+  if (holyWater(item)) notes.push("アンデッドに投げれば必ず命中し、一撃で浄化する。他の敵は回復する。");
+  if (!hasGearSummary && item.category==="weapon") notes.unshift("範囲　"+weaponReach(item).map(k=>PATTERNS[k]).join(" ＋ ")+"。");
+  for (const k of seals(item)) notes.push("「"+SEALS[k]+"」"+SEAL_TEXT[k]);
+  if (item.imprint) notes.push("「"+SEALS[item.imprint]+"」を刻む。"+SEAL_TEXT[item.imprint]);
   if (item.cursed) notes.push("呪われている。お祓いするまで外せない。");
   if (item.capacityGain) notes.push("最大満腹度も"+item.capacityGain+"増える（上限255）。");
   if (item.group==="key") return ["宝箱や鍵の扉の隣で使うと開けられる。シーフは鍵を消費しない。","店の限定品に必要なときは持っているだけでよい。階段は鍵なしで使える。"];
   if (item.group==="accessory") notes.push("バッグのまま身につける。装身具は同時に1つまで。");
   if (item.program?.includes("/self/silence/")) notes.push("敵に気づかれにくくなる。戦いを避けすぎると経験値が不足するので、育てたい時は外そう。");
   if (item.charges) notes.push("あと"+item.charges+"回使える。");
-  if (item.program) notes.push(...readProgram(item.program).map(block=>describeClause(block,item.group,who)));
+  notes.push(...techniques(item).map(block=>describeClause(block,item.group,who)));
   return notes;
 }
 
 function describeBase(item: DescribedItem, who?:AbilityBonus): string[] {
   const plus = item.plus ?? 0;
-  if (item.category === "ammo") return [`直線上の最初の敵に、防御力を無視して${(item.attack??0)+(who?.trait==="bow" ? who.bonus??1 : 0)}ダメージ。射程は${THROW_RANGE}マス。`, "外れた矢は床に落ち、拾い直せる。"];
+  if (item.category === "ammo") return [`直線上の最初の相手に、防御力を無視して${(item.attack??0)+(who?.trait==="bow" ? who.bonus??1 : 0)}ダメージ。射程は${THROW_RANGE}マス。`, "外れた矢は床に落ち、拾い直せる。"];
   if (item.category === "weapon") {
     const lines = [`装備すると攻撃力が${(item.attack ?? 0) + plus}上がる。`];
     if (item.critical) lines.push(`会心の一撃が${item.critical}%出やすくなる。`);
-    lines.push("砥石をこの武器に重ねると、さらに強くなる。");
     return lines;
   }
   if (item.category === "armor") {
-    return [`装備すると防御力が${(item.defense ?? 0) + plus}上がる。`, "鉄のかけらをこの防具に重ねると、さらに強くなる。"];
+    return [`装備すると防御力が${(item.defense ?? 0) + plus}上がる。`];
   }
   const bonus = who?.trait==="prayer" && item.effect?.type==="heal" || who?.trait==="lore" && item.category==="scroll"
     ? who.bonus??1 : 0;
@@ -178,12 +173,12 @@ function describeBase(item: DescribedItem, who?:AbilityBonus): string[] {
       return [`防具の防御力を+${amount}する。装備していない防具も選べる。`];
     case "fuse":
       return [`武器同士か防具同士を合成する。高いほうの基本値に両方の強化値と${amount}を足す。`,
-        "残す装備の名前と会心率を引き継ぐ。素材とこの道具はなくなる。"];
+        "範囲と特殊能力を合わせる。会心率は高い方、属性は残す装備を優先する。"];
     case "identify": return ["未識別の道具を選ぶと、この冒険中は同じ種類の正体がすべてわかる。"];
     case "store":
       return [(item.fuel===0 ? "効果は使い切った。今は保存のみ。" : BAG_DETAILS[item.storage??"keep"]+
-        (item.fuel===undefined ? "" : " 残り"+item.fuel+"回。")),
-        "道具を"+amount+"個までしまえる。中から直接使える。入れ物は入らない。"];
+        (item.fuel===undefined ? "" : " 残り"+Math.min(item.fuel,amount)+"回。")),
+        "取り出すたびに1枠減り、最後の枠が空くとほどける。中からも使える。"];
     case "teleport":
       return [`${TELEPORT_MIN_DISTANCE}歩以上離れた、どこかの空いている場所へワープする。危ない戦いから逃げるのに便利。`];
     case "blast":

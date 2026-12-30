@@ -1,4 +1,4 @@
-import { attackCells, CLOCKWISE, PATTERNS, type Pattern } from "../core/armory";
+import { attackCells, CLOCKWISE, PATTERNS, type Reach } from "../core/armory";
 import { EDGES, ELEMENTS, ELEMENT_KEYS, factor, matchup, type Element as Aspect } from "../core/elements";
 import { keysOf } from "../core/adventure";
 import "./battleAtlas.css";
@@ -27,9 +27,9 @@ function connection(a: Aspect, b: Aspect, kind: "two" | "boost") {
 }
 
 const facings = ["上", "右上", "右", "右下", "下", "左下", "左", "左上"];
-export function shapePreview(pattern: Pattern, turn = 0) {
+export function shapePreview(pattern: Reach, turn = 0) {
   const cells = attackCells({ x: 2, y: 2 }, CLOCKWISE[turn], pattern, () => true);
-  return `<span class="area-diagram" aria-label="${facings[turn]}向き・${PATTERNS[pattern]}" role="img">${Array.from(
+  return `<span class="area-diagram" aria-label="${facings[turn]}向き・${(typeof pattern === "string" ? PATTERNS[pattern] : pattern.map(p => PATTERNS[p]).join("・"))}" role="img">${Array.from(
     { length: 25 },
     (_, n) =>
       n === 12

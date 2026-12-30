@@ -135,6 +135,11 @@ export interface Programmable {
   /** Applied to the target by an upgrade tool. */
   imprint?: import("./armory").Seal;
   etched?: import("./armory").Seal;
+  /** Extra capabilities belong to this forged copy, never the source row. */
+  inlays?: import("./armory").Seal[];
+  patterns?: import("./armory").Pattern[];
+  techniques?: string[];
+  morePrey?: number[];
   cursed?: boolean;
   prey?: number;
   element?: import("./discovery").Element;

@@ -1,4 +1,4 @@
-import { HAND_COMMANDS, VISITS, MAX_BAG_SIZE, MAX_STORAGE, type GameCommand } from "./gameProtocol";
+import { NAME_LIMIT, validNickname, MAX_SESSION_COMMANDS, HAND_COMMANDS, VISITS, MAX_BAG_SIZE, MAX_STORAGE, type GameCommand } from "./gameProtocol";
 import type { Direction, EquipmentSlot, ItemLocation, LooseItem } from "./types";
 
 /**
@@ -7,12 +7,12 @@ import type { Direction, EquipmentSlot, ItemLocation, LooseItem } from "./types"
  * The text starts with the version of the form ("1:"), then one token per command:
  * a numeric-keypad digit moves (8 north, 3 southeast, ...), "t" and a digit turns, "a" attacks, "w" waits,
  * ">" takes the stairs, "u" and "d" with a slot character use or drop a bag item, and "x" with "w" or "a"
- * takes off the weapon or the armor. New markers always have a fixed length. In particular
+ * takes off the weapon or the armor. N uses a length-prefixed name. All other markers have a fixed length. In particular
  * picking a destination uses a separate marker so old histories remain unambiguous.
  */
 
 export const COMMAND_CODE_VERSION = 1;
-export const MAX_TOKEN_LENGTH = 5;
+export const MAX_TOKEN_LENGTH = 4 + NAME_LIMIT;
 const PREFIX = `${COMMAND_CODE_VERSION}:`;
 
 const DIGITS: Record<Direction, string> = {
@@ -71,6 +71,10 @@ export function encodeCommand(command: GameCommand): string {
       return ">";
     case "UseItem":
       return `u${slotCharacter(command.slot)}`;
+    case "NameItem":
+      if (!validNickname(command.name)) throw new CommandCodeError("Invalid nickname.");
+      return "N" + locationCode(command.source) + (command.index === undefined ? "." : slotCharacter(command.index,MAX_STORAGE))
+        + slotCharacter(command.name.length, NAME_LIMIT+1) + command.name;
     case "SelectAmmo":
       return `q${slotCharacter(command.slot)}`;
     case "IdentifyItem":
@@ -130,11 +134,19 @@ export function decodeCommands(text: string): GameCommand[] {
 export function decodeTokens(tokens: string): GameCommand[] {
   const commands: GameCommand[] = [];
   for (let index = 0; index < tokens.length; ) {
+    if (commands.length >= MAX_SESSION_COMMANDS) throw new CommandCodeError("Too many commands.");
     const marker = tokens[index];
     const next = tokens[index + 1];
     if (marker === "H" && /^[0-9a-f]{2}$/.test(tokens.slice(index+1, index+3)) && tokens.slice(index+1,index+3) !== "00") {
       commands.push({type:"ChooseHero", no:parseInt(tokens.slice(index+1,index+3), 16)});
       index += 3;
+    } else if (marker === "N") {
+      const length = readSlot(tokens,index+3,NAME_LIMIT+1);
+      const name = tokens.slice(index+4,index+4+length);
+      if (name.length !== length || !validNickname(name)) throw new CommandCodeError("Invalid nickname.");
+      commands.push({type:"NameItem", source:readLoose(tokens,index+1),
+        ...(tokens[index+2] !== "." && {index:readSlot(tokens,index+2,MAX_STORAGE)}), name});
+      index += length + 4;
     } else if (marker === "Z") {
       commands.push({type:HAND_COMMANDS[readSlot(tokens,index+1,HAND_COMMANDS.length)]});
       index+=2;

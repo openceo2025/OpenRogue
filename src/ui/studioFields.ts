@@ -1,4 +1,4 @@
-import { PATTERNS, SEALS, SEAL_TEXT, sealsFor, weaponPattern, type Pattern, type Seal } from "../core/armory";
+import { PATTERNS, SEALS, SEAL_TEXT, sealsFor, weaponReach, type Pattern, type Seal } from "../core/armory";
 import { relations } from "../core/elements";
 import { shapePreview } from "./battleAtlas";
 import { ABILITIES, GROUPS, ROLES, TRAITS } from "../core/adventure";
@@ -31,12 +31,12 @@ export function techniquePreview(cells: CellUpdates): string {
   const seal = typeof mark === "string" && Object.hasOwn(SEALS, mark) ? mark as Seal : undefined;
   const pattern = typeof cells.pattern === "string" && Object.hasOwn(PATTERNS, cells.pattern)
     ? cells.pattern as Pattern : undefined;
-  const blade = cells.category === "weapon" ? weaponPattern({ pattern, seal }) :
-    seal === "reach" || seal === "sweep" ? weaponPattern({ seal }) : undefined;
+  const blade = cells.category === "weapon" ? weaponReach({ category:"weapon", pattern, seal }) :
+    seal === "reach" || seal === "sweep" ? weaponReach({ category:"weapon", seal }) : undefined;
   const element = typeof cells.element === "string" && Object.hasOwn(ELEMENTS, cells.element)
     ? cells.element as keyof typeof ELEMENTS : undefined;
   const notes = [
-    blade && `<strong>${PATTERNS[blade]}　<small>▲ は自分</small></strong>`,
+    blade && `<strong>${blade.map(shape=>PATTERNS[shape]).join(" ＋ ")}　<small>▲ は自分</small></strong>`,
     seal && `<span>${SEAL_TEXT[seal]}</span>`,
     element && `<span>${ELEMENTS[element]}属性${cells.category === "herb" && cells.effect === "heal" ?
       " · 回復量は相性に左右されません" : " · " + relations(element, cells.category === "armor")}</span>`,

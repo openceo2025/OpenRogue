@@ -2,7 +2,7 @@ import { wearing } from "../core/armory";
 import { counter, inside, nextToDoor, priceTag } from "../core/market";
 import { positionsEqual } from "../core/geometry";
 import { itemDisplayName } from "../core/itemText";
-import { underfoot } from "../core/inventory";
+import { stackIndex, underfoot } from "../core/inventory";
 import type { GameSnapshot } from "../core/types";
 import type { ArtLibrary } from "./art";
 import { escapeHtml as h } from "./html";
@@ -45,14 +45,14 @@ export function marketField(s: GameSnapshot, library: ArtLibrary) {
   const stairs = s.onStairs && !j?.bossId ? action("descend", s.floor === s.floorCount ? "出る" : "降りる") : "";
   function strip(title: string, sub: string, buttons: string, art?: string) {
     return `<div class="market-strip">${art ? `<span class="field-icon">${library.spriteHtml(art, "item", 36)}</span>` : ""}
-      <div class="market-name"><strong>${h(title)}</strong><span>${h(sub)}</span></div>${buttons}</div>`;
+      ${floor && !hand ? '<button type="button" class="market-name" data-action="inspect-floor">' : '<div class="market-name">'}<strong>${h(title)}</strong><span>${h(sub)}</span>${floor && !hand ? '</button>' : '</div>'}${buttons}</div>`;
   }
   if (hand && tag) {
     return strip(
       hand.name + "　" + tag.price + "G",
       "手荷物 · 未精算",
       action("buy-hand", "買う", j!.gold < tag.price, true) +
-        action("bag-hand", "バッグ", full) +
+        action("bag-hand", "しまう", full) +
         action("return-hand", "戻す"),
       hand.artKey,
     );
@@ -104,28 +104,20 @@ export function marketField(s: GameSnapshot, library: ArtLibrary) {
       itemDisplayName(floor),
       full ? "バッグ満杯 · 持てます" : "足元の道具",
       action("lift", "持つ", false, true) +
-        action("inspect-floor", "詳細") +
-        (full ? action("bag", "バッグ") : action("pickup", "拾う")),
+        action("pickup", "拾う", full && stackIndex(s,floor)<0) +
+        action("use-floor", "使う", !!j?.form),
       item?.artKey,
     );
   }
   if (shop && counter(shop, p) && !s.onStairs) {
     const insideShop = inside(shop, p);
     const label = insideShop ? "道具屋" : "店の入口";
-    const note = insideShop ? "店主の向きは毎ターン抽選" : "値札に乗ると持ち上げられます";
+    const note = shop.staff.map(index=>j?.local[index]?.name).filter(Boolean).join("・");
     return strip(
       label + "　" + j!.gold + " G",
       note,
-      action("counter", "取引", false, true) + action("shop-help", "仕組み"),
+      action("counter", "取引", false, true),
     );
   }
   return "";
-}
-
-export function marketHelp() {
-  return `<div class="market-help"><h2>道具屋の歩き方</h2>
-    <p><b>値札の上で「持つ」</b>と、商品が頭上に。手がふさがっている間は攻撃できません。「拾う」でバッグに入れると店主が出口をふさぎます。店内で精算か返品を。</p>
-    <p>店主は毎ターン、上下左右のどれかを向きます。同じ方向を向くこともあります。店主の背後90度が死角です。複数いるときは全員の向きを読みましょう。</p>
-    <p>頭上に掲げたまま、ずっと死角を通って入口に出れば盗みは成功。店内で見つかれば購入か返品。未払いで無理に持ち出すと追われます。</p>
-    <div class="modal-actions">${action("close-modal", "戻る", false, true)}</div></div>`;
 }

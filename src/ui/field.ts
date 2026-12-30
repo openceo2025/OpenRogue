@@ -1,4 +1,4 @@
-import { attackCells, bears, covers, weaponPattern, wearing } from "../core/armory";
+import { attackCells, bears, covers, weaponReach, quarry, wearing } from "../core/armory";
 import { affinity, elementalDamage } from "../core/discovery";
 import type { Monster } from "../core/adventure";
 import { actionCount } from "../core/status";
@@ -44,8 +44,8 @@ function visibleStep(snapshot:GameSnapshot) {
 /** The reach overlay and enemy targeting must agree about fog, corners and doors. */
 export function attackPreview(snapshot:GameSnapshot, facing=snapshot.player.facing) {
   if (snapshot.journey?.hand || snapshot.journey?.form) return [];
-  const pattern=weaponPattern(snapshot.equipment.weapon);
-  if (pattern==="point") return [];
+  const pattern=weaponReach(snapshot.equipment.weapon);
+  if (pattern[0]==="point") return [];
   return attackCells(snapshot.player.position,facing,pattern,visibleStep(snapshot));
 }
 
@@ -76,7 +76,7 @@ export function contacts(snapshot: GameSnapshot, enemies: EnemyRows = new Map())
     if (!direction) continue;
     const distance = chebyshevDistance(player.position, enemy.position);
     const weapon=form?undefined:snapshot.equipment.weapon;
-    const pattern=weaponPattern(weapon);
+    const pattern=weaponReach(weapon);
     const reachable = enemy.blocks && distance<=2 && covers(pattern,player.position,direction,enemy.position,step);
     const row = enemies.get(enemy.definitionId);
     const incomingRatio = affinity(row?.monster?.element,transformed,snapshot.equipment.armor?.element);
@@ -87,10 +87,11 @@ export function contacts(snapshot: GameSnapshot, enemies: EnemyRows = new Map())
     const incoming = {min:hit(raw.min),max:hit(raw.max)};
     const guardBonus = snapshot.journey && row?.monster?.ability==="guard" && (enemy.sealedUntil??0)<snapshot.turn
       ? row.monster.power : 0;
-    const prey = weapon?.prey ? "enemy-"+String(weapon.prey).padStart(3,"0") : undefined;
-    const family = prey && enemies.get(prey)?.monster?.family;
-    const bonus = (row?.monster?.undead && bears(weapon,"undead")) ||
-      prey===enemy.definitionId || (family && family===row?.monster?.family);
+    const bonus = (row?.monster?.undead && bears(weapon,"undead")) || quarry(weapon).some(n => {
+      const prey = "enemy-"+String(n).padStart(3,"0");
+      const family = enemies.get(prey)?.monster?.family;
+      return prey===enemy.definitionId || (family && family===row?.monster?.family);
+    });
     const outgoingRatio = affinity(transformed?.element ?? snapshot.equipment.weapon?.element,row?.monster)*(bonus ? 2 : 1);
     const actions = actionCount(enemy, snapshot.turn);
     result.push({

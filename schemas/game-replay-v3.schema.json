@@ -41,6 +41,7 @@
         "fieldAt": { "type": "integer", "minimum": 0, "maximum": 100000 },
         "discoveryAt": { "type": "integer", "minimum": 0, "maximum": 100000 },
         "marketAt": { "type": "integer", "minimum": 0, "maximum": 100000 },
+        "phasesAt": { "type": "integer", "minimum": 0, "maximum": 100000 },
         "roomsAt": { "type": "integer", "minimum": 0, "maximum": 100000 },
         "kingdomAt": { "type": "integer", "minimum": 0, "maximum": 100000 },
         "count": { "type": "integer", "minimum": 0, "maximum": 100000 }
@@ -58,6 +59,15 @@
     "location": { "oneOf": [{ "$ref": "#/$defs/loose" }, { "enum": ["weapon", "armor"] }] },
     "command": {
       "oneOf": [
+        {
+          "type":"object", "additionalProperties":false, "required":["type","source","name"],
+          "properties": {
+            "type": { "const":"NameItem" },
+            "source": { "$ref":"#/$defs/loose" },
+            "index": { "type":"integer", "minimum":0, "maximum":7 },
+            "name": { "type":"string", "maxLength":16, "pattern":"^[^\\u0000-\\u001f\\u007f-\\u009f\\u2028-\\u202e\\u2066-\\u2069]*$" }
+          }
+        },
         {
           "type": "object", "additionalProperties": false, "required": ["type", "no"],
           "properties": { "type": { "const": "ChooseHero" }, "no": { "type": "integer", "minimum": 1, "maximum": 255 } }

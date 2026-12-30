@@ -9,6 +9,8 @@ import type { Drawing } from "../core/workbook/edit";
 import { recordId } from "../core/workbook/records";
 import { ArtLibrary } from "./art";
 import { escapeHtml as h } from "./hud";
+import { pictureHtml } from "./portrait";
+import { importPicture } from "./pictureImport";
 import { StudioArt } from "./studioArt";
 import { fieldValue, KINDS, optionList, recordForm, techniquePreview, updateField } from "./studioFields";
 import {emptyScore,readScore,type Score} from "../core/score";
@@ -339,7 +341,16 @@ export class Studio {
       <div class="st-edit-area">
       <div id="studio-fields">${recordForm(this.project, current.kind, current.cells)}</div>
       <section class="st-appearance" aria-label="見た目">
-        <header><h3>見た目</h3><small>色やコマはワークブックと共通</small></header>
+        <header><h3>詳細絵</h3><small>${current.kind==="player" ? "会話・図鑑" : current.kind==="enemy" ? "魔物の詳細・図鑑" : "道具の詳細・図鑑"}</small></header>
+        <div class="st-picture">
+          <div id="studio-picture"></div>
+          <div><button type="button" data-studio="picture-select">画像を選ぶ</button>
+            <input type="file" id="studio-picture-file" accept="image/png,image/jpeg,image/webp" hidden>
+            <button type="button" data-studio="picture-reset">標準に戻す</button>
+            <small>PNG・JPEG・WebP<br>画像は .fods に保存</small>
+          </div>
+        </div>
+        <header><h3>ドット絵</h3><small>マップ上の姿</small></header>
         <div class="st-art-picks">
           <label>見た目の元にする絵
             <select id="studio-art-source" data-studio-change="art">
@@ -355,6 +366,36 @@ export class Studio {
     </form>`;
     if (current.artOpen) this.renderArt();
     this.drawPortrait();
+    this.previewPicture();
+  }
+
+  private previewPicture(): void {
+    const host = this.dialog.querySelector<HTMLElement>("#studio-picture");
+    if (!host) return;
+    const {kind,number,picture} = this.current;
+    const id=recordId(kind,number);
+    const saved = this.project.content.catalog.pack.portraits?.[id];
+    const base = saved?.fallback ?? saved?.image;
+    const show = picture===undefined ? saved : picture===null ?
+      (base ? {image:base} : undefined) : {image:picture, fallback:base};
+    host.innerHTML = pictureHtml(show,"未設定");
+    const reset=this.dialog.querySelector<HTMLButtonElement>('[data-studio="picture-reset"]');
+    if (reset) reset.disabled = picture===null || (picture===undefined && !this.project.content.report.overrides.includes(id+"-portrait"));
+  }
+
+  private async readPicture(file: File) {
+    const editing=this.current;
+    this.importing=true;
+    try {
+      const picture = await importPicture(file);
+      if (editing!==this.current || !this.dialog.open) return;
+      this.current.picture=picture;
+      this.markDirty();
+      this.previewPicture();
+      this.announce({text:"詳細絵を読み込みました。保存すると工房の試遊と書き出しに反映されます。"});
+    } catch (error) {
+      if (editing===this.current) this.announce(this.errorNote(error));
+    } finally { this.importing=false; }
   }
 
   private renderArt(): void {
@@ -436,6 +477,16 @@ export class Studio {
     const button = (event.target as HTMLElement).closest<HTMLButtonElement>("button[data-studio]");
     if (!button || button.disabled || this.importing) return;
     const action = button.dataset.studio;
+    if (action==="picture-select") {
+      this.dialog.querySelector<HTMLInputElement>("#studio-picture-file")?.click();
+      return;
+    }
+    if (action==="picture-reset") {
+      this.current.picture=null;
+      this.markDirty();
+      this.previewPicture();
+      return;
+    }
     if (action==="preview-fx") {
       this.previewEffect();
       return;
@@ -529,6 +580,7 @@ export class Studio {
     const art = entity && this.project.content.catalog.pack.art[entity.artKey];
     this.current = {
       kind: source.kind, number: no, artSource: source.artSource, artOpen: false, added: true,
+      picture: this.project.content.catalog.pack.portraits?.[recordId(source.kind,source.number)]?.image,
       cells: { ...source.cells, name: `${String(source.cells.name ?? KINDS[source.kind]).slice(0, 53)}（コピー）` },
       drawing: source.drawing ? structuredClone(source.drawing) : art ? editableDrawing(art, this.project.palette) : undefined,
     };
@@ -590,6 +642,12 @@ export class Studio {
 
   private change(event: Event): void {
     const control = event.target;
+    if (control instanceof HTMLInputElement && control.id==="studio-picture-file") {
+      const file=control.files?.[0];
+      if (file && !this.importing) void this.readPicture(file);
+      control.value="";
+      return;
+    }
     if (control instanceof HTMLInputElement && control.id === "studio-import") {
       const file = control.files?.[0];
       if (file) void this.importFile(file);
@@ -667,7 +725,7 @@ export class Studio {
 
   private save(): boolean {
     const form = this.dialog.querySelector<HTMLFormElement>("#studio-edit-form");
-    if (!form?.reportValidity()) return false;
+    if (this.importing || !form?.reportValidity()) return false;
     if (!this.dirty) return true;
     try {
       const next = commitRecord(this.project, this.current);

@@ -57,8 +57,7 @@
 .merchant-question button:disabled {
   opacity: 0.53;
 }
-.modal-card.purchase-card,
-.modal-card.marketHelp-card {
+.modal-card.purchase-card {
   max-width: min(420px, 94vw);
 }
 .merchant-question header {
@@ -79,14 +78,12 @@
   line-height: 1.75;
   margin: 18px 0;
 }
-.merchant-question .modal-actions,
-.market-help .modal-actions {
+.merchant-question .modal-actions {
   display: flex;
   gap: 10px;
   justify-content: center;
 }
-.merchant-question .modal-actions button,
-.market-help .modal-actions button {
+.merchant-question .modal-actions button {
   border-radius: 8px;
   padding: 10px;
   min-height: 48px;
@@ -99,16 +96,19 @@
   border: 1px solid #526e89;
   color: #f0f4ff;
 }
-.market-help p {
-  color: #d5e2ee;
-  line-height: 1.78;
-  font-size: 14px;
-  margin: 12px 0;
+#field .market-strip button.market-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: stretch;
+  text-align: left;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
 }
-.market-help h2,
-.market-help b {
-  color: #ffdd97;
-}
+#field .market-strip button.market-name:focus-visible { outline: 2px solid #ffda85; }
+
 [data-action="foot-mode"][aria-pressed="true"] {
   color: #ffdf94;
 }

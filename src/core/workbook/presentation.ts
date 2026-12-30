@@ -15,6 +15,7 @@ import {
   LIST_SHEETS,
   MAP_GENERATORS,
   PALETTE_SHEET,
+  PORTRAITS_SHEET,
 } from "./records";
 
 export interface PresentationOptions {
@@ -197,7 +198,7 @@ function sheetType(name: string): SheetType {
   if (lower === GAME_SHEET) return "fields";
   if (lower === FLOORS_SHEET) return "floors";
   if (lower === PALETTE_SHEET) return "palette";
-  if (Object.values(LIST_SHEETS).includes(lower)) return "list";
+  if (lower === PORTRAITS_SHEET || Object.values(LIST_SHEETS).includes(lower)) return "list";
   if (/^map[-_ ]?\d+$/.test(lower)) return "grid";
   if (ART_KINDS.some((kind) => lower === artSheetName(kind) || new RegExp(`^${kind}-art[-_ ]?\\d+$`).test(lower))) return "art";
   return "note";
@@ -270,10 +271,10 @@ function frozenPanes(sheets: Sheet[]): string {
     `<config:config-item config:name="PositionTop" config:type="int">0</config:config-item>` +
     `<config:config-item config:name="PositionBottom" config:type="int">1</config:config-item>` +
     `</config:config-item-map-entry>`;
-  const frozen = new Set([...Object.values(LIST_SHEETS), FLOORS_SHEET, PALETTE_SHEET]);
+  const frozen = new Set([...Object.values(LIST_SHEETS), FLOORS_SHEET, PALETTE_SHEET, PORTRAITS_SHEET]);
   const tables = sheets
     .filter((sheet) => frozen.has(sheet.name.trim().toLowerCase()))
-    .map((sheet) => entry(sheet.name, sheet.name.trim().toLowerCase() === PALETTE_SHEET ? 0 : 2))
+    .map((sheet) => entry(sheet.name, [PALETTE_SHEET, PORTRAITS_SHEET].includes(sheet.name.trim().toLowerCase()) ? 0 : 2))
     .join("");
   const active = sheets.find((sheet) => sheet.name.trim().toLowerCase() === "readme")?.name ?? sheets[0]?.name ?? "";
   return (

@@ -3,20 +3,61 @@ import { decodeCommands } from "../core/commandCode";
 import { weaponPattern } from "../core/armory";
 import type { ContentCatalog } from "../core/content";
 import { slotOfIndex, underfoot } from "../core/inventory";
-import { priceTag } from "../core/market";
+import { counter, priceTag } from "../core/market";
 import { nearCache, neighbors } from "./kingdom";
 
 export const SHOP_TRIAL_SEED = 1383;
+export const APPRAISAL_TRIAL_SEED = 16;
+const QUIVER_TRIAL_SEED = 3;
+
+export function trialSeed(at: string | null): string {
+  if (at === "appraise") return String(APPRAISAL_TRIAL_SEED);
+  if (at === "dungeon") return String(SHOP_TRIAL_SEED);
+  if (at === "forge") return "1";
+  if (at === "quiver") return String(QUIVER_TRIAL_SEED);
+  return "";
+}
 
 /** These short demonstrations take the same steps as a player. An edited map
  * or inventory may invalidate a route. In that case leave the original trial
  * at its own start. Never accept an arbitrary command sequence from a link. */
 export function trialStart(catalog: ContentCatalog, id: string, seed: number, hero: number | undefined, at: string) {
+  if (id === "scenario-004" && at === "quiver" && seed === QUIVER_TRIAL_SEED && !hero) {
+    // Pick up a quiver, then arrows. Combat can be tested on the adjacent enemies.
+    const run = new GameEngine(catalog, id, { seed });
+    for (const c of decodeCommands("1:V00022222>22222>21122666"+"6".repeat(14)+"3")) {
+      if (run.dispatch(c).snapshot.status !== "playing") return;
+    }
+    const bag = run.snapshot().inventory;
+    return bag.some(i => i.storage === "arrows") && bag.some(i => i.category === "ammo") ? run : undefined;
+  }
+  if (id === "scenario-004" && at === "appraise" && seed === APPRAISAL_TRIAL_SEED && !hero) {
+    const run = new GameEngine(catalog, id, { seed });
+    // Find a scroll on the way to the first forest shop.
+    for (const c of decodeCommands("1:V00022222>22222>6669211222633332221>211444222")) {
+      if (run.dispatch(c).snapshot.status !== "playing") return;
+    }
+    const s = run.snapshot();
+    return s.floor === 4 && s.journey?.shop && counter(s.journey.shop, s.player.position) &&
+      !s.journey.debt && s.inventory.some(item => item.unknown) ? run : undefined;
+  }
+  if (id === "scenario-003" && at === "forge") {
+    const run = new GameEngine(catalog, id, { seed });
+    for (const c of decodeCommands("1:44466666642264444444")) {
+      if (run.dispatch(c).snapshot.status !== "playing") return;
+    }
+    const s = run.snapshot();
+    const i = s.inventory.findIndex(item => weaponPattern(item) === "spear");
+    if (i < 0 || !s.inventory.some(item => item.effect?.type === "fuse") ||
+      !s.inventory.some(item => weaponPattern(item) === "circle")) return;
+    const ready = run.dispatch({ type: "UseItem", slot: slotOfIndex(s, i) }).snapshot;
+    return ready.status === "playing" && weaponPattern(ready.equipment.weapon) === "spear" ? run : undefined;
+  }
   if (id === "scenario-004" && at === "dungeon" && seed === SHOP_TRIAL_SEED && !hero) {
     // Speak to the king, cross the town and walk through the forest to the
     // bread display in a normal generated room. Never inject a custom map.
     const run = new GameEngine(catalog, id, { seed });
-    const route = "1:V00022222>22222>44144484444444122222222222>9888888";
+    const route = "1:V00022222>22222>44144484444444122222222222>98888888" + "w".repeat(31);
     for (const command of decodeCommands(route)) {
       if (run.dispatch(command).snapshot.status !== "playing") return;
     }
@@ -38,7 +79,11 @@ export function trialStart(catalog: ContentCatalog, id: string, seed: number, he
     if (town.status !== "playing" || town.floor !== 2 || !town.journey?.area.peace) return;
     if (at === "shop") {
       run.movePlayer("north");
-      const s = run.movePlayer("north").snapshot;
+      run.movePlayer("north");
+      run.movePlayer("north");
+      // The aisle now takes a second step. Begin with two consecutive blind turns.
+      for (let i = 0; i < 9; ++i) run.wait();
+      const s = run.snapshot();
       return priceTag(s.journey, underfoot(s)) ? run : undefined;
     }
     if (town.journey.lockpick) run.movePlayer("southeast");

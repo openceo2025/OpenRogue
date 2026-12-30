@@ -1,3 +1,4 @@
+import { readProgram, type Clause } from "./adventure";
 import type { Direction, ItemProperties, Position, InventoryItem, Equipment } from "./types";
 import { DIRECTION_DELTAS, positionsEqual } from "./geometry";
 
@@ -16,22 +17,79 @@ export function weaponPattern(item?: Pick<ItemProperties, "pattern" | "seal" | "
   return shape === "reach" ? "spear" : shape === "sweep" ? "fan" : (item?.pattern ?? "point");
 }
 
+export type Reach = Pattern | readonly Pattern[];
+
+export function seals(item?: Pick<ItemProperties, "seal" | "etched" | "inlays">): Seal[] {
+  return [...new Set([item?.seal, item?.etched, ...(item?.inlays ?? [])].filter((k): k is Seal => !!k))];
+}
+
+/** Union of directions, not a multiplier: a spear adds its far tip only. */
+export function weaponReach(item?: ItemProperties): Pattern[] {
+  const set = new Set<Pattern>([item?.pattern ?? "point", ...(item?.patterns ?? [])]);
+  if (bears(item, "reach")) set.add("spear");
+  if (bears(item, "sweep")) set.add("fan");
+  if (set.size > 1) set.delete("point");
+  return [...set];
+}
+
+export function techniques(item: Pick<ItemProperties,"program"|"techniques">): Clause[] {
+  const blocks = item.program ? readProgram(item.program) : [];
+  return item.techniques ? blocks.concat(item.techniques.flatMap(readProgram)) : blocks;
+}
+
+export function quarry(item?: ItemProperties) {
+  return item?.prey ? [item.prey, ...(item.morePrey ?? [])] : [];
+}
+
+export function engrave(item: ItemProperties, seal: Seal, replace = false) {
+  if (!replace && item.etched && item.etched !== seal && item.etched !== item.seal) {
+    item.inlays = [...new Set([...(item.inlays ?? []), item.etched])].filter(k => k !== seal);
+    if (!item.inlays.length) delete item.inlays;
+  }
+  item.etched = seal;
+}
+
+/** The preview and the engine use exactly the same recipe. Only merge distinct,
+ * workbook-validated effects. No item references or nested programs are retained. */
+export function forge(base: InventoryItem, material: InventoryItem, plus: number): InventoryItem {
+  const result = { ...base, plus };
+  for (const mark of seals(material)) {
+    if (!bears(result, mark)) engrave(result, mark);
+  }
+  if (base.category === "weapon") {
+    const shapes = [...new Set([...weaponReach(base), ...weaponReach(material)])]
+      .filter(p => p !== "point" && p !== base.pattern);
+    if (shapes.length) result.patterns = shapes;
+    if ((material.critical ?? 0) > (base.critical ?? 0)) result.critical = material.critical;
+    const prey = [...new Set([...quarry(base), ...quarry(material)])];
+    if (prey.length) result.prey = prey[0];
+    if (prey.length > 1) result.morePrey = prey.slice(1);
+  }
+  if (!base.element && material.element) result.element = material.element;
+  const code = (c: Clause) => [c.trigger,c.target,c.verb,c.value,c.chance].join("/");
+  const known = new Set(techniques(base).map(code));
+  const additions = [...new Set(techniques(material).map(code))].filter(c => !known.has(c));
+  if (additions.length) result.techniques = [...(base.techniques ?? []), ...additions];
+  return result;
+}
+
 /** Each ray is traced independently. The spear can pierce a body but never a wall or a blocked corner. */
 export function attackCells(
   from: Position,
   facing: Direction,
-  pattern: Pattern,
+  pattern: Reach,
   step: (a: Position, b: Position) => boolean,
 ) {
-  const rays =
-    pattern === "fan" ? [0, -1, 1] : pattern === "twin" ? [0, 4] : pattern === "circle" ? [0, 1, 2, 3, 4, 5, 6, 7] : [0];
+  const shapes = typeof pattern === "string" ? [pattern] : pattern;
+  const rays = new Set(shapes.flatMap(p =>
+    p === "fan" ? [0, 7, 1] : p === "twin" ? [0, 4] : p === "circle" ? [0, 1, 2, 3, 4, 5, 6, 7] : [0]));
   const index = CLOCKWISE.indexOf(facing);
   const cells: { at: Position; direction: Direction }[] = [];
   for (const offset of rays) {
     const direction = CLOCKWISE[(index + offset + 8) % 8];
     const d = DIRECTION_DELTAS[direction];
     let last = from;
-    for (let n = 0; n < (pattern === "spear" ? 2 : 1); n++) {
+    for (let n = 0; n < (offset === 0 && shapes.includes("spear") ? 2 : 1); n++) {
       const at = { x: last.x + d.x, y: last.y + d.y };
       if (!step(last, at)) break;
       cells.push({ at, direction });
@@ -42,7 +100,7 @@ export function attackCells(
 }
 
 export function covers(
-  pattern: Pattern,
+  pattern: Reach,
   from: Position,
   facing: Direction,
   at: Position,
@@ -112,8 +170,8 @@ export const SEAL_TEXT: Record<Seal, string> = {
   flight: "足元の罠を踏まずに通れる。",
 };
 
-export function bears(item: Pick<ItemProperties, "seal" | "etched"> | undefined, seal: Seal) {
-  return item?.seal === seal || item?.etched === seal;
+export function bears(item: Pick<ItemProperties, "seal" | "etched" | "inlays"> | undefined, seal: Seal) {
+  return item?.seal === seal || item?.etched === seal || !!item?.inlays?.includes(seal);
 }
 
 export function wearing(

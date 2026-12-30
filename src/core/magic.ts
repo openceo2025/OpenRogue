@@ -1,5 +1,5 @@
 import type { Clause } from "./adventure";
-import { wearing } from "./armory";
+import { engrave, quarry, wearing } from "./armory";
 import type { EntityInstance, InventoryItem } from "./types";
 import type { World } from "./expedition";
 import { idOf, journey } from "./expedition";
@@ -87,7 +87,12 @@ export function spell(w: World, item: InventoryItem, actor: EntityInstance, c: C
       const target = w.step(player.position, front) && w.blocker(front);
       if (!weapon || !target || !target.definitionId.startsWith("enemy-"))
         return say("武器を装備し、魔物と向かい合う必要がある。");
-      weapon.prey = Number(target.definitionId.slice(-3));
+      const no = Number(target.definitionId.slice(-3));
+      if (w.beforeFolio) weapon.prey = no;
+      else if (!quarry(weapon).some(prey => sameFamily(w,prey,target))) {
+        if (!weapon.prey) weapon.prey = no;
+        else (weapon.morePrey ??= []).push(no);
+      }
       return say(
         weapon.name +
           "に" +
@@ -161,7 +166,7 @@ export function spell(w: World, item: InventoryItem, actor: EntityInstance, c: C
       return say("手が輝き始めた。次に攻撃を当てると混乱させる。");
     case "proof":
       if (!armor) return say("盾を装備していない。");
-      armor.etched = "ward";
+      engrave(armor, "ward", w.beforeFolio);
       return say(armor.name + "に防錆の印を刻んだ。");
     case "recharge": {
       let count = 0;

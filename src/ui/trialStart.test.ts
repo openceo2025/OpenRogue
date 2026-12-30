@@ -5,7 +5,7 @@ import { underfoot } from "../core/inventory";
 import { GameEngine } from "../core/GameEngine";
 import { attackPreview } from "./field";
 import { CLOCKWISE } from "../core/armory";
-import { trialStart, SHOP_TRIAL_SEED } from "./trialStart";
+import { trialStart, trialSeed, SHOP_TRIAL_SEED } from "./trialStart";
 
 let catalog: ContentCatalog;
 const court = "scenario-004",
@@ -20,6 +20,22 @@ beforeAll(() => {
 }, 20_000);
 
 describe("shortcuts for phone trials", () => {
+  it("finds an unidentified scroll at the counter and gathers weapons for fusion using regular inputs", () => {
+    const shop = trialStart(catalog, court, Number(trialSeed("appraise")), undefined, "appraise")!;
+    const forge = trialStart(catalog, practice, Number(trialSeed("forge")), undefined, "forge")!;
+    expect(shop.snapshot().journey?.gold).toBe(180);
+    expect(shop.snapshot().inventory[1]).toMatchObject({ unknown: true, definitionId: "item-125" });
+    expect(forge.snapshot().equipment.weapon?.name).toBe("旅立ちの槍");
+    expect(forge.snapshot().inventory.filter(item => item.effect?.type === "fuse")).toHaveLength(2);
+    expect(forge.snapshot().inventory.some(item => item.name === "炎輪の大剣")).toBe(true);
+    const quiver = trialStart(catalog, court, Number(trialSeed("quiver")), undefined, "quiver")!;
+    expect(quiver.snapshot().inventory[1]).toMatchObject({ storage: "arrows", fuel: 3, effect: { amount: 3 } });
+    expect(quiver.snapshot().inventory[2].category).toBe("ammo");
+    for (const trial of [shop, forge, quiver])
+      expect(GameEngine.restore(catalog, trial.serialize()).snapshot()).toEqual(trial.snapshot());
+    expect(trialStart(catalog, court, 3, undefined, "appraise")).toBeUndefined();
+  });
+
   it("visits a real forest room, with one way out for the hand and an immediate bill for the bag", () => {
     const start = () => trialStart(catalog, court, SHOP_TRIAL_SEED, undefined, "dungeon")!;
     const run = start();
@@ -32,6 +48,7 @@ describe("shortcuts for phone trials", () => {
     expect(room.goods).toHaveLength(8);
     expect(room.goods.every((g) => s.visible[g.y][g.x] === "1")).toBe(true);
     expect(run.dispatch({ type: "Lift" }).snapshot.journey!.shop!.question).toBeUndefined();
+    expect(run.movePlayer("south").snapshot.journey!.thefts).toBeUndefined();
     expect(run.movePlayer("south").snapshot.journey).toMatchObject({ thefts: 1, hand: { name: "パン" } });
     const shopper = start();
     const billed = shopper.dispatch({ type: "PickUp" }).snapshot.journey!;
@@ -46,9 +63,11 @@ describe("shortcuts for phone trials", () => {
     const a = start();
     expect(underfoot(a.snapshot())?.name).toBe("パン");
     a.dispatch({ type: "Lift" });
+    expect(a.movePlayer("south").snapshot.journey!.thefts).toBeUndefined();
     expect(a.movePlayer("south").snapshot.journey).toMatchObject({ thefts: 1, gold: 180, hand: { name: "パン" } });
     const b = start();
     b.dispatch({ type: "Lift" });
+    expect(b.wait().snapshot.journey?.shop?.question).toBeUndefined();
     expect(b.wait().snapshot.journey?.shop?.question).toBe(true);
     expect(underfoot(b.dispatch({ type: "ReturnHand" }).snapshot)?.name).toBe("パン");
     expect(start().dispatch({ type: "PickUp" }).snapshot.journey?.debt).toBe(20);

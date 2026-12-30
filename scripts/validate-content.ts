@@ -1,6 +1,7 @@
 import { access, readFile } from "node:fs/promises";
 import { dirname, join, relative, resolve } from "node:path";
 import { loadGameContent } from "../src/core/content";
+import { ATLAS_CELL } from "../src/core/portraits";
 import type { AssetSource } from "../src/core/types";
 import { WorkbookParseError } from "../src/core/workbook/fods";
 import { DefaultWorkbookError, formatWorkbookIssue, type WorkbookSource } from "../src/core/workbook/resolve";
@@ -51,6 +52,21 @@ try {
   }
 
   let problems = 0;
+  const pictures = Object.values(pack.portraits ?? {});
+  const atlases = new Set(pictures.flatMap(row => [row.image, row.fallback])
+    .filter((key): key is string => !!key && ATLAS_CELL.test(key)).map(key => key.split(":")[0]));
+  for (const atlas of atlases) {
+    const path = join(dirname(defaultPath),"assets","portraits",atlas+".webp");
+    try {
+      const b = await readFile(path);
+      if (b.toString("ascii",0,4)!=="RIFF" || b.toString("ascii",8,12)!=="WEBP" || b.readUInt32LE(4)+8!==b.length)
+        throw new Error("damaged image");
+    } catch {
+      console.log("MISSING OR INVALID PICTURE " + display(path));
+      problems++;
+    }
+  }
+  if (pictures.length) console.log("Detail pictures: " + count(pictures.length,"record") + ", " + count(atlases.size,"atlas","atlases") + ".");
   for (const fallback of report.fallbacks) {
     console.log(`\nDEFAULT DATA USED for ${fallback.id} because sheet "${fallback.sheet}" has problems:`);
     for (const issue of fallback.issues) {

@@ -128,7 +128,35 @@ export class Discoveries {
 
   appearance(state: SerializableGameState, id: string) {
     if (!this.looks.has(id) || state.identified?.includes(id)) return;
-    return this.looks.get(id);
+    const look = this.looks.get(id)!;
+    const name = state.nicknames?.[id];
+    return name ? { ...look, name: "？" + name } : look;
+  }
+
+  private updateCopies(state: SerializableGameState, id: string, look: Appearance) {
+    const update = (item: Physical) => {
+      if (item.definitionId === id) Object.assign(item, look);
+      const props = "position" in item ? item.item : item;
+      props?.contents?.forEach(update);
+    };
+    state.entities.forEach(update);
+    state.inventory.forEach(update);
+    if (state.journey?.stolen) update(state.journey.stolen.item);
+    if (state.journey?.hand) update(state.journey.hand);
+  }
+
+  private forgetName(state: SerializableGameState, id: string) {
+    if (!state.nicknames) return;
+    delete state.nicknames[id];
+    if (!Object.keys(state.nicknames).length) delete state.nicknames;
+  }
+
+  nameItem(state: SerializableGameState, id: string, name: string) {
+    if (!this.appearance(state,id) || (state.nicknames?.[id] ?? "") === name) return false;
+    if (name) (state.nicknames ??= {})[id] = name;
+    else this.forgetName(state,id);
+    this.updateCopies(state,id,this.appearance(state,id)!);
+    return true;
   }
 
   /** Keep the spell and price on the authoritative item. A snapshot contains only usable hints. */
@@ -140,6 +168,7 @@ export class Discoveries {
     if (appearance) {
       Object.assign(item, appearance);
       const masked: ItemProperties = { category: data.category, group: data.group, unknown: true, price: data.price };
+      if (state.nicknames?.[item.definitionId]) masked.alias = this.looks.get(item.definitionId)?.name;
       if (onFloor) item.item = masked;
       else {
         const { id, definitionId, plus } = item;
@@ -155,18 +184,8 @@ export class Discoveries {
     const row = this.catalog.entities.get(id);
     if (!alias || !row?.item) return;
     (state.identified ??= []).push(id);
-    const reveal = (item: Physical) => {
-      if (item.definitionId === id) {
-        item.name = row.name;
-        item.artKey = row.artKey;
-      }
-      const props = "position" in item ? item.item : item;
-      props?.contents?.forEach(reveal);
-    };
-    state.entities.forEach(reveal);
-    state.inventory.forEach(reveal);
-    if (state.journey?.stolen) reveal(state.journey.stolen.item);
-    if (state.journey?.hand) reveal(state.journey.hand);
+    this.updateCopies(state,id,{name:row.name,artKey:row.artKey});
+    this.forgetName(state,id);
     return { from: alias.name, to: row.name, artKey: row.artKey };
   }
 }

@@ -250,6 +250,7 @@ export interface ContentPack {
   audio: Record<string, AssetSource>;
   /** Pixel art by art key. Records drawn without art have no entry and use placeholder art. */
   art: Record<string, PixelArt>;
+  portraits?: Record<string, import("./portraits").Portrait>;
   tiles: TileDefinition[];
   entities: EntityDefinition[];
   maps: MapDefinition[];

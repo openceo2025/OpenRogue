@@ -1,5 +1,5 @@
 import type { Stall } from "./adventure";
-import { positionsEqual } from "./geometry";
+import { chebyshevDistance, positionsEqual } from "./geometry";
 import { generateRoomsMap } from "./mapGenerator";
 import { deriveSeed } from "./seededRandom";
 import type { FloorMap, MapRoom, Position, RoomsMapDefinition } from "./types";
@@ -72,10 +72,9 @@ export function fixedShopRoom(map: FloorMap, open: Passable, free: Passable, rea
   }
 }
 
-/** Rotate the shop from its threshold. Keep a clear first row between the two
- * walls, with the principal keeper one tile back. Narrow rooms use free cells
- * in order of distance from the preferred display. */
-export function shopLayout(r: Stall) {
+/** The threshold and the three walkable neighbours inside it are not shelves.
+ * Only historical runs may pick up a displayed item one step from the exit. */
+export function shopLayout(r: Stall, legacy = false) {
   const dx = Number(r.door.x < r.x) - Number(r.door.x >= r.x + r.width);
   const dy = Number(r.door.y < r.y) - Number(r.door.y >= r.y + r.height);
   const cells: Position[] = [];
@@ -88,7 +87,17 @@ export function shopLayout(r: Stall) {
     for (let i = 1; i < cells.length; i++) if (distance(cells[i]) < distance(cells[best])) best = i;
     return cells.splice(best, 1)[0];
   };
-  const posts = [take(2, 0), take(3, 1)];
-  const shelves = [take(1, -2), take(1, 2), take(2, -2), take(1, 0), take(2, 2), take(3, -2), take(3, 2), take(4, 0)];
+  if (legacy) return {
+    posts: [take(2, 0), take(3, 1)],
+    shelves: [take(1, -2), take(1, 2), take(2, -2), take(1, 0), take(2, 2), take(3, -2), take(3, 2), take(4, 0)],
+  };
+  // In the smallest legal room (12 cells), one assistant can stand beside
+  // the aisle so the other nine cells still fit a keeper and eight wares.
+  const posts = [take(3, 0), cells.length < 12 ? take(1, 1) : take(3, 1)];
+  for (let i = cells.length - 1; i >= 0; --i) {
+    if (chebyshevDistance(cells[i], r.door) <= 1) cells.splice(i, 1);
+  }
+  const middle = take(2, 0);
+  const shelves = [take(1, -2), take(1, 2), take(2, -2), middle, take(2, 2), take(3, -2), take(3, 2), take(4, 0)];
   return { posts, shelves };
 }

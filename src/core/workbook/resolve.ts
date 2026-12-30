@@ -135,6 +135,13 @@ export function resolveWorkbooks(defaults: WorkbookSource, override?: WorkbookSo
   }
   const numbers = numberSets(defaultUnits);
   for (const unit of defaultUnits.values()) fatal.push(...unitIssues(unit, numbers));
+  const portraits: NonNullable<ContentPack["portraits"]> = {};
+  for (const row of defaultBook.portraits) {
+    if (!defaultUnits.has(row.slot)) fatal.push({workbook: defaults.source, sheet: row.sheetName, cell: row.cell,
+      message: "This portrait has no matching entity.", suggestion: "Use an existing record number."});
+    fatal.push(...row.issues.map(issue => ({ workbook: defaults.source, sheet: row.sheetName, ...issue })));
+    portraits[row.slot] = {image: row.image};
+  }
   const defaultPalette = new Map<string, string>();
   for (const row of defaultBook.palette) {
     if (row.issues.length > 0) fatal.push(...row.issues.map((issue) => ({ workbook: defaults.source, sheet: row.sheetName, ...issue })));
@@ -165,6 +172,7 @@ export function resolveWorkbooks(defaults: WorkbookSource, override?: WorkbookSo
   const candidates: Units = new Map();
   const palette = new Map(defaultPalette);
   const paletteOverrides: string[] = [];
+  const pictureOverrides: string[] = [];
   if (override) {
     const book = readOverride(override, warnings);
     if (book) {
@@ -185,6 +193,21 @@ export function resolveWorkbooks(defaults: WorkbookSource, override?: WorkbookSo
         const issues = unitIssues(unit, numbers);
         if (issues.length > 0) addFallback(fallbacks, unit, issues);
         else candidates.set(unit.id, unit);
+      }
+      for (const row of book.portraits) {
+        const id = row.slot + "-portrait";
+        const sheet = row.sheetName;
+        const workbook = override.source;
+        const fallback = portraits[row.slot]?.image;
+        if (!defaultUnits.has(row.slot)) {
+          warnings.push({workbook, sheet, cell: row.cell, message: "This portrait has no matching entity.",
+            suggestion: "Use an existing record number."});
+        } else if (row.issues.length) {
+          addFallback(fallbacks, { id, sheetName: sheet }, row.issues.map(issue => ({ workbook, sheet, ...issue })));
+        } else {
+          portraits[row.slot] = {image: row.image, ...(fallback && {fallback})};
+          pictureOverrides.push(id);
+        }
       }
       for (const row of book.palette) {
         if (row.issues.length > 0) {
@@ -242,9 +265,11 @@ export function resolveWorkbooks(defaults: WorkbookSource, override?: WorkbookSo
   const overrides = [
     ...[...selection].filter(([id, unit]) => unit !== defaultUnits.get(id)).map(([id]) => id),
     ...paletteOverrides,
+    ...pictureOverrides,
   ].sort();
   return {
-    pack: buildPack(selection, defaultUnits, palette, defaults.baseUrl, override?.baseUrl ?? defaults.baseUrl),
+    pack: { ...buildPack(selection, defaultUnits, palette, defaults.baseUrl, override?.baseUrl ?? defaults.baseUrl),
+      ...(Object.keys(portraits).length && {portraits}) },
     report: {
       overrides,
       fallbacks: [...fallbacks.values()].sort((left, right) => left.id.localeCompare(right.id)),

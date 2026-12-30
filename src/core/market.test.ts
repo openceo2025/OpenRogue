@@ -1,6 +1,8 @@
+import { bears, weaponReach, attackCells } from "./armory";
 import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
 import { GameEngine } from "./GameEngine";
+import { PlaytestBot } from "./playtestBot";
 import { ContentCatalog, loadGameContent } from "./content";
 import { decodeCommands, encodeCommands } from "./commandCode";
 import { parseGameReplay } from "./gameSerialization";
@@ -10,7 +12,7 @@ import type { EntityDefinition, FloorDefinition, Position } from "./types";
 import { behind, inside, unseen, priceTag, lockedAway } from "./market";
 import { HAND_COMMANDS } from "./gameProtocol";
 import { ELEMENT_KEYS } from "./elements";
-import { DISCOVERY, MARKET, ROOMS, PHASES } from "./priorRules";
+import { DISCOVERY, MARKET, ROOMS, PHASES, FOLIO } from "./priorRules";
 import { contentHash } from "./gameSerialization";
 import { rarity, localShare } from "./rarity";
 import { positionsEqual, reachableCells } from "./geometry";
@@ -112,7 +114,101 @@ function run(code: string, seed = 1, c = catalog) {
   return engine;
 }
 const court = "H03V00022222>";
-const loaf = court + "88";
+const loaf = court + "888" + "w".repeat(9);
+describe("friendly fire and forged equipment", () => {
+  it("a direct hit, arrow or offensive spell turns the whole floor, including staff. Healing and missed swings do not", () => {
+    for (const attack of ["a","f0","u0"]) {
+      const c = room({floor:{npc:199,npc2:202,peace:true,shop:195,assistant:196},gift:attack==="u0"?147:26});
+      const g = run("t8",1,c);
+      expect(g.snapshot().journey?.people).toHaveLength(4);
+      const shot = g.dispatch(decodeCommands("1:"+attack)[0]);
+      expect(shot.events.some(e=>e.type==="DamageDealt" && e.attackerId===shot.snapshot.player.id)).toBe(true);
+      const s=shot.snapshot;
+      expect(s.journey?.people).toHaveLength(0);
+      expect(s.journey?.shop).toBeUndefined();
+      expect(s.journey?.wanted).toBe(true);
+      expect(s.entities.filter(e=>e.kind==="enemy" && e.definitionId.startsWith("player-"))).toHaveLength(4);
+      expect(s.entities.find(e=>e.definitionId==="player-195")).toMatchObject({speed:2,ai:"chaser"});
+      expect(g.dispatch({type:"Visit",action:"talk",index:0,slot:0}).events[0].type).toBe("CommandIgnored");
+      reload(g,c);
+    }
+    const safe = room({floor:{npc:201,npc2:202,peace:true},gift:1});
+    const heal = run("t2at8f0",1,safe);
+    expect(heal.snapshot().journey?.people).toHaveLength(2);
+    expect(heal.snapshot().journey?.wanted).toBeFalsy();
+    reload(heal,safe);
+  });
+
+  it("keeps the playtest bot from shooting a resident or swinging through one at a distant monster", () => {
+    for (const gift of [26,147]) {
+      const c = room({floor:{npc:199},gift,weapon:37,enemies:[[1,6,3],[1,9,5]]});
+      const s = run("t8",1,c).snapshot();
+      Object.assign(s.journey!.people[0],{x:6,y:4});
+      expect(new PlaytestBot(c,"tile-003").choose(s)).toEqual({type:"Turn",direction:"east"});
+    }
+  });
+
+  it("allows an adjacent guard to be hit even after closing the exit on an unpaid purchase", () => {
+    const g=run(loaf+"p2t2");
+    const before=g.snapshot();
+    expect(before.journey?.debt).toBe(20);
+    const shot=g.attack();
+    expect(shot.snapshot.journey?.shop).toBeUndefined();
+    expect(shot.snapshot.journey?.debt).toBeUndefined();
+    expect(shot.snapshot.journey?.people).toHaveLength(0);
+    expect(shot.snapshot.entities.find(e=>e.definitionId==="player-195")?.stats?.hp).toBeLessThan(320);
+    expect(shot.snapshot.entities.some(e=>e.definitionId==="player-195"&&e.kind==="enemy")).toBe(true);
+    reload(g);
+  });
+
+  it("restores the next floor's normal residents after the court turns hostile", () => {
+    const game = run("H03V000t8a");
+    expect(game.snapshot().journey?.wanted).toBe(true);
+    for (const cmd of decodeCommands("1:22222>")) game.dispatch(cmd);
+    const next = game.snapshot();
+    expect(next.floor).toBe(2);
+    expect(next.journey?.wanted).toBeUndefined();
+    expect(next.journey?.people.map(p=>p.no)).toContain(195);
+    expect(next.entities.some(a=>a.kind==="enemy" && a.definitionId.startsWith("player-"))).toBe(false);
+    reload(game);
+  });
+
+  it("keeps shield marks and guard spells after fusion, repeated imprints and reload", () => {
+    const c = room({armor:60,gift:35,items:[[64,7,5],[205,8,5],[206,9,5],[205,10,5]]});
+    const g = run("6666",1,c);
+    g.dispatch({type:"FuseItems",tool:0,target:"armor",material:1});
+    for (let i=0;i<3;i++) g.dispatch({type:"ImproveItem",tool:0,target:"armor"});
+    const armor=reload(g,c).snapshot().equipment.armor!;
+    expect(armor.program).toBe("guard/attacker/slow/3/15");
+    expect(armor.techniques).toEqual(["guard/self/heal/2/22"]);
+    for (const mark of ["anchor","reflect","thorns","sturdy"] as const) expect(bears(armor,mark)).toBe(true);
+    expect(new Set([armor.seal,armor.etched,...(armor.inlays??[])])).toHaveProperty("size",4);
+  });
+
+  it("combines the reach, active powers and distinct markings of multiple bases without hitting a cell twice", () => {
+    const c=room({weapon:37,gift:35,items:[[42,7,5],[35,8,5],[38,9,5],[35,10,5],[12,11,5]]});
+    const g=run("66666",1,c);
+    for (let i=0;i<3;i++)g.dispatch({type:"FuseItems",tool:0,target:"weapon",material:1});
+    const weapon=g.snapshot().equipment.weapon!;
+    expect(weapon.name).toBe("旅立ちの槍");
+    expect(weapon.techniques).toContain("hit/front/slow/3/15");
+    expect(bears(weapon,"butcher")).toBe(true);
+    expect(bears(weapon,"true")).toBe(true);
+    const shapes=weaponReach(weapon);
+    expect(shapes).toContain("spear");
+    expect(shapes).toContain("circle");
+    const cells=attackCells({x:4,y:4},"north",shapes,()=>true);
+    expect(new Set(cells.map(p=>p.at.x+","+p.at.y)).size).toBe(9);
+    expect(cells).toHaveLength(9);
+    const combined = attackCells({x:4,y:4},"north",[...shapes,"fan","twin"],()=>true);
+    expect(combined).toHaveLength(9);
+    expect(cells[1].at).toEqual({x:4,y:2});
+    weapon.patterns!.length=0;
+    expect(weaponReach(g.snapshot().equipment.weapon)).toContain("circle");
+    reload(g,c);
+  });
+});
+
 describe("the hands and the floor", () => {
   it("adds one temporary place even with a full bag, exchanges, sets down and throws from it", () => {
     const c = room({
@@ -186,7 +282,7 @@ describe("the hands and the floor", () => {
   it("encodes every hand action unambiguously, including over the 0.18 boundary", () => {
     const commands = HAND_COMMANDS.map((type) => ({ type }));
     expect(decodeCommands(encodeCommands(commands))).toEqual(commands);
-    expect(contentHash(catalog.pack)).toBe(PHASES);
+    expect(contentHash(catalog.pack)).toBe(FOLIO);
     const past = decodeCommands("1:" + court + "V026");
     const prior = { hash: DISCOVERY, count: past.length };
     const old = GameEngine.resume(catalog, { scenarioId: quest, seed: 1, commands: past, prior });
@@ -256,6 +352,7 @@ describe("floor goods, the blind sector and the single exit", () => {
     expect(up.journey?.shop?.question).toBeUndefined();
     expect(g.dropItem(0).snapshot.inventory).toHaveLength(1);
     const fresh = reload(g);
+    expect(fresh.movePlayer("south").snapshot.journey?.thefts).toBeUndefined();
     const free = fresh.movePlayer("south").snapshot;
     expect(free.player.position).toEqual(j.shop!.door);
     expect(free.journey).toMatchObject({ gold: 180, thefts: 1, hand: { id: loafTag.id } });
@@ -274,6 +371,7 @@ describe("floor goods, the blind sector and the single exit", () => {
     const g = run(loaf);
     const up = g.dispatch({ type: "Lift" }).snapshot;
     const id = up.journey!.hand!.id;
+    expect(g.wait().snapshot.journey!.shop?.question).toBeUndefined();
     expect(g.wait().snapshot.journey!.shop?.question).toBe(true);
     const fresh = reload(g);
     const seen = fresh.snapshot();
@@ -322,7 +420,7 @@ describe("floor goods, the blind sector and the single exit", () => {
   });
 
   it("an observed lift can be paid once. Someone leaving unpaid by force is pursued", () => {
-    const g = run(loaf, 2);
+    const g = run(court + "888", 2);
     expect(g.dispatch({ type: "Lift" }).snapshot.journey!.shop?.question).toBe(true);
     const paid = g.dispatch({ type: "BuyHand" }).snapshot;
     expect(paid.journey).toMatchObject({ gold: 160, hand: { definitionId: "item-016" } });
@@ -350,7 +448,9 @@ describe("floor goods, the blind sector and the single exit", () => {
       const j = closed.snapshot.journey!;
       expect(j).toMatchObject({ gold: 180, debt: 20, keeper: 0, shop: { unpaid: [tag.id] } });
       expect(j.people[0]).toMatchObject(j.shop!.door);
-      expect(g.movePlayer("south").snapshot.player.position).toEqual(closed.snapshot.player.position);
+      const aisle = g.movePlayer("south").snapshot;
+      expect(aisle.player.position).not.toEqual(closed.snapshot.player.position);
+      expect(g.movePlayer("south").snapshot.player.position).toEqual(aisle.player.position);
       const fresh = reload(g);
       for (const c of [
         { type: "UseItem", slot: 1 },
@@ -409,10 +509,10 @@ describe("shops and the five affinities", () => {
   });
 
   it("resumes 0.20 directly or after 0.19, including an occupied shop and another save", () => {
-    const commands = decodeCommands("1:" + loaf + "Z0");
+    const commands = decodeCommands("1:" + court + "88Z0");
     const input = { scenarioId: quest, seed: 1, commands };
     const count = commands.length;
-    for (const prior of [{ hash: ROOMS, count }, { hash: MARKET, roomsAt: 3, count }]) {
+    for (const prior of [{hash:PHASES,count},{ hash: ROOMS, count }, { hash: MARKET, roomsAt: 3, count }, {hash: ROOMS,phasesAt:3,count}]) {
       const game = GameEngine.resume(catalog, { ...input, prior });
       expect(game.snapshot().journey?.hand?.definitionId).toBe("item-016");
       game.movePlayer("south");
@@ -489,6 +589,7 @@ describe("shops and the five affinities", () => {
       const open = reachableCells(map.playerStart, (p) => pass(p) && !j.people.some((q) => positionsEqual(p, q)));
       const closed = reachableCells(map.playerStart, (p) => pass(p) && !positionsEqual(p, r.door));
       expect(r.goods.every((g) => open.has(key(g)) && inside(r, g))).toBe(true);
+      expect(r.goods.every(g => Math.max(Math.abs(g.x-r.door.x),Math.abs(g.y-r.door.y)) >= 2)).toBe(true);
       expect(new Set([...r.posts, ...r.goods].map(key)).size).toBe(10);
       expect(s.entities.filter((e) => inside(r, e.position)).every((e) => r.goods.some((g) => g.id === e.id))).toBe(
         true,

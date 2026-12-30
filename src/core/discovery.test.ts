@@ -256,6 +256,82 @@ describe("carrying items", () => {
   });
 });
 describe("discovery and merchants", () => {
+  it("keeps a Japanese nickname across copies, the floor, storage and new finds until use", () => {
+    const {game,step,store,bag,doIt,verify}=setup([36,93,93,93]);
+    step(3);
+    store(0,1);
+    const name = "治療？ 2個🌿";
+    const result = doIt({type:"NameItem",source:0,index:0,name});
+    expect(result.spentAction).toBe(false);
+    expect(bag()[0].contents?.[0].name).toBe("？"+name);
+    expect(bag()[1]).toMatchObject({name:"？"+name,unknown:true});
+    step(1);
+    expect(bag()[2].name).toBe("？"+name);
+    game.dropItem(2);
+    doIt({type:"NameItem",source:"floor",name:""});
+    expect(bag()[1].name).not.toBe("？"+name);
+    expect(underfoot(game.snapshot())!.name).toBe(bag()[1].name);
+    doIt({type:"NameItem",source:1,name});
+    verify();
+    const used=doIt({type:"UseStored",container:0,index:0});
+    expect(used.events).toContainEqual(expect.objectContaining({type:"ItemIdentified",from:"？"+name,name:"万能の秘薬"}));
+    expect(bag()[1].name).toBe("万能の秘薬");
+    expect(underfoot(game.snapshot())!.name).toBe("万能の秘薬");
+    expect(game.serializableState().nicknames).toBeUndefined();
+    expect(doIt({type:"NameItem",source:"floor",name:"秘密"}).events[0].type).toBe("CommandIgnored");
+    verify();
+  });
+
+  it("identifies a wand even if the aimed line is empty and rejects malformed names", () => {
+    const {game,step,bag,doIt,verify}=setup([148]);
+    step();
+    expect(bag()[0].unknown).toBe(true);
+    for (const name of ["A".repeat(17),"\u0000改行","\ud800","  "]) {
+      expect(()=>doIt({type:"NameItem",source:0,name})).toThrow();
+    }
+    expect(()=>decodeCommands("1:N0.3ab")).toThrow();
+    const result=game.useItem(0);
+    expect(result.events).toContainEqual(expect.objectContaining({type:"ItemIdentified",name:"眠りの杖"}));
+    expect(bag()[0].unknown).toBeFalsy();
+    expect(bag()[0].charges).toBe(3);
+    verify();
+  });
+
+  it("uses one pocket per removed stack in every container, including the last one", () => {
+    for(const box of [36,208,209,210,211,212,213,214,215,216,217,218]){
+      const {step,store,bag,doIt,verify} = setup([box,box===211?26:241]);
+      step();
+      const size = bag()[0].effect!.amount;
+      const start = bag()[1];
+      for(let i=0;i<size;i++){
+        store(0,1);
+        expect(bag()).toHaveLength(1);
+        const result = doIt({type:"TakeItem",container:0,index:0});
+        expect(result.spentAction).toBe(false);
+        if(i<size-1)expect(bag()[0].effect?.amount).toBe(size-i-1);
+      }
+      expect(bag()).toHaveLength(1);
+      expect(bag()[0].id).toBe(start.id);
+      if(box===211)expect(bag()[0].count).toBe(start.count! + 5*size);
+      expect(doIt({type:"TakeItem",container:0,index:0}).events[0].type).toBe("CommandIgnored");
+      verify();
+    }
+  },20000);
+
+  it("frees the last pocket before checking bag capacity. A failed take costs no pocket", () => {
+    const {step,bag,store,doIt,verify}=setup([208,16,16],{bag:2});
+    step(2);
+    store(0,1);
+    step(1);
+    expect(doIt({type:"TakeItem",container:0,index:0}).events[0]).toMatchObject({reason:"bag-full"});
+    expect(bag()[0].effect?.amount).toBe(2);
+    store(0,1);
+    doIt({type:"TakeItem",container:0,index:1});
+    doIt({type:"TakeItem",container:0,index:0});
+    expect(bag().map(i=>i.name)).toEqual(["パン","パン"]);
+    verify();
+  });
+
   it("conceals powers and artwork consistently until a scroll, use or shop reveals the whole family", () => {
     const { game, step, doIt, bag, verify } = setup([122, 93, 93, 172, 173]);
     step();
@@ -320,12 +396,12 @@ describe("discovery and merchants", () => {
     use(209, 241);
     expect(bag()[1].contents?.[0].definitionId).toBe("item-241");
     game.dispatch({ type: "TakeItem", container: 1, index: 0 });
-    for (let i = 0; i < 3; i++) {
-      use(209, 16);
-      expect(bag()[1].contents?.[0].definitionId === "item-016").toBe(i === 2);
-      game.dispatch({ type: "TakeItem", container: 1, index: 0 });
-    }
-    expect(bag()[1].fuel).toBe(0);
+    expect(bag()[1].effect?.amount).toBe(1);
+    use(209, 16);
+    expect(bag()[1].contents?.[0].definitionId).not.toBe("item-016");
+    expect(bag()[1].fuel).toBe(1);
+    game.dispatch({ type: "TakeItem", container: 1, index: 0 });
+    expect(slot(209)).toBe(-1);
     use(214, 38);
     expect(bag()[slot(214)].contents?.[0].plus).toBe(1);
     use(216, 133);
@@ -370,7 +446,7 @@ describe("discovery and merchants", () => {
         .sort((a, b) => b! - a!),
     ).toEqual([99, 93]);
     expect(bag()[2].contents?.[0].plus).toBe(2);
-    expect(bag().map((b) => b.fuel)).toEqual([3, undefined, 2]);
+    expect(bag().map((b) => b.fuel)).toEqual([2, undefined, 2]);
     verify();
   });
   it("limits gains in maximum fullness to a byte and uses that limit for subsequent meals", () => {

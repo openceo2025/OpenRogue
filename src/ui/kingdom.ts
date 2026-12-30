@@ -1,7 +1,9 @@
 import { ABILITIES, promotionLevel, TRAITS, ROLES, type JourneyView } from "../core/adventure";
-import { APPRAISAL_PRICE, escapeChance, idOf, salePrice, resolveName } from "../core/expedition";
+import { APPRAISAL_PRICE, idOf, salePrice, resolveName } from "../core/expedition";
 import { chebyshevDistance, clearStep, DIRECTION_DELTAS, positionsEqual } from "../core/geometry";
-import { slotOfIndex } from "../core/inventory";
+import { portrait } from "./portrait";
+import { sigils } from "./sigils";
+import { bagItem, slotOfIndex } from "../core/inventory";
 import { describeItem, itemDisplayName } from "../core/itemText";
 import type { ContentCatalog } from "../core/content";
 import type { GameSnapshot, Position, EntityDefinition, FloorDefinition } from "../core/types";
@@ -12,7 +14,7 @@ import "./kingdom.css";
 
 export type KingdomModal =
   | { view: "career"; no: number }
-  | { view: "visit"; index: number; sell?: boolean; notice?: string; inspect?: number }
+  | { view: "visit"; index: number; sell?: boolean; notice?: string; inspect?: number; confirmSale?: number; speaker?: number; confront?: boolean }
   | { view: "journal" };
 
 export function startingHeroes(catalog: ContentCatalog) {
@@ -107,6 +109,21 @@ export function neighbors(snapshot: GameSnapshot) {
     );
 }
 
+/** Counter service is possible from across the room. Talking in place of
+ * swinging and the deliberate attack option require an actual open adjacent tile. */
+export function adjacentPeople(s: GameSnapshot) {
+  return neighbors(s).filter(({p}) => !positionsEqual(s.player.position,p) && nextTo(s,p));
+}
+
+export function interlocutor(s: GameSnapshot) {
+  const person = adjacentPeople(s)[0];
+  if (!person) return;
+  const delta = DIRECTION_DELTAS[s.player.facing];
+  const front = {x:s.player.position.x+delta.x,y:s.player.position.y+delta.y};
+  if (positionsEqual(person.p,front)) return person;
+  if (!s.entities.some(e => e.kind==="enemy" && nextTo(s,e.position))) return person;
+}
+
 export function nearCache(snapshot: GameSnapshot): boolean {
   const j = snapshot.journey;
   return !!j?.cache && !j.form && !j.opened && nextTo(snapshot, j.cache);
@@ -143,12 +160,18 @@ export function actorAction(s: GameSnapshot) {
   return j.form ? '<button type="button" data-action="imitate" class="king-act">特技</button>' : "";
 }
 
-function speakerLine(s: GameSnapshot, j: JourneyView, library: ArtLibrary, index: number) {
+function speakers(s: GameSnapshot, j: JourneyView, catalog: ContentCatalog, library: ArtLibrary, index: number) {
   const npc = j.local[index];
-  if (!npc) return "";
-  return `<header class="person-heading">${library.spriteHtml(npc.artKey, "player", 58)}
-    <div><small>${ROLES[npc.role]}　${h(areaName(s))}</small><h2>${h(npc.name)}</h2></div>${coin(j.gold)}</header>
-    <p class="king-speech">${h(npc.speech)}</p>`;
+  const hero = j.form ? idOf("enemy",j.form) : j.hero ? idOf("player",j.hero) : s.player.definitionId;
+  const left = portrait(catalog,hero,library.spriteHtml(s.player.artKey, "player", 60));
+  const right = portrait(catalog,idOf("player", npc.no),library.spriteHtml(npc.artKey, "player", 60));
+  const heroName = j.formName ?? catalog.entities.get(hero)?.name ?? s.player.name;
+  return `<header class="duet">
+    <div class="duet-player">${left}<small>${h(heroName)}</small></div>
+    <div class="duet-copy"><small>${h(areaName(s))}</small>
+      <h2>${h(npc.name)}</h2>${coin(j.gold)}</div>
+    <div class="duet-npc">${right}<small>${h(ROLES[npc.role])}</small></div>
+  </header>`;
 }
 
 export function visitHtml(
@@ -162,37 +185,47 @@ export function visitHtml(
   const p = j?.people[index];
   const npc = j?.local[index];
   if (!j || !p || !npc) return close;
-  const bio = catalog.entities.get(idOf("player", npc.no))?.person;
   const shop = npc.role === "merchant" || npc.role === "peddler";
   const receipt = notice ? `<p role="status" class="king-receipt">${h(notice)}</p>` : "";
-  const header = speakerLine(s, j, library, index);
+  const speaker = modal.speaker ?? index;
+  const voice = j.local[speaker] ?? npc;
+  const art = speakers(s, j, catalog, library, speaker);
+  const canStrike = !j.hand && adjacentPeople(s).some(x=>x.index===speaker);
+  const strike = canStrike ? '<button type="button" class="provoke" data-action="confront">攻撃する</button>' : "";
+  if (canStrike && modal.confront) return `${art}<p class="king-speech">${h(voice.name)}にダメージを与えると、この階の住人全員が敵に回ります。</p>
+    <div class="king-done"><button type="button" class="provoke" data-action="strike-person">攻撃する</button>
+    <button type="button" class="primary-button" data-action="confront">やめる</button></div>`;
+  const header = art + '<p class="king-speech">' + h(voice.speech) + '</p>';
   if (!shop)
     return `${header}${receipt}
-    <div class="king-done"><button type="button" class="primary-button" data-action="close-modal">${npc.role === "king" ? "使命を受けて出発" : "ありがとう"}</button></div>`;
-  const chance = escapeChance(bio?.rank ?? 1, j.trait === "stealth" ? (j.bonus ?? 1) : 0);
+    <div class="king-done"><button type="button" class="primary-button" data-action="close-modal">${npc.role === "king" ? "使命を受けて出発" : "ありがとう"}</button>${strike}</div>`;
   const market=j.shop?.staff.includes(index)?j.shop:undefined;
   const canPay = j.debt && j.keeper === index;
   const full = s.inventory.length >= s.bagSize;
   const inspected = modal.inspect !== undefined && !sell ? npc.offers[modal.inspect] : undefined;
   const offerDef = inspected && catalog.entities.get(idOf("item", inspected.no));
-  const preview =
-    inspected && offerDef?.item
-      ? `<div class="shop-inspect" role="status"><b>${h(inspected.name)} · ${inspected.price} G</b>
-      <p>${h(describeItem({ ...offerDef.item, name: inspected.name }, s.journey).join(" "))}</p>
-      ${inspected.pass ? `<p>${h(inspected.pass)}を見せるだけで購入できます。階段には不要です。</p>` : ""}
-    </div>`
-      : "";
+  const sale = sell && modal.inspect !== undefined ? bagItem(s,modal.inspect) : undefined;
+  const details = sale ?? (inspected && offerDef?.item ? {...offerDef.item, name: inspected.name} : undefined);
+  const preview = details && (sale || inspected)
+    ? `<div class="shop-inspect" role="status">
+      ${portrait(catalog, sale?.definitionId ?? offerDef!.id, library.spriteHtml(sale?.artKey ?? inspected?.artKey, "item", 40), !!details.unknown)}
+      <div><b>${h(sale ? itemDisplayName(sale) : inspected!.name)} · ${sale ? salePrice(sale) : inspected!.price} G</b>
+      ${sigils(details)}
+      <p>${h(describeItem(details, s.journey).join(" "))}</p>
+      ${inspected?.pass ? `<p>${h(inspected.pass)}を見せるだけで購入できます。階段には不要です。</p>` : ""}
+      </div></div>`
+    : "";
   const rows = sell
     ? s.inventory.map((item, i) => {
         const slot=slotOfIndex(s,i);
         const equipped=j.accessory===item.id;
         const packed=!!item.contents?.length;
         const confirm=packed || equipped;
-        const ready=confirm && modal.inspect===slot;
+        const ready=confirm && modal.confirmSale===slot;
         const price=salePrice(item);
-        return `<li class="sale${ready?" pending":""}">${library.spriteHtml(item.artKey,"item",34)}
+        return `<li class="sale${ready?" pending":""}"><button type="button" class="offer-detail" data-action="inspect-offer" data-index="${slot}" aria-expanded="${modal.inspect===slot}">${library.spriteHtml(item.artKey,"item",34)}
           <span>${h(itemDisplayName(item))}
-            ${packed ? "<small>中身"+item.contents!.length+"点込み</small>" : equipped ? "<small>装備中</small>" : ""}</span>
+            ${packed ? "<small>中身"+item.contents!.length+"点込み</small>" : equipped ? "<small>装備中</small>" : ""}</span></button>
           ${item.unknown ? `<button type="button" data-action="appraise" data-index="${slot}" ${j.debt || j.gold<APPRAISAL_PRICE?"disabled":""}>鑑定 ${APPRAISAL_PRICE}G</button>` : ""}
           <button type="button" data-action="${confirm && !ready?"check-sale":"sell"}" data-index="${slot}" ${j.debt ? "disabled" : ""}>${j.debt ? "精算後に売却" : ready ? (packed?"中身ごと売る":"外して売る") : price+"Gで売る"}</button>
           ${ready ? `<div class="sale-check"><span>${packed ? h(item.contents!.map(x=>itemDisplayName(x)+" "+salePrice(x)+"G").join("、"))+" と本体" : "装備を外して売却"} ・ 合計 ${price}G</span>
@@ -214,14 +247,15 @@ export function visitHtml(
       <button type="button" data-action="shop-buy" aria-pressed="${!sell}">買う</button>
       <button type="button" data-action="shop-sell" aria-pressed="${!!sell}">売る</button>
     </div><span>バッグ ${s.inventory.length} / ${s.bagSize}</span></div>
-    ${preview || (!sell ? '<div class="shop-advice">品名をタップで効果を表示　品数 ' + npc.offers.length + "</div>" : "")}
+    ${preview || '<div class="shop-advice">品名をタップで効果を表示</div>'}
     <ul class="shop-list">${rows.join("") || "<li>品物がありません</li>"}</ul>
     ${receipt}
-    <p class="shop-bill${j.debt ? " owes" : ""}">${market?`店主 Lv.${bio?.rank??1}　${market.staff.length}人 · 背後90度が死角<br>値札の上で「持つ」。バッグに入れると出口をふさぎます。`:`後払いで3マス離れると盗みになります。<br>店主 Lv.${bio?.rank ?? 1}　気づかれずに逃げる確率 ${chance}%`}</p>
+
     <div class="shop-bottom">
       ${canPay ? `<button type="button" data-action="pay" class="primary-button" ${j.debt! > j.gold ? "disabled" : ""}>${j.debt} G を精算</button>` : ""}
       ${market && canPay ? '<button type="button" class="secondary-button" data-action="return-goods">返品</button>' : ""}
       <button type="button" data-action="close-modal" class="secondary-button">${j.debt ? "閉じる" : market?"買い物を終える":"店を出る"}</button>
+      ${strike}
     </div>`;
 }
 

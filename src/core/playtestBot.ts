@@ -1,5 +1,5 @@
 import { affinity, elementalDamage, holyWater } from "./discovery";
-import { bears, weaponPattern } from "./armory";
+import { bears, weaponReach } from "./armory";
 import { incapacitated, isStatus } from "./status";
 import { EFFECT_RULES } from "./itemRules";
 import type { ContentCatalog } from "./content";
@@ -8,7 +8,7 @@ import { capacity, carriedItem, slotOfIndex, stackIndex, upgradedPlus, underfoot
 import { visibleFlight } from "./throwing";
 import { chebyshevDistance, clearStep, DIRECTION_DELTAS, DIRECTIONS, directionToward, findFirstStep } from "./geometry";
 import { MAX_SESSION_COMMANDS, type GameCommand } from "./gameProtocol";
-import type { EntityInstance, GameSnapshot, InventoryItem, Position } from "./types";
+import type { Direction, EntityInstance, GameSnapshot, InventoryItem, Position } from "./types";
 
 /**
  * A simple bot that plays a scenario, for balance checks and tests. It heals when hurt, eats when hungry,
@@ -203,6 +203,18 @@ export class PlaytestBot {
     const visibleEnemies = snapshot.entities.filter(
       (entity) => entity.kind === "enemy" && snapshot.visible[entity.position.y][entity.position.x] === "1",
     );
+    // A peaceful resident stops the shot. Never aim at them to reach a monster behind them.
+    const enemyInLine = (dir: Direction) => {
+      const target = visibleFlight(snapshot, dir).target;
+      return target?.kind === "enemy" ? target : undefined;
+    };
+    const clearFront = (enemy: EntityInstance) => {
+      if (!snapshot.journey?.people.length) return true;
+      const dir = directionToward(player.position, enemy.position);
+      if (!dir) return false;
+      const delta = DIRECTION_DELTAS[dir];
+      return !snapshot.journey.people.some(p => p.x === player.position.x + delta.x && p.y === player.position.y + delta.y);
+    };
     const adjacent = visibleEnemies.filter(
       (enemy) => chebyshevDistance(enemy.position, player.position) === 1 && canStep(player.position, enemy.position),
     );
@@ -322,7 +334,7 @@ export class PlaytestBot {
       const herb = slotOf(item => item.category === "herb" && !!item.effect && !!EFFECT_RULES[item.effect.type].harmful);
       if (herb !== -1) {
         const direction = [player.facing, ...DIRECTIONS].find(dir => {
-          const target = visibleFlight(snapshot, dir).target;
+          const target = enemyInLine(dir);
           return target && !incapacitated(target, snapshot.turn);
         });
         if (direction) return direction === player.facing ? { type: "Throw", slot: herb } : { type: "Turn", direction };
@@ -332,14 +344,14 @@ export class PlaytestBot {
       const water = slotOf(holyWater);
       if (water >= 0) {
         const direction = [player.facing,...DIRECTIONS].find(dir=>{
-          const target=visibleFlight(snapshot,dir).target;
+          const target=enemyInLine(dir);
           return target && this.catalog.entities.get(target.definitionId)?.monster?.undead;
         });
         if (direction) return direction===player.facing ? {type:"Throw",slot:water} : {type:"Turn",direction};
       }
       const wand = slotOf(item=>item.group==="staff" && !!item.program?.includes("use/line/damage/"));
       if (wand>=0 && (health < .6 || !adjacent.length)) {
-        const direction = [player.facing,...DIRECTIONS].find(dir=>visibleFlight(snapshot,dir).target);
+        const direction = [player.facing,...DIRECTIONS].find(enemyInLine);
         if (direction) return direction===player.facing ? {type:"UseItem",slot:wand} : {type:"Turn",direction};
       }
     }
@@ -347,24 +359,24 @@ export class PlaytestBot {
       const target = adjacent.reduce((weakest, enemy) => ((enemy.stats?.hp ?? 0) < (weakest.stats?.hp ?? 0) ? enemy : weakest));
       return faceAndAttack(player, target);
     }
-    if (visibleEnemies.length && weaponPattern(snapshot.equipment.weapon)==="spear") {
+    if (visibleEnemies.length && weaponReach(snapshot.equipment.weapon).includes("spear")) {
       const lined=visibleEnemies.find(enemy=>{
         const {x,y}=enemy.position;
         const mid={x:(x+player.position.x)/2,y:(y+player.position.y)/2};
         return chebyshevDistance(enemy.position,player.position)===2 && Number.isInteger(mid.x) && Number.isInteger(mid.y)
-          && canStep(player.position,mid) && canStep(mid,enemy.position);
+          && clearFront(enemy) && canStep(player.position,mid) && canStep(mid,enemy.position);
       });
       if (lined) return faceAndAttack(player,lined);
     }
     const ammo = slotOf((item) => item.category === "ammo");
     if (ammo !== -1 && visibleEnemies.length) {
-      const direction = [player.facing, ...DIRECTIONS].find((dir) => visibleFlight(snapshot, dir).target);
+      const direction = [player.facing, ...DIRECTIONS].find(enemyInLine);
       if (direction) return direction === player.facing ? { type: "Throw", slot: ammo } : { type: "Turn", direction };
     }
     // An enemy that cannot see the player, such as one behind a corner, never steps in, so stop waiting for it.
     const approaching = visibleEnemies.find(
       (enemy) =>
-        enemy.ai !== "wander" && !incapacitated(enemy, snapshot.turn) && chebyshevDistance(enemy.position, player.position) === 2 && !this.holdsStill(snapshot.floor, enemy),
+        enemy.ai !== "wander" && !incapacitated(enemy, snapshot.turn) && chebyshevDistance(enemy.position, player.position) === 2 && clearFront(enemy) && !this.holdsStill(snapshot.floor, enemy),
     );
     if (approaching && health >= 0.5) {
       const command = faceAndAttack(player, approaching);

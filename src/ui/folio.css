@@ -1,0 +1,285 @@
+/* One row of information per find. It follows the square, not the log history. */
+.purse, .stats .purse dd { color: #ffe09b; font-weight: 800; font-variant-numeric: tabular-nums; }
+.save-line .purse { flex: none; }
+#message-strip .ground-info, .ground-info { color: #d1e8f6; font-size: 12px; line-height: 1.4; }
+.ground-info b { color: #ffda87; }
+#message-strip li.ground-info {
+  white-space: normal;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow-wrap: anywhere;
+  font-size: clamp(11px, 3.15vw, 13px);
+}
+#actions .attack.talking { background: #184941; border-color: #6cbfab; color: #c8ffed; box-shadow: 0 4px #102e29; }
+#reveal {
+  position: fixed;
+  z-index: 94;
+  inset: max(18px,env(safe-area-inset-top)) auto auto 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(92vw,580px);
+  padding: 12px 19px;
+  text-align: center;
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  color: #ffe3a1;
+  background: #192337fa;
+  border: 1px solid #b49157;
+  border-radius: 10px;
+  box-shadow: 0 5px 18px #01081470;
+  pointer-events: none;
+}
+#field .field-icon[data-action="look"] {
+  padding: 0;
+  min-width: 0;
+  border: 1px solid #526f85;
+  background: #0b1c2d;
+  border-radius: 7px;
+}
+#field .field-icon[data-action="look"]::after {
+  content: "+";
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  padding: 1px 2px;
+  color: #ffdb8e;
+  font: 800 12px/1 monospace;
+  background: #132239;
+  border-radius: 2px;
+}
+#field .field-icon[data-action="look"] { position: relative; }
+@media (max-height: 390px) {
+  #message-strip li.ground-info { -webkit-line-clamp: 1; }
+}
+@media (orientation: portrait) and (max-height: 690px) {
+  #message-strip li.ground-info { -webkit-line-clamp: 1; }
+}
+
+/* Conversation art is part of the dialog layer. The scenery behind it is the live map. */
+.modal-backdrop:has(.visit-card) { background: linear-gradient(#03091333,#0309139c 63%,#050a1299); }
+#modal .visit-card {
+  width: min(560px,100%);
+  --portrait-size: min(185px, 32vw, 24dvh, calc((100vw - 136px) / 2));
+  --cap: calc(var(--portrait-size) * .74);
+  background: linear-gradient(180deg, transparent var(--cap), #192b42f7 var(--cap), #091725fa 90%);
+  border: none;
+  box-shadow: none;
+  padding: 0 16px 16px;
+  max-height: calc(100dvh - 76px);
+}
+.duet {
+  display: grid;
+  grid-template-columns: var(--portrait-size) minmax(0,1fr) var(--portrait-size);
+  align-items: end;
+  justify-items: stretch;
+  margin: 0 -12px 14px;
+  position: relative;
+  text-align: center;
+  border-bottom: 1px solid #a08757;
+}
+.duet :is(.duet-player,.duet-npc) { display: grid; min-width: 0; position: relative; }
+.duet .portrait { --picture: var(--portrait-size); }
+.duet .duet-player small, .duet .duet-npc small {
+  display: block;
+  padding: 4px;
+  background: #0e1b2aeb;
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  line-height: 1.3;
+  color: #f7e2b9;
+  font-size: clamp(10px,2.6vw,13px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.duet-copy {
+  align-self: end;
+  margin: 0 -12px 6px;
+  padding: 8px 3px;
+  border-radius: 9px;
+  background: #081424d9;
+  color: #e2edfa;
+  box-shadow: 0 0 14px #0c1527b5;
+  z-index: 1;
+  min-width: 0;
+  line-height: 1.4;
+  text-shadow: 0 2px 3px #091725;
+}
+.duet-copy small { font-size: 11px; color: #b7ccda; }
+.duet-copy h2 { text-wrap: balance; overflow-wrap: anywhere; font-size: clamp(14px,4.4vw,23px); line-height: 1.26; color: #ffe6b6; margin: 3px 0; }
+.duet-copy .king-coin { margin: 0 auto; justify-content: center; font-size: 13px; }
+.king-done, .visit-card .shop-bottom {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: flex-end;
+}
+.visit-card .provoke {
+  order: -1;
+  border-radius: 7px;
+  padding: 8px;
+  font-size: 13px;
+  min-height: 39px;
+  background: #281f2a;
+  border: 1px solid #67454c;
+  color: #f7c3ae;
+  margin-right: auto;
+}
+.visit-card .king-done .primary-button { order: 1; }
+.visit-card .shop-inspect {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 6px;
+  margin: 6px 0 0;
+}
+.shop-inspect .portrait { --picture: 66px; background: #1a3045; border-radius: 6px; }
+#modal .visit-card:has(.shop-list) {
+  --portrait-size: min(114px,23vw,13dvh);
+  background: linear-gradient(140deg, #172e46f7,#0b1725fa);
+  border: 1px solid #45627b;
+  padding: 6px 12px 12px;
+}
+.visit-card:has(.shop-list) .duet { margin: 0 0 6px; }
+.visit-card:has(.shop-list) .duet-copy { background: none; margin: 0; box-shadow: none; padding: 2px; align-self: center; }
+.visit-card:has(.shop-list) .duet-copy h2 { font-size: 17px; margin: 0; }
+.visit-card:has(.shop-list) .king-speech { padding: 6px 9px; margin: 2px 0 6px; font-size: 13px; line-height: 1.5; }
+.visit-card:has(.shop-list):has(.shop-inspect,.king-receipt) .king-speech { display: none; }
+.visit-card .shop-list .offer-detail { overflow-wrap: anywhere; }
+.visit-card .shop-list .sale { gap: 4px; }
+.visit-card .shop-list .sale button { padding-inline: 6px; }
+.visit-card .king-receipt { margin: 2px 0 6px; font-size: 13px; }
+.visit-card .shop-bottom { margin-top: 5px; }
+@media (max-width: 380px), (max-height: 660px) {
+  .visit-card:has(.shop-list) :is(.duet small, .shop-advice) { display: none; }
+  .visit-card .shop-bottom button { font-size: 12px; padding: 5px; min-height: 38px; }
+  .visit-card .shop-list .sale button { font-size: 12px; padding-inline: 3px; }
+  .visit-card .shop-list .sale .sprite { --px: 24px !important; }
+  .shop-inspect .portrait { --picture: 46px; }
+}
+@media (orientation: landscape) and (max-height: 540px) {
+  #modal .visit-card { --portrait-size: min(32dvh,130px); max-height: calc(100dvh - 42px); }
+  #modal .visit-card:has(.shop-list) { width: min(880px,100%); --portrait-size: min(20dvh,80px); padding: 8px; }
+  .visit-card:has(.shop-list) .duet { grid-column: 1; grid-row: 1; }
+  .visit-card:has(.shop-list) .shop-inspect { grid-row: 2; max-height: 28dvh; }
+  .visit-card:has(.shop-list) .shop-inspect:only-of-type { grid-row: 2 / 4; }
+  .visit-card:has(.shop-list) .king-receipt { grid-row: 3; max-height: 16dvh; }
+  .visit-card .shop-bottom { gap: 3px; }
+  .visit-card .king-speech { padding-block: 6px; margin: 0; line-height: 1.48; }
+  .visit-card .king-done { margin-top: 7px; }
+}
+
+.sigils, .star-run { display: inline-flex; align-items: center; flex-wrap: wrap; vertical-align: middle; }
+.sigils { gap: 4px; margin: 3px 0; }
+.sigil {
+  display: inline-grid;
+  width: 23px;
+  height: 23px;
+  font-size: 14px;
+  font-weight: 800;
+  place-items: center;
+  color: #90e2cf;
+  border: 1px solid currentColor;
+  background: #102e33;
+  border-radius: 6px;
+}
+.sigil svg { fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linejoin: round; stroke-linecap: round; width: 17px; height: 17px; }
+.sigil.shape { color: #a8d2fe; background: #182941; }
+.sigil.crit { color: #ffdb84; background: #32291a; }
+.sigil.magic { color: #dfb6f5; background: #302040; }
+.sigil.cursed,.sigil.fire { color: #ffa18b; background: #452326; }
+.sigil.water { color: #96dcff; background: #102d45; }
+.sigil.metal { color: #eaf3ff; background: #34455a; }
+.sigil.wood { color: #b2ea92; background: #1c3525; }
+.sigil.earth { color: #f6cc89; background: #3e2b22; }
+.star-run { color: #ffcf65; gap: 0; flex-wrap: nowrap; }
+.star-run svg { width: 13px; height: 13px; fill: currentColor; stroke: currentColor; stroke-width: 1; }
+.loot-rank .star-run { margin-right: 4px; }
+.bag-slot .star-run {
+  position: absolute;
+  z-index: 1;
+  left: 50%;
+  bottom: clamp(14px,calc(var(--slot-side) * .26),20px);
+  transform: translateX(-50%);
+  padding: 0 2px;
+  border-radius: 4px;
+  background: #0b1422d9;
+  pointer-events: none;
+}
+.bag-slot .star-run svg { width: clamp(8px,calc(var(--slot-side) * .16),12px); height: clamp(8px,calc(var(--slot-side) * .16),12px); }
+.gear-text .star-run svg { width: 9px; height: 9px; }
+.bag-slot .rank-4, .bag-slot .rank-5 { color: #ffe19c; }
+.item-card .item-head .item-icon:has(.portrait) { width: auto; height: auto; overflow: hidden; border-color: #657186; }
+.item-card .item-head .portrait { --picture: clamp(86px,26vw,148px); }
+.item-head > div:nth-child(2) { flex: 1; min-width: 0; }
+.item-card .item-head h2 { line-height: 1.25; }
+.item-card .item-head .summary { margin-top: 0; }
+.guide-detail header > div { min-width: 0; flex: 1; }
+.guide-detail .portrait { --picture: clamp(98px,20vw,178px); border-radius: 11px; background: radial-gradient(ellipse at bottom, #2e506c, #0c1a2b); }
+@media (max-width: 520px), (max-height: 460px) {
+  .guide-detail .portrait { --picture: clamp(86px,25vw,125px); }
+  .item-card .item-head { gap: 8px; }
+  .item-card .item-head .portrait { --picture: min(24vw,110px); }
+}
+.naming { margin-block: 8px; color: #adc8d7; }
+.naming summary { padding: 10px; border-radius: 8px; background: #19354d; cursor: pointer; font-weight: 750; color: #b4f0e2; }
+.naming > div { display: flex; gap: 6px; margin-block: 5px; }
+.naming input { width: 0; flex: 1; padding: 9px; background: #0a1625; font-size: 16px; border-radius: 7px; color: #fff; border: 1px solid #567593; }
+.naming small { font-size: 12px; }
+#modal button.detail-picture {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+  min-width: 0;
+  background: transparent;
+  min-height: 0;
+  padding: 0;
+  border: none;
+  color: #fff3cc;
+  cursor: zoom-in;
+  box-shadow: none;
+}
+.detail-picture::after {
+  content: "＋";
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  font: bold 14px/1 sans-serif;
+  border-radius: 6px 0 6px 0;
+  background: #0a1829cb;
+}
+#modal button.detail-picture[aria-expanded=true] { cursor: zoom-out; }
+.detail-picture[aria-expanded=true]::after { content:"−"; }
+#modal :is(.guide-detail header, .item-head):has(.detail-picture[aria-expanded=true]) {
+  display: flex;
+  flex-wrap: wrap;
+}
+#modal :is(.guide-detail header > .detail-picture[aria-expanded=true], .item-icon:has([aria-expanded=true])) {
+  flex-basis: 100%;
+}
+#modal .item-icon:has(.detail-picture[aria-expanded=true]) > button { width: 100%; }
+#modal .detail-picture[aria-expanded=true] .portrait { --picture: min(100%, 48dvh, 320px); }
+#modal button.detail-picture[aria-expanded=true] { display: flex; justify-content: center; }
+.star-run.rank-0 svg { fill: transparent; stroke: #bbcfdb; stroke-width: 2; }
+#modal .guide-detail:has(.detail-picture[aria-expanded=true]) { max-height: none; }
+@media (max-width: 690px) and (orientation: portrait) {
+  #modal .guide-pages:has(.detail-picture[aria-expanded=true]) {
+    grid-template-rows: minmax(0,1fr);
+  }
+  #modal .guide-detail:has(.detail-picture[aria-expanded=true]) + .guide-browse { display: none; }
+}
+@media (orientation: landscape) and (max-height:540px) {
+  #modal .detail-picture[aria-expanded=true] .portrait { --picture: min(100%,56dvh,256px); }
+}

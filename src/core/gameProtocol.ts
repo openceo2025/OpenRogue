@@ -16,7 +16,7 @@ import type {
   StatusType,
 } from "./types";
 
-export const ENGINE_VERSION = "0.21.0";
+export const ENGINE_VERSION = "0.22.0";
 export const GAME_SAVE_VERSION = 3;
 export const GAME_REPLAY_VERSION = 3;
 export const DEFAULT_GAME_SEED = 0x6d2b79f5;
@@ -28,6 +28,12 @@ export const DEFAULT_BAG_SIZE = 20;
 export const MAX_BAG_SIZE = 40;
 export const MAX_STACK = 99;
 export const MAX_STORAGE = 8;
+export const NAME_LIMIT = 16;
+/** Length-prefixed UTF-16, no control, bidi or unpaired surrogate characters. */
+export function validNickname(name: unknown): name is string {
+  return typeof name === "string" && name.length <= NAME_LIMIT && name === name.trim() &&
+    !/[\p{Cc}\p{Cs}\u2028-\u202e\u2066-\u2069]/u.test(name);
+}
 export const THROW_RANGE = 10;
 export const THROW_DAMAGE = 2;
 /** Turns per point of fullness lost when the player record leaves `hungerTurns` empty. */
@@ -59,6 +65,7 @@ export type GameCommand =
   | { type: "Attack" }
   | { type: "Wait" }
   | { type: "Descend" }
+  | { type: "NameItem"; source: LooseItem; index?: number; name: string }
   | { type: "UseItem"; slot: number }
   | { type: "SelectAmmo"; slot: number }
   | { type: "ImproveItem"; tool: LooseItem; target: ItemLocation }
@@ -336,6 +343,7 @@ export type GameEvent =
   | ItemThrownEvent
   | BagArrangedEvent
   | InventoryFullEvent
+  | (DomainEventBase & { type:"ItemIdentified"; from:string; name:string; definitionId:string })
   | ItemUsedEvent
   | ItemEquippedEvent
   | ItemUnequippedEvent
@@ -391,6 +399,7 @@ export interface SerializableGameState {
   fullness?: number;
   fullnessMax?: number;
   identified?: string[];
+  nicknames?: Record<string, string>;
   /** The first turn the player spent on the current floor; natural spawns count from it. */
   floorStartTurn: number;
   status: GameStatus;
@@ -417,6 +426,8 @@ export interface PriorRules {
   marketAt?: number;
   /** Number of commands before switching to the original 0.20.0 affinity table. */
   roomsAt?: number;
+  /** First command played under the five-phase (0.21) rules in an upgraded run. */
+  phasesAt?: number;
   hash: string;
   count: number;
 }

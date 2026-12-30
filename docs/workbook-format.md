@@ -29,6 +29,7 @@ Records whose data fits in a row are rows of a list sheet that scrolls down. Onl
 | `traps`, `music`, `sounds` | Numbered traps, chip scores, and synthesized sound effects. |
 | `palette` | The keys and colors every drawing uses. |
 | `player-art`, `enemy-art`, `item-art`, `tile-art` | Still drawings of that record type, stacked one below another. |
+| `portraits` | Optional full-size illustrations for players and friends, enemies and items. Each numbered record has one independent picture. |
 | `player-art-NNN`, `enemy-art-NNN`, `item-art-NNN`, `tile-art-NNN` | One drawing, usually animated, with its frames side by side. |
 
 - **Numbers:** each numbered table uses unsigned 8-bit numbers 1 through 255. Zero is reserved for absence (leave optional cells blank). All nine numbered lists contain a usable default at every number. Copy a record into your override and edit it. Deleting the override restores its default.
@@ -93,7 +94,8 @@ The workshop offers the legal verbs for the selected trigger and target. `friend
 These optional format 4 columns are read by header name. A missing or empty column keeps the earlier behavior. An invalid value rejects the affected row. The workshop and spreadsheet use the same keys.
 
 - Set `scenarios.unidentified` to `TRUE` to shuffle the names and art of items with an `alias`. Each group (or category without a group) gets a separate shuffle based on the adventure seed. This consumes no combat or floor rolls. A new seed can give the same name to a different item. Identification is per record for the rest of the adventure, including copies on the floor or in storage. The built-in campaign and shaft enable this option.
-- Using an item with an observable effect or wearing an accessory identifies it. The `identify` effect and the `identify` storage power reveal one selected unknown type. A merchant can appraise one for 30 gold while the account is settled. Identification does not carry into another adventure.
+- An actual use identifies the item, including a discharged wand that found no target. Merely aiming or cancelling costs nothing and reveals nothing. A merchant can appraise one for 30 gold while the account is settled. The `identify` effect and the `identify` storage power reveal one selected unknown type.
+- `NameItem` assigns a temporary nickname to the unknown type, including copies underfoot, in a container and found later. The name is at most 16 UTF-16 code units, trimmed and free of control characters or directional formatting. An empty string restores the original disguise. The command costs no turn. The run records the nickname and clears it on identification. The large picture is a sealed package until the reveal. The nickname and knowledge last for this adventure only.
 - Valid values of `element`, `weak` and `resist` are `fire`, `earth`, `metal`, `water` and `wood` (clockwise from the top). Older overrides using `grass` or `storm` are read as `wood` or `metal` respectively. An empty field is untyped. Matching elements and untyped pairings deal normal damage. A shield supplies the hero's defensive element and a weapon supplies the attack element. A transformation uses the monster's element for both. Items that deal damage supply their own element. Round down after applying the multiplier with a minimum of one for positive damage.
   - ×2, reverse ×1/2 — `fire → metal → wood → earth → water → fire`.
   - ×1.5, reverse ×2/3 — `fire → wood → water → metal → earth → fire`.
@@ -112,7 +114,9 @@ These optional format 4 columns are read by header name. A missing or empty colu
 | `forge`, `master` | Upgrade a weapon or armor by 1 or 2 respectively | 1–99 |
 | `copy` | Duplicate an uncharged herb, scroll or food if there is another free space. Keys are excluded. | 1–99 |
 
-The container spends one unit of fuel only when the power works. Spent containers continue to store items. Taking an object out never invokes the power. `UseStored` can act on an entry in a carried or underfoot container, with optional target and material positions for tools. Swapping a weapon or armor returns the previous gear to that entry. An accessory must occupy a bag slot to be worn. Selling the container pays the sum of its own sale price and its contents. The player confirms packed sales and removal of a worn accessory.
+The container spends one unit of fuel only when its power works. Once the power runs out the remaining pockets can still hold items. Each pocket is single-use. Removing an object, consuming its last charge or firing its final projectile reduces capacity by one. The last pocket releases its item and the container unravels. A failed removal, partial shot or swap that leaves the pocket occupied does not reduce capacity. The final carried pocket can be emptied into a full bag because the container frees a slot. Taking an object out never invokes its power.
+
+`UseStored` can act on an entry in a carried or underfoot container, with optional target and material positions for tools. Swapping a weapon or armor returns the previous gear to that entry. An accessory must occupy a bag slot to be worn. Selling the container pays the sum of its own sale price and its contents. The player confirms packed sales and removal of a worn accessory.
 
 ## What an Override Replaces
 
@@ -328,7 +332,7 @@ Every enemy attacks the player when it is next to them and not cut off by a wall
 | `purify` | no | Set to `TRUE` only for a healing herb. Thrown at an undead enemy, it removes all remaining HP. Drinking it or hitting a living target still heals. |
 | `pattern` | no | Weapons only. `point` (default), `fan` (front and both 45° neighbors), `twin` (front and back), `circle` (eight adjacent tiles), `spear` (up to two in line). |
 | `seal` | no | Intrinsic trait. The equipment or ammunition must support it. See below. |
-| `imprint` | no | Only a `weaponUp` or `armorUp` tool. Choose a seal from the corresponding category. Replaces the target instance's added mark (`etched`) and preserves its intrinsic seal. |
+| `imprint` | no | Only a `weaponUp` or `armorUp` tool. Choose a seal from the corresponding category. Adds a distinct mark to the target instance. Older marks and its intrinsic seal remain active. |
 | `alias` | no | A temporary name of up to 32 characters for a herb, scroll, staff or accessory. Leave blank for targeted tools, storage, names containing `{enemy}` and always-known items. |
 | `visual` | no | One visual key from the list above. Scrolls default to `nova`. |
 | `storage`, `fuel` | depends | Only with `effect=store`. Choose a power and supply fuel only for limited powers. |
@@ -336,7 +340,9 @@ Every enemy attacks the player when it is next to them and not cut off by a wall
 | `art` | no | Number of another item whose drawing this item uses (see [Borrowed Drawings](#borrowed-drawings)) |
 | `colors` | with `art` | Palette key swaps for the borrowed drawing, such as `b>r c>o` |
 
-Compatible seals are defined in [armory.ts](../src/core/armory.ts). A shape mark (`reach`, `sweep`) changes the effective attack pattern. A new shape takes precedence over an intrinsic one. Without an added mark, fusion accepts the material's added or intrinsic mark. A weapon's extra damage against a family is a separate per-instance number (`prey`).
+Compatible seals are defined in [armory.ts](../src/core/armory.ts). Each new `imprint` records a mark in `etched`. Earlier distinct marks remain in `inlays`. A shape mark (`reach`, `sweep`) adds its tiles to the base pattern. Fusion merges the distinct patterns, seals, target families and effect clauses of both items. The base keeps its name and element, borrowing the material's element only if untyped. A weapon keeps the higher critical chance. Each occupied tile can be struck only once in a swing. Walls and corners block each ray individually.
+
+The base workbook fields remain single patterns and marks. Extra `patterns`, `inlays`, `morePrey` and `techniques` belong to the resulting physical instance in the run. Its description, icons, aim preview, combat and saved replay use the same combination.
 
 | Category | Seals |
 | --- | --- |
@@ -366,8 +372,8 @@ ordinary `consumable` records and unread scrolls. Unequip worn gear before throw
 | `maxHpUp` | Raises max HP and HP by `amount` |
 | `weaponUp` | Adds `amount` to the chosen weapon in the bag, on the ground or in use. |
 | `armorUp` | Adds `amount` to the chosen armor in the bag, on the ground or in use. |
-| `fuse` | Combine two weapons or two pieces of armor. Keep the first item’s name and critical chance. Use the higher base attack or defense, both upgrade bonuses and `amount` (1–99). Consume the second item and tool only on confirmation. |
-| `store` | Reusable storage for `amount` items (1–8). An ammunition bundle uses one space. Storage cannot be nested. A loaded container cannot be thrown. Its contents follow it when dropped, exchanged or carried downstairs. |
+| `fuse` | Combine two weapons or two pieces of armor. Keep the first item's name and apply the combination rules above. Use the higher base attack or defense, both upgrade bonuses and `amount` (1–99). Consume the second item and tool only on confirmation. |
+| `store` | Storage with `amount` single-use pockets (1–8). An ammunition bundle uses one space. Storage cannot be nested. A loaded container cannot be thrown. Its contents follow it when dropped, exchanged or carried downstairs. |
 | `identify` | Choose an unknown item in the bag or underfoot. Consume the scroll and one action on success. |
 | `invoke` | Runs the validated item blocks. See Item groups and effect blocks above. |
 | `teleport` | Moves the player to a random empty tile at least 8 steps away |
@@ -410,6 +416,21 @@ Upgrades from `weaponUp` and `armorUp` stay with the item, which shows them afte
 | `color` | yes | The key's color |
 
 Every drawing uses these keys. An override palette row changes the color of that key in every drawing, or adds a new key.
+
+## portraits
+
+The optional `portraits` sheet associates detail art with existing numbered records. The shipped workbook contains all 765 rows. The header names are `slot` and `image`, in either order. A third `name` column in the shipped sheet is a reading aid. The slot is authoritative. For example, to give the first enemy another drawing without changing its stats or sprite, add just this row to the override.
+
+| slot | image |
+| --- | --- |
+| enemy-001 | enemy-01:02 |
+
+- Use `player-001` through `player-255` for heroes and residents, `enemy-001` through `enemy-255` for monsters and `item-001` through `item-255` for items. List a slot only once. The first occurrence counts.
+- Each supplied sheet of images contains 4 × 4 cells. The reference `enemy-01:02` takes the second cell of `assets/portraits/enemy-01.webp` in the default content directory. Both numbers run from 01 through 16. Count left to right, top to bottom. Consult the workbook for the actual assignment.
+- A custom `image` is a still WebP or PNG in a base64 data URL. The maximum is 512 pixels on either side and 32,000 characters including the prefix. File paths, external URLs, vector markup and animation are unsupported. The existing whole-workbook and workshop project limits still apply.
+- The workshop reads a local PNG, JPEG or WebP of up to 12,000,000 bytes. It preserves proportions and exports a bounded raster image in this sheet. The picture travels with the override, with no additional file or server. Reset removes the override for that slot.
+- Invalid rows produce a cell diagnostic and fall back independently. A browser decode failure retries the built-in picture and then the small sprite. Old books without the sheet still load. Portraits are presentation data and never affect the save or replay fingerprint.
+- Conversations display the hero on the left and the resident on the right over the map. The guide and item details support zoom. The map continues to use the separate pixel drawings below.
 
 ## Drawings
 
@@ -482,8 +503,9 @@ These rules are fixed in the engine and apply to every workbook:
 - **Targeted tools** — `ImproveItem` and `FuseItems` consume the tool on success. Gear can be in the bag, equipped or underfoot. The base stays in place. The other piece is consumed even if equipped. `StoreItem` moves an item into a container in the bag or on the floor. `TakeItem` returns it to the bag, stacking ammunition when possible.
 - **Ammunition** — `SelectAmmo` chooses a bundle by its current bag position. The selection follows the item through sorting, rearrangement and suspension. Moving a bundle onto another of the same record and upgrade fills the destination to 99 and leaves excess in the original slot. Sorting consolidates bundles too. When a selected bundle is used up in a merge, selection follows the receiving bundle. When it leaves the bag otherwise, selection goes to the next available bundle.
 - **Standing and walking** — On `peace` or `court` floors, residents occupy their tile and walking into one costs no action. On other floors the player swaps places with ordinary friendlies. Floor shopkeepers occupy their tiles. A touch on a reachable enemy sends the normal turn and attack commands.
+- **Residents** — An adjacent friendly character can be addressed with the talk button. Attacking from the conversation requires confirmation. Projectiles stop at residents. A damaging hit on one resident turns every resident on the floor into an enemy, including the other shopkeepers. A miss or a healing effect does not. The next floor starts with its own normal residents.
 - **Hand** — `FootMode` toggles automatic pickup. `Lift` takes only the item underfoot. The single hand position is independent of bag capacity. While carried it prevents melee and ordinary item use. `BagHand` stows the item, `SetDown` puts it down or swaps it with an object at the player's feet, and `ThrowHand` throws. Lifting and stowing cost no time. Putting down and throwing consume actions.
-- **Shop** — Bagging a tagged item blocks the door until payment or `ReturnGoods`. Lifting merchandise reserves its original square. A keeper's rear sector spans ±45° inclusive, and every keeper must miss the player. Check the crossing against the directions visible at the time of the move. Independently draw one cardinal direction per keeper on every new turn, including repeats. A discovery inside the shop requires `BuyHand` or `ReturnHand`. Leaving undetected with the item succeeds, leaving an unpaid bill triggers pursuit. Hand, stock, unpaid IDs, debts and a pending question survive suspension.
+- **Shop** — Merchandise must lie at least two cells from the doorway in Chebyshev distance. Bagging a tagged item blocks the door until payment or `ReturnGoods`. Lifting merchandise reserves its original square. A keeper's rear sector spans ±45° inclusive, and every keeper must miss the player. Check the crossing against the directions visible at the time of the move. Independently draw one cardinal direction per keeper on every new turn, including repeats. A discovery inside the shop requires `BuyHand` or `ReturnHand`. Leaving undetected with the item succeeds, leaving an unpaid bill triggers pursuit. Hand, stock, unpaid IDs, debts and a pending question survive suspension.
 - **Forms** — Transformed players may move, collect, exchange, drop and rearrange items or take them from storage. Revert for free to use items, activate powered storage, equip gear or throw.
 - **Stairs** — Stepping onto the goal tile costs one action and stops there. The separate descent command advances to the next turn on the new floor without an intervening enemy phase. On the last floor it ends the adventure. The game asks first unless the player turns off confirmation.
 

@@ -1,3 +1,4 @@
+import { PORTRAIT_SLOT, validPicture } from "../portraits";
 import { ABILITIES, GROUPS, HAZARDS, ROLES, TRAITS, keysOf, readProgram, type JourneyFloor, type TrapDefinition, type SoundDefinition, type MusicDefinition, type Person, type Monster } from "../adventure";
 import { PATTERNS, SEALS, sealsFor } from "../armory";
 import { ELEMENTS, BAGS, VFX, needsFuel } from "../discovery";
@@ -117,6 +118,7 @@ export const FLOOR_COLUMNS = ["scenario", "floor", "map", "enemies", "items"] as
 /** Columns of the floors sheet that may be left out; empty cells keep the behavior from before they existed. */
 export const FLOOR_OPTIONAL_COLUMNS = ["spawnTurns", "spawnCap", "dropRate", "zone", "depth", "story", "ending", "peace", "court", "boss", "npc", "npc2", "npc3", "npc4", "traps", "trap", "music", "key", "prize", "hazard", "scale", "shop", "assistant", "wares", "vault"] as const;
 export const PALETTE_SHEET = "palette";
+export const PORTRAITS_SHEET = "portraits";
 export const GAME_SHEET = "game";
 export const INFO_SHEET = "workbook";
 
@@ -271,6 +273,7 @@ export interface ParsedWorkbook {
   info?: { sheet: string; issues: SheetIssue[] };
   units: ParsedUnit[];
   palette: PaletteRow[];
+  portraits: Array<{ slot: string; image: string; sheetName: string; cell: string; issues: SheetIssue[] }>;
   /** Sheets, rows, and blocks that could not be read at all, so nothing in them is used. */
   ignored: LocatedIssue[];
 }
@@ -319,6 +322,7 @@ type SheetRole =
   | { type: "list"; kind: ListKind }
   | { type: "floors" }
   | { type: "palette" }
+  | { type: "portraits" }
   | { type: "grid"; number: number }
   | { type: "stacked-art"; kind: ArtKind }
   | { type: "art"; kind: ArtKind; number: number };
@@ -332,6 +336,7 @@ function sheetRole(name: string): SheetRole | undefined {
   if (lower === GAME_SHEET) return { type: "game" };
   if (lower === FLOORS_SHEET) return { type: "floors" };
   if (lower === PALETTE_SHEET) return { type: "palette" };
+  if (lower === PORTRAITS_SHEET) return { type: "portraits" };
   const list = LIST_KINDS.find((kind) => LIST_SHEETS[kind] === lower);
   if (list) return { type: "list", kind: list };
   const stacked = ART_KINDS.find((kind) => artSheetName(kind) === lower);
@@ -345,7 +350,7 @@ function sheetRole(name: string): SheetRole | undefined {
 
 /** Reads every sheet of a workbook into units, palette rows, and problems that made parts unreadable. */
 export function parseWorkbook(workbook: Workbook): ParsedWorkbook {
-  const parsed: ParsedWorkbook = { units: [], palette: [], ignored: [] };
+  const parsed: ParsedWorkbook = { units: [], palette: [], portraits: [], ignored: [] };
   const seenSheets = new Map<string, string>();
   for (const sheet of workbook.sheets) {
     const name = sheet.name.trim();
@@ -387,6 +392,9 @@ export function parseWorkbook(workbook: Workbook): ParsedWorkbook {
         break;
       case "palette":
         readPaletteSheet(sheet, parsed);
+        break;
+      case "portraits":
+        readPortraitSheet(sheet, parsed);
         break;
       case "grid":
         parsed.units.push(readGridSheet(sheet, role.number));
@@ -1194,6 +1202,31 @@ function missingWeight(header: number, column: number, label: CellValue | undefi
     message: `The "${String(label).trim()}" column has no weight column right after it.`,
     suggestion: "Put a weight column right after every enemy and item column.",
   };
+}
+
+function readPortraitSheet(sheet: Sheet, parsed: ParsedWorkbook): void {
+  const columns = ["slot", "image"];
+  const table = readHeaderTable(sheet, columns, columns);
+  if (table.issues.length) {
+    parsed.ignored.push(...table.issues.map(issue => ({ sheet: sheet.name, ...issue, message: issue.message + " The whole portraits sheet was ignored." })));
+    return;
+  }
+  const seen = new Set<string>();
+  for (const row of table.rows) {
+    const slot = String(row.entries.get("slot")?.value ?? "").trim();
+    const image = String(row.entries.get("image")?.value ?? "").trim();
+    const cell = row.cellOf("slot");
+    if (!PORTRAIT_SLOT.test(slot) || seen.has(slot)) {
+      parsed.ignored.push({sheet: sheet.name, cell, message: seen.has(slot) ? "This portrait slot was already defined." : "Invalid portrait slot.",
+        suggestion: "Use player-001, enemy-001 or item-001 through 255, once per record."});
+      continue;
+    }
+    seen.add(slot);
+    const issues: SheetIssue[] = [];
+    if (!validPicture(image)) issues.push({cell: row.cellOf("image"), message: "Invalid detail picture.",
+      suggestion: "Use an atlas cell such as player-01:01 (01–16) or import a picture through the workshop."});
+    parsed.portraits.push({slot, image, sheetName: sheet.name, cell, issues});
+  }
 }
 
 function readPaletteSheet(sheet: Sheet, parsed: ParsedWorkbook): void {
