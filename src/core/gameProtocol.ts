@@ -16,7 +16,7 @@ import type {
   StatusType,
 } from "./types";
 
-export const ENGINE_VERSION = "0.20.0";
+export const ENGINE_VERSION = "0.21.0";
 export const GAME_SAVE_VERSION = 3;
 export const GAME_REPLAY_VERSION = 3;
 export const DEFAULT_GAME_SEED = 0x6d2b79f5;
@@ -415,6 +415,8 @@ export interface PriorRules {
   discoveryAt?: number;
   /** Number of commands before first loading a previously upgraded run in 0.19.0. */
   marketAt?: number;
+  /** Number of commands before switching to the original 0.20.0 affinity table. */
+  roomsAt?: number;
   hash: string;
   count: number;
 }

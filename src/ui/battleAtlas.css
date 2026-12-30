@@ -16,8 +16,8 @@
   overflow: auto;
   overscroll-behavior: contain;
   touch-action: pan-y;
-  --two: #6cdaef;
-  --boost: #ffce69;
+  --two: #55caff;
+  --boost: #ffa45c;
   font-size: 14px;
   color: #e5f0fa;
 }

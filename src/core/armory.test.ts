@@ -16,9 +16,9 @@ describe("the five affinities", () => {
       expect(matchup(a, EDGES[a].boost)).toBe(1.5);
       for (const b of ELEMENT_KEYS) if (b !== a) expect(matchup(a, b) * matchup(b, a)).toBe(1);
     }
-    expect([matchup("fire", "grass"), matchup("grass", "water"), matchup("water", "fire")]).toEqual([2, 1.5, 2]);
-    expect(matchup("storm", "water")).toBe(2);
-    expect(matchup("water", "storm")).toBe(0.5);
+    const cycle = (keys: typeof ELEMENT_KEYS) => keys.map((k,i) => matchup(k,keys[(i+1)%keys.length]));
+    expect(cycle(["fire","metal","wood","earth","water"])).toEqual([2,2,2,2,2]);
+    expect(cycle(["fire","wood","water","metal","earth"])).toEqual([1.5,1.5,1.5,1.5,1.5]);
     expect(matchup("earth", undefined)).toBe(1);
   });
 });

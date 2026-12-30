@@ -29,7 +29,7 @@ describe("the workbook-backed creator studio", () => {
   it("round trips attack shapes, innate and tool seals, a lockpicker and the floor's shop and vault", () => {
     let project = startProject(sources);
     for (const [kind, number, changes] of [
-      ["item", 37, { pattern:"circle", seal:"drain", element:"storm" }],
+      ["item", 37, { pattern:"circle", seal:"drain", element:"metal" }],
       ["item", 195, { imprint:"quick" }],
       ["item", 239, { program:"use/self/curse/1" }],
       ["player", 3, { lockpick:true }],
@@ -44,7 +44,7 @@ describe("the workbook-backed creator studio", () => {
     const { content } = startProject(sources,exportProject(project));
     const { catalog } = content;
     expect(content.report.fallbacks).toEqual([]);
-    expect(catalog.entities.get("item-037")?.item).toMatchObject({pattern:"circle",seal:"drain",element:"storm"});
+    expect(catalog.entities.get("item-037")?.item).toMatchObject({pattern:"circle",seal:"drain",element:"metal"});
     expect(catalog.entities.get("item-195")?.item?.imprint).toBe("quick");
     expect(catalog.entities.get("item-239")?.item?.program).toBe("use/self/curse/1");
     expect(catalog.entities.get("player-003")?.person?.lockpick).toBe(true);

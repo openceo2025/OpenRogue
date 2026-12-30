@@ -5,10 +5,10 @@ import "./battleAtlas.css";
 
 const gems: Record<Aspect, [number, number, string]> = {
   fire: [160, 37, "#ff8d70"],
-  grass: [279, 123, "#a2df7a"],
-  earth: [233, 263, "#f4b17d"],
-  storm: [87, 263, "#ffdc6c"],
-  water: [41, 123, "#72c4ff"],
+  earth: [279, 123, "#eabb71"],
+  metal: [233, 263, "#d6e5eb"],
+  water: [87, 263, "#72c4ff"],
+  wood: [41, 123, "#a2df7a"],
 };
 const menu = (k: Aspect) => {
   const [x, y, color] = gems[k];
@@ -51,12 +51,12 @@ export function battleAtlas() {
    <div class="atlas-columns">
      <div>
        <h3>五つの属性 <small>攻撃する属性をタップ</small></h3>
-       <div class="atlas-key"><span>外周の矢印　2倍</span><span>星の矢印　1.5倍</span></div>
+       <div class="atlas-key"><span>星の矢印　2倍</span><span>外周の矢印　1.5倍</span></div>
        <div class="element-dial">
          <svg viewBox="0 0 320 320" aria-hidden="true">
            <defs>${["two", "boost"].map((k) => `<marker id="or-${k}" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="4" markerHeight="4" orient="auto-start-reverse"><path d="M0 0 L8 4 L0 8 L2 4 Z" fill="var(--${k})"/></marker>`).join("")}</defs>
            <circle cx="160" cy="162" r="126" fill="#102133" stroke="#395069" stroke-dasharray="1 6" stroke-width="2"/>
-           <g opacity=".33" stroke-width="2.4">
+           <g opacity=".5" stroke-width="2.4">
             ${ELEMENT_KEYS.map((k) => connection(k, EDGES[k].double, "two") + connection(k, EDGES[k].boost, "boost")).join("")}
            </g>
            <g data-links stroke-width="3.8"></g>

@@ -12,7 +12,8 @@ import {
 import { equippedTrigger, expireForms, invoke, restoreForm, searchFront, revealTraps } from "./effects";
 import { encounterStats, enemyTalent, imitate, stepTrap } from "./encounters";
 import { Discoveries, affinity, elementalDamage, ELEMENTS, holyWater, type Element } from "./discovery";
-import { FIELD, KINGDOM, DISCOVERY, MARKET, priorCatalog } from "./priorRules";
+import { FIELD, KINGDOM, DISCOVERY, MARKET, ROOMS, priorCatalog } from "./priorRules";
+import { roomsName, roomsRatio } from "./prePhases";
 import { previousAffinity, previousLabel, previousWater, revisedSpell } from "./preRooms";
 import {
   chebyshevDistance,
@@ -203,6 +204,7 @@ export class GameEngine {
     private readonly classic = false,
     private readonly beforeMarket = classic,
     private readonly beforeRooms = beforeMarket,
+    private readonly beforePhases = beforeRooms,
   ) {
     const scenario = catalog.scenarios.get(scenarioId);
     if (!scenario) throw new Error(`Unknown scenario ${scenarioId}`);
@@ -284,24 +286,29 @@ export class GameEngine {
     const bridge = prior?.kingdomAt;
     const discovery = prior?.discoveryAt;
     const market = prior?.marketAt;
-    const preMarket = market ?? prior?.count;
+    const rooms = prior?.roomsAt;
+    const preRooms = rooms ?? prior?.count;
+    const preMarket = market ?? preRooms;
+    if (rooms !== undefined && (!Number.isInteger(rooms) || rooms < 0 || rooms > prior!.count || prior!.hash === ROOMS)) {
+      throw new SessionIntegrityError("Invalid rooms command boundary.");
+    }
     const preDiscovery = discovery ?? preMarket;
-    if (market !== undefined && (!Number.isInteger(market) || market < 0 || market > prior!.count || prior!.hash === MARKET)) {
+    if (market !== undefined && (!Number.isInteger(market) || market < 0 || market > preRooms! || [MARKET, ROOMS].includes(prior!.hash))) {
       throw new SessionIntegrityError("Invalid market command boundary.");
     }
-    if (discovery !== undefined && (!Number.isInteger(discovery) || discovery < 0 || discovery > preMarket! || [DISCOVERY,MARKET].includes(prior!.hash))) {
+    if (discovery !== undefined && (!Number.isInteger(discovery) || discovery < 0 || discovery > preMarket! || [DISCOVERY, MARKET, ROOMS].includes(prior!.hash))) {
       throw new SessionIntegrityError("Invalid discovery command boundary.");
     }
     if (field !== undefined && (!Number.isInteger(field) || field < 0 || field > (bridge ?? preDiscovery!)
-        || [FIELD, KINGDOM, DISCOVERY, MARKET].includes(prior!.hash))) {
+        || [FIELD, KINGDOM, DISCOVERY, MARKET, ROOMS].includes(prior!.hash))) {
       throw new SessionIntegrityError("Invalid field command boundary.");
     }
-    if (bridge !== undefined && (!Number.isInteger(bridge) || bridge < 0 || bridge > preDiscovery! || [KINGDOM, DISCOVERY, MARKET].includes(prior!.hash))) {
+    if (bridge !== undefined && (!Number.isInteger(bridge) || bridge < 0 || bridge > preDiscovery! || [KINGDOM, DISCOVERY, MARKET, ROOMS].includes(prior!.hash))) {
       throw new SessionIntegrityError("Invalid kingdom command boundary.");
     }
-    const beforeDiscovery = !!prior && ![DISCOVERY,MARKET].includes(prior.hash);
-    let engine = new GameEngine(original, scenarioId, { seed }, beforeDiscovery, !!prior && prior.hash !== MARKET, !!prior);
-    engine.legacy = !!prior && ![FIELD, KINGDOM, DISCOVERY, MARKET].includes(prior.hash);
+    const beforeDiscovery = !!prior && ![DISCOVERY, MARKET, ROOMS].includes(prior.hash);
+    let engine = new GameEngine(original, scenarioId, { seed }, beforeDiscovery, !!prior && ![MARKET, ROOMS].includes(prior.hash), !!prior && prior.hash !== ROOMS, !!prior);
+    engine.legacy = !!prior && ![FIELD, KINGDOM, DISCOVERY, MARKET, ROOMS].includes(prior.hash);
     for (let i = 0; i <= commands.length; i++) {
       if (prior && (i === field || i === bridge)) {
         const historical = priorCatalog(catalog, i === bridge ? KINGDOM : FIELD);
@@ -331,19 +338,31 @@ export class GameEngine {
         next.prior = { ...prior, count: i };
         engine = next;
       }
+      if (prior && i === rooms) {
+        const previous = priorCatalog(catalog, ROOMS);
+        if (!previous) throw new SessionIntegrityError("Unknown rooms rules.");
+        const next = new GameEngine(previous, scenarioId, { seed }, false, false, false, true);
+        next.state = engine.state;
+        next.commands = engine.commands;
+        next.prior = { ...prior, count: i };
+        if (market !== undefined || discovery !== undefined || bridge !== undefined ||
+            [KINGDOM, DISCOVERY, MARKET].includes(prior.hash)) next.updateAffinities();
+        engine = next;
+      }
       if (prior && i === prior.count) {
         const next = new GameEngine(catalog, scenarioId, { seed });
         next.state = engine.state;
         next.commands = engine.commands;
         next.prior = { ...prior };
         // Keep the untyped physical equipment of pre-kingdom saves intact.
-        if (market !== undefined || discovery !== undefined || bridge !== undefined ||
-            [KINGDOM, DISCOVERY, MARKET].includes(prior.hash)) next.updateAffinities();
+        if (rooms !== undefined) next.updateAffinities(true);
+        else if (market !== undefined || discovery !== undefined || bridge !== undefined ||
+            [KINGDOM, DISCOVERY, MARKET, ROOMS].includes(prior.hash)) next.updateAffinities(prior.hash === ROOMS);
         engine = next;
       }
       if (i === commands.length) break;
       const c = commands[i];
-      if ((prior && ![KINGDOM, DISCOVERY, MARKET].includes(prior.hash) && i < (bridge ?? preDiscovery!) &&
+      if ((prior && ![KINGDOM, DISCOVERY, MARKET, ROOMS].includes(prior.hash) && i < (bridge ?? preDiscovery!) &&
           ["ChooseHero","Visit","OpenCache","Imitate","Revert"].includes(c.type)) ||
           (engine.beforeMarket && HAND_COMMANDS.some(k=>k===c.type)) ||
           (engine.classic && (c.type === "UseStored" || c.type === "IdentifyItem" || (c.type === "Visit" && c.action === "appraise")))) {
@@ -362,17 +381,18 @@ export class GameEngine {
 
   /** Convert the physical copies once, at the historical boundary. Leave the
    * live room, unpaid tags, equipment upgrades, aliases, and RNG untouched. */
-  private updateAffinities() {
+  private updateAffinities(renameOnly = false) {
     const state = this.state;
     const adapt = (held: InventoryItem | EntityInstance) => {
       const data = "position" in held ? held.item : held;
       if (!data) return;
       const current = this.catalog.entities.get(held.definitionId)?.item;
-      if (current && data.group !== "key") {
+      if (current && data.group !== "key" && (!renameOnly || data.element)) {
+        if (held.definitionId === "item-246") held.name = this.catalog.entities.get(held.definitionId)!.name;
         if (current.element) data.element = current.element;
         else delete data.element;
         if (current.purify) data.purify = true;
-        if (revisedSpell(held.definitionId)) {
+        if (revisedSpell(held.definitionId) || held.definitionId === "item-243" || held.definitionId === "item-246") {
           if (current.program) data.program = current.program;
           if (current.description) data.description = current.description;
         }
@@ -1862,12 +1882,13 @@ export class GameEngine {
     const playerHit = defender.kind==="player";
     const defenderType = playerHit ? this.playerForm() : this.catalog.entities.get(defender.definitionId)?.monster;
     const armor = playerHit ? this.state.equipment.armor?.element : undefined;
-    const ratio = this.beforeRooms ? previousAffinity(element,defenderType,armor,this.beforeMarket) : affinity(element,defenderType,armor);
+    const ratio = this.beforeRooms ? previousAffinity(element,defenderType,armor,this.beforeMarket) :
+      this.beforePhases ? roomsRatio(element,defenderType?.element ?? armor) : affinity(element,defenderType,armor);
     if (element) {
       amount = elementalDamage(amount,ratio);
       const text=ratio>1?"・弱点":ratio<1?"・軽減":"";
       const label = this.beforeRooms ? previousLabel(element,ratio,this.beforeMarket) :
-        ELEMENTS[element]+text+(ratio!==1 ? "×"+factor(ratio):"");
+        (this.beforePhases ? roomsName(element) : ELEMENTS[element])+text+(ratio!==1 ? "×"+factor(ratio):"");
       sourceName += "【"+label+"】";
     }
     if (playerHit && defender.stats.hp === defender.stats.maxHp && defender.stats.hp>1 && amount>=defender.stats.hp && wearing(this.state,"sturdy")) {

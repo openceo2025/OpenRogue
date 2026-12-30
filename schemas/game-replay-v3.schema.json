@@ -41,6 +41,7 @@
         "fieldAt": { "type": "integer", "minimum": 0, "maximum": 100000 },
         "discoveryAt": { "type": "integer", "minimum": 0, "maximum": 100000 },
         "marketAt": { "type": "integer", "minimum": 0, "maximum": 100000 },
+        "roomsAt": { "type": "integer", "minimum": 0, "maximum": 100000 },
         "kingdomAt": { "type": "integer", "minimum": 0, "maximum": 100000 },
         "count": { "type": "integer", "minimum": 0, "maximum": 100000 }
       }

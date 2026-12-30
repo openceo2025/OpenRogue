@@ -434,7 +434,7 @@ describe("affinities and presentations", () => {
     const { catalog: book, report } = loadGameContent(defaults, {...override,text:writeFods(changed)});
     const water = book.entities.get("item-091")!.item!;
     expect(holyWater(water)).toBe(true);
-    expect(water.element).toBe("grass");
+    expect(water.element).toBe("wood");
     expect(holyWater(book.entities.get("item-090")!.item!)).toBe(false);
     for(const id of ["item-089","item-092","item-093"]) {
       expect(report.fallbacks.some(row=>row.id===id)).toBe(true);

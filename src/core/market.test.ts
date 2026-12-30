@@ -10,7 +10,7 @@ import type { EntityDefinition, FloorDefinition, Position } from "./types";
 import { behind, inside, unseen, priceTag, lockedAway } from "./market";
 import { HAND_COMMANDS } from "./gameProtocol";
 import { ELEMENT_KEYS } from "./elements";
-import { DISCOVERY, MARKET, ROOMS } from "./priorRules";
+import { DISCOVERY, MARKET, ROOMS, PHASES } from "./priorRules";
 import { contentHash } from "./gameSerialization";
 import { rarity, localShare } from "./rarity";
 import { positionsEqual, reachableCells } from "./geometry";
@@ -186,7 +186,7 @@ describe("the hands and the floor", () => {
   it("encodes every hand action unambiguously, including over the 0.18 boundary", () => {
     const commands = HAND_COMMANDS.map((type) => ({ type }));
     expect(decodeCommands(encodeCommands(commands))).toEqual(commands);
-    expect(contentHash(catalog.pack)).toBe(ROOMS);
+    expect(contentHash(catalog.pack)).toBe(PHASES);
     const past = decodeCommands("1:" + court + "V026");
     const prior = { hash: DISCOVERY, count: past.length };
     const old = GameEngine.resume(catalog, { scenarioId: quest, seed: 1, commands: past, prior });
@@ -408,6 +408,20 @@ describe("shops and the five affinities", () => {
     expect(catalog.entities.get("item-010")!.item!.element).toBeUndefined();
   });
 
+  it("resumes 0.20 directly or after 0.19, including an occupied shop and another save", () => {
+    const commands = decodeCommands("1:" + loaf + "Z0");
+    const input = { scenarioId: quest, seed: 1, commands };
+    const count = commands.length;
+    for (const prior of [{ hash: ROOMS, count }, { hash: MARKET, roomsAt: 3, count }]) {
+      const game = GameEngine.resume(catalog, { ...input, prior });
+      expect(game.snapshot().journey?.hand?.definitionId).toBe("item-016");
+      game.movePlayer("south");
+      expect(reload(game).snapshot().journey?.thefts).toBe(1);
+    }
+    expect(() => GameEngine.resume(catalog, { ...input, prior: { hash: MARKET, roomsAt: count+1, count } }))
+      .toThrow(/rooms command/);
+  });
+
   it("replays a 0.19 forest annex without moving the player or rolling a new shop", () => {
     const commands = decodeCommands("1:V00022222>22222>44144484444444122222222222>");
     const run = { scenarioId: quest, seed: 1383, commands };
@@ -610,11 +624,11 @@ describe("physical effects in the actual turn engine", () => {
       const strike = result.events.find((e) => e.type === "DamageDealt" && e.attackerId === result.snapshot.player.id);
       return strike?.type === "DamageDealt" ? strike.amount : undefined;
     };
-    expect(hit("water")).toBe(64);
-    expect(hit("grass")).toBe(48);
-    expect(hit("storm")).toBe(32);
-    expect(hit("fire")).toBe(21);
-    expect(hit("earth")).toBe(16);
+    expect(hit("wood")).toBe(64);
+    expect(hit("earth")).toBe(48);
+    expect(hit("metal")).toBe(32);
+    expect(hit("water")).toBe(21);
+    expect(hit("fire")).toBe(16);
     expect(hit(undefined)).toBe(32);
   });
 
@@ -720,7 +734,8 @@ describe("physical effects in the actual turn engine", () => {
     const used = g.useItem(0);
     expect(used.spentAction).toBe(true);
     expect(used.snapshot.inventory).toHaveLength(0);
-    expect(used.events.some((e) => e.type === "DamageDealt" && e.amount === 120)).toBe(true);
+    // Fire on wood follows the outer arrow, so a 60-point ruby deals 90.
+    expect(used.events.some((e) => e.type === "DamageDealt" && e.amount === 90)).toBe(true);
     const trade = room({ gift: 242, floor: { npc: 195, peace: true } });
     const s = run("", 1, trade);
     const after = s.dispatch({ type: "Visit", action: "sell", index: 0, slot: 0 }).snapshot;

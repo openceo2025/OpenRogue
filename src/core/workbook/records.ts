@@ -819,6 +819,12 @@ function readPerson(r:FieldReader, id:string):Person|undefined {
   return {role,job,sex,rank:rank??1,trait,bonus,next,promoteAt,speech,gift,stock,pass,special,gold,lockpick};
 }
 
+// Read 0.20 overrides as well. New rows and the workshop use the five current names.
+function readElement(r:FieldReader, field:string) {
+  const value = r.choice(field, [...keysOf(ELEMENTS), "grass", "storm"] as const, false);
+  return value === "grass" ? "wood" : value === "storm" ? "metal" : value;
+}
+
 function readMonster(r:FieldReader):Monster|undefined {
   const family=r.text("family",48,false);
   const type=r.choice("lineage",["line","single","unique"] as const,false);
@@ -829,9 +835,9 @@ function readMonster(r:FieldReader):Monster|undefined {
   const trap=r.reference("trap","trap",false);
   const flesh=r.reference("flesh","item",false);
   if(ability==="snare" && !trap) r.invalid("trap","is required for snare","Choose a trap number.");
-  const element=r.choice("element",keysOf(ELEMENTS),false);
-  const weak=r.choice("weak",keysOf(ELEMENTS),false);
-  const resist=r.choice("resist",keysOf(ELEMENTS),false);
+  const element=readElement(r,"element");
+  const weak=readElement(r,"weak");
+  const resist=readElement(r,"resist");
   const undead=r.boolean("undead",false);
   if(weak && weak===resist)r.invalid("resist","cannot also be a weakness","Select another resistance or leave it blank.");
   if(!family && !type && !rank && !ability && !chance && !power && !trap && !flesh && !element && !weak && !resist && !undead) return;
@@ -847,7 +853,7 @@ function readProperties(r:FieldReader,item:ItemProperties,name:string) {
   const sound=r.reference("sound","sound",false);
   const price=r.integer("price",1,99999,false);
   const invoke=item.effect?.type==="invoke";
-  const element=r.choice("element",keysOf(ELEMENTS),false);
+  const element=readElement(r,"element");
   const visual=r.choice("visual",keysOf(VFX),false);
   const alias=r.text("alias",32,false);
   const storage=r.choice("storage",keysOf(BAGS),false);

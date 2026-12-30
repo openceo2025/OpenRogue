@@ -92,10 +92,11 @@ export class SuspendStore {
         || typeof engineVersion !== "string" || typeof contentHash !== "string") throw new Error("Invalid save.");
       const { prior } = meta;
       if (prior !== undefined && (!prior || !Number.isSafeInteger(prior.count) || prior.count < 0 || prior.count > MAX_SESSION_COMMANDS
-        || (prior.fieldAt !== undefined && (!Number.isSafeInteger(prior.fieldAt) || prior.fieldAt < 0 || prior.fieldAt > (prior.kingdomAt ?? prior.discoveryAt ?? prior.marketAt ?? prior.count)))
-        || (prior.kingdomAt !== undefined && (!Number.isSafeInteger(prior.kingdomAt) || prior.kingdomAt < 0 || prior.kingdomAt > (prior.discoveryAt ?? prior.marketAt ?? prior.count)))
-        || (prior.discoveryAt !== undefined && (!Number.isSafeInteger(prior.discoveryAt) || prior.discoveryAt < 0 || prior.discoveryAt > (prior.marketAt ?? prior.count)))
-        || (prior.marketAt !== undefined && (!Number.isSafeInteger(prior.marketAt) || prior.marketAt < 0 || prior.marketAt > prior.count))
+        || (prior.fieldAt !== undefined && (!Number.isSafeInteger(prior.fieldAt) || prior.fieldAt < 0 || prior.fieldAt > (prior.kingdomAt ?? prior.discoveryAt ?? prior.marketAt ?? prior.roomsAt ?? prior.count)))
+        || (prior.kingdomAt !== undefined && (!Number.isSafeInteger(prior.kingdomAt) || prior.kingdomAt < 0 || prior.kingdomAt > (prior.discoveryAt ?? prior.marketAt ?? prior.roomsAt ?? prior.count)))
+        || (prior.discoveryAt !== undefined && (!Number.isSafeInteger(prior.discoveryAt) || prior.discoveryAt < 0 || prior.discoveryAt > (prior.marketAt ?? prior.roomsAt ?? prior.count)))
+        || (prior.marketAt !== undefined && (!Number.isSafeInteger(prior.marketAt) || prior.marketAt < 0 || prior.marketAt > (prior.roomsAt ?? prior.count)))
+        || (prior.roomsAt !== undefined && (!Number.isSafeInteger(prior.roomsAt) || prior.roomsAt < 0 || prior.roomsAt > prior.count))
         || typeof prior.hash !== "string" || !/^[a-f0-9]{8}$/.test(prior.hash))) throw new Error("Invalid historical rules.");
       const identity = { scenarioId, seed, engineVersion, contentHash, ...(prior && { prior }) };
       if (version === 1 && typeof meta.before === "string") {

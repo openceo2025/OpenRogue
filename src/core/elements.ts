@@ -1,21 +1,21 @@
-/** Clockwise around the pentagon is the strongest matchup. The inner star
- * points to the other advantage. Every reverse direction is its reciprocal. */
+/** Clockwise from the top: fire, earth, metal, water, wood.
+ * Attack along the star for ×2 or counterclockwise along the rim for ×1.5. */
 export const ELEMENTS = {
   fire: "火",
-  grass: "草",
   earth: "土",
-  storm: "雷",
+  metal: "金",
   water: "水",
+  wood: "木",
 } as const;
 export type Element = keyof typeof ELEMENTS;
 export const ELEMENT_KEYS = Object.keys(ELEMENTS) as Element[];
 
 export const EDGES: Record<Element, { double: Element; boost: Element; why: string; secondary: string }> = {
-  fire: { double: "grass", boost: "storm", why: "火が草を焼く", secondary: "炎が雷の熱を取り込む" },
-  grass: { double: "earth", boost: "water", why: "根が岩を割る", secondary: "草が水を吸う" },
-  earth: { double: "storm", boost: "fire", why: "雷が大地に逃げる", secondary: "土が火を覆う" },
-  storm: { double: "water", boost: "grass", why: "雷が水面を走る", secondary: "落雷が大樹を裂く" },
-  water: { double: "fire", boost: "earth", why: "水が火を消す", secondary: "水が土を削る" },
+  fire: { double: "metal", boost: "wood", why: "火が金属を溶かす", secondary: "火が木を燃やす" },
+  earth: { double: "water", boost: "fire", why: "土が水をせき止める", secondary: "土が火を覆う" },
+  metal: { double: "wood", boost: "earth", why: "金属の刃が木を切る", secondary: "鋤が土を掘り起こす" },
+  water: { double: "fire", boost: "metal", why: "水が火を消す", secondary: "水が金属をさびさせる" },
+  wood: { double: "earth", boost: "water", why: "木の根が土を割る", secondary: "木が水を吸う" },
 };
 
 export function matchup(attack?: Element, defense?: Element): number {
