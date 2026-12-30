@@ -1,0 +1,206 @@
+/* Keep keys and focused controls legible on every input surface. */
+#shortcuts { display: none; }
+
+#app.using-keys :is(button, input, select, summary):focus {
+  outline: 3px solid #ffe294;
+  outline-offset: -3px;
+  box-shadow: inset 0 0 0 4px #49321f;
+  scroll-margin: 5px;
+}
+
+.bag-grid .bag-slot.moving { border: 2px dashed #71ede1; background-color: #164140; }
+#app.using-keys .bag-slot:focus {
+  background-color: #34445a;
+  opacity: 1;
+}
+
+#app.using-keys :is(.modal-card, .modal-backdrop) { animation: none; }
+
+.key-entry, .key-group button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  border: 1px solid #415873;
+  border-radius: 8px;
+  padding: 8px 12px;
+  background: #19293c;
+  text-align: left;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.key-entry {
+  color: #ffda8f;
+  border-color: #806646;
+  background: linear-gradient(105deg, #332a21, #232636);
+  min-height: 48px;
+  margin-top: 10px;
+}
+
+.modal-card.keys-card {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  width: min(660px, 100%);
+  overflow: hidden;
+}
+
+.key-note {
+  padding: 10px 12px;
+  background: #0b1521;
+  border-left: 3px solid #6ccfc2;
+  color: #d5eee8;
+  line-height: 1.55;
+  font-size: 14px;
+}
+
+.key-list {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding-right: 6px;
+  scrollbar-color: #57708e transparent;
+  scrollbar-width: thin;
+}
+
+.key-list h3 { margin-bottom: 8px; }
+.key-group { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.key-group button { min-height: 46px; }
+.key-group button:hover, .key-entry:hover { border-color: var(--gold); }
+.key-group button[aria-pressed=true] { background: #19524c; color: #ecfff8; border-color: #9be9d9; }
+.key-group b { color: #a9ffe5; white-space: nowrap; }
+.key-group kbd, .key-entry kbd, .key-chord kbd {
+  min-width: 30px;
+  color: #ffdc99;
+  font-size: 15px;
+  line-height: 1.65;
+  background: #0c1622;
+  border-color: #536982;
+  white-space: nowrap;
+}
+
+.key-chord {
+  padding: 10px 0;
+  font-size: 15px;
+  color: #ffdfa0;
+  text-align: center;
+}
+
+.key-chord small { color: var(--muted); margin-left: 8px; }
+.keys-card .modal-actions { margin-top: 12px; justify-content: space-between; }
+
+@media (max-width: 565px) {
+  .key-group { grid-template-columns: 1fr; }
+  .key-chord small { display: block; }
+  .key-note { font-size: 13px; padding: 6px; }
+  .keys-card .modal-actions button { padding: 0 8px; }
+}
+
+@media (max-height: 450px) {
+  .modal-card.keys-card { padding: 8px; max-height: calc(100dvh - 44px); }
+  .key-note { font-size: 12px; padding: 5px; }
+  .keys-card .modal-actions { margin-top: 4px; }
+  .keys-card .modal-actions button { min-height: 32px; }
+}
+
+/* Keep the Japanese interface in native CSS pixels. Only the sprites use nearest-neighbour sampling. */
+@media (min-width: 900px) and (min-height: 541px) {
+  :root {
+    font-family: "Noto Sans JP", "Hiragino Sans", Meiryo, "Yu Gothic UI", system-ui, sans-serif;
+    --side-width: clamp(330px, 26vw, 408px);
+    --muted: #b6c6da;
+    text-rendering: optimizeLegibility;
+  }
+  input, select, textarea { font-family: inherit; }
+  kbd { font-size: 13px; line-height: 1.4; }
+  .title h1 { font-family: "Noto Serif JP", "Yu Mincho", "Hiragino Mincho ProN", serif; }
+  .title .objective, .title .scenario-choice, .title .studio-entry, .title #anthology { font-size: 16px; }
+  .title .first-move, .scenario-notes, .title .best { font-size: 14px; }
+  .title .primary-button { animation: none; }
+  .side-header h1 { font-size: 18px; }
+  .side-header p, .panel h2, .modal-card h3 { font-size: 14px; }
+  .panel h2 { letter-spacing: .04em; }
+  .panel h2 small, .log button.save-state, .gear-text small, .gear-text em { font-size: 13px; }
+  #sidebar .panel { padding: 7px 10px; }
+  .panel.map canvas { max-height: clamp(64px, calc(100dvh - 642px), 202px); }
+  .bar-label, .stat-grid dt { font-size: 13px; font-weight: 600; }
+  .bar-label strong { font-size: 15px; }
+  .stat-grid:has(.purse) { grid-template-columns: repeat(4, 1fr) minmax(max-content, 1.45fr); }
+  .stat-grid div { padding: 4px 5px; }
+  .stat-grid dd { font-size: 17px; font-weight: 700; letter-spacing: -.01em; }
+  .stat-grid .purse dd { color: #ffdb8a; }
+  .gear-text strong { font-size: 14px; }
+  .panel.log ol, .log-list, .panel.log .ground-info { font-size: 15px; line-height: 1.55; }
+  .bag-grid.compact .bag-slot kbd { font-size: 12px; top: 0; }
+  .bag-grid.compact .bag-slot { min-height: 46px; padding-top: 16px; }
+  .field-text strong, #field .market-name strong { font-size: 18px; }
+  .field-text span, #field .market-name span, #field button { font-size: 15px; }
+  .modal-card:is(.settings-card,.menu-card,.help-card,.item-card) { width: min(564px, 100%); }
+  .modal-card.bag-card { width: min(620px, 100%); --slot-side: clamp(60px, 10.4dvh, 100px); }
+  .bag-card .modal-head button, .bag-card .bag-band { font-size: 15px; }
+  .bag-grid.large .bag-name { font-size: 14px; font-weight: 600; line-height: 1.4; }
+  .bag-grid.large .bag-slot { align-content: space-between; padding: 5px 3px 3px; }
+  .bag-grid.large .bag-slot .sprite { --px: clamp(26px, calc(var(--slot-side) - 47px), 46px) !important; }
+  .bag-grid.large .star-run { bottom: 24px; }
+  .bag-grid.large .bag-slot kbd, .bag-grid.large .item-count { font-size: 12px; }
+  .bag-card .bag-hint, .item-card .bag-hint, .item-description .loot-rank, .item-description .sale-price,
+  .modal-card .hint, .modal-card .setting-text small, .modal-card .throw-summary, .save-card p { font-size: 14px; }
+  .modal-card .setting-text b, .modal-card .setting-label, .modal-card .setting select,
+  .modal-card .effects, .modal-card .flavor, .modal-card .summary, .modal-card .controls,
+  .career-detail p, .king-receipt, .king-switch button, .shop-list button { font-size: 15px; }
+  .modal-card .king-speech { font-size: 17px; line-height: 1.8; }
+  #modal .visit-card .duet-copy small, #modal .visit-card .duet figcaption,
+  #modal .visit-card .shop-inspect, #modal .visit-card .king-receipt { font-size: 14px; }
+  #modal .visit-card .shop-list button, #modal .visit-card:has(.shop-list) .king-speech { font-size: 15px; }
+  #app .modal-card :is(.gear-slot,.bag-slot,.secondary-button,.primary-button) { font-weight: 700; }
+  .modal-card .controls th { min-width: 7em; }
+}
+
+@media (min-width: 1500px) and (min-height: 900px) {
+  #sidebar .panel { padding: 8px 12px; }
+  .side-header h1, .field-text strong { font-size: 20px; }
+  .bar-label, .stat-grid dt, .gear-text em, .gear-text small, .panel h2 small, .log button.save-state { font-size: 14px; }
+  .bar-label strong, .side-header p, .gear-text strong, .panel h2, #field button, .field-text span { font-size: 16px; }
+  .stat-grid dd { font-size: 19px; }
+  .panel.log ol, .panel.log .ground-info, .log-list { font-size: 17px; }
+  .modal-card .king-speech { font-size: 18px; }
+  .key-group button, .modal-card .effects, .modal-card .flavor, .modal-card .controls { font-size: 16px; }
+}
+
+@media (min-width: 900px) and (min-height: 541px) and (max-height: 715px) {
+  #sidebar { gap: 4px; }
+  #sidebar .panel { padding-block: 4px; }
+  #sidebar .gear-text small, #sidebar .panel.map h2 { display: none; }
+  #sidebar .panel.map canvas { max-height: 80px; }
+  #sidebar .panel.gear h2 { display: none; }
+  .modal-card.bag-card { --slot-side: 68px; }
+}
+
+@media (min-width: 900px) and (min-height: 541px) and (pointer: fine) {
+  #app {
+    grid-template-areas: "stage side" "field side" "keys side";
+    grid-template-rows: minmax(0, 1fr) auto auto;
+  }
+  #shortcuts {
+    grid-area: keys;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 5px clamp(8px, 1.25vw, 24px);
+    color: #c5d4e6;
+    font-size: 14px;
+    line-height: 1.5;
+    padding: 2px;
+  }
+  #shortcuts span { white-space: nowrap; }
+  #shortcuts kbd { color: #ffe0a3; }
+  #app.diagonal-only #shortcuts .diagonal-key kbd, #shortcuts .running kbd { background: #165c50; color: #c0fff1; }
+  #app.diagonal-only #shortcuts .diagonal-key, #shortcuts .running { color: #91f1cc; }
+  #shortcuts .control-keys { display: none; }
+  #app.using-keys:has(#field :focus, #sidebar :focus) #shortcuts span { display: none; }
+  #app.using-keys:has(#field :focus, #sidebar :focus) #shortcuts .control-keys { display: inline; }
+  @media (max-width: 1439px) { #shortcuts .tab-key { display: none; } }
+  @media (max-width: 1279px) { #shortcuts .rest-keys { display: none; } }
+}

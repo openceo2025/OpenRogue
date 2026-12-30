@@ -16,6 +16,9 @@ import { formatWorkbookIssue, type WorkbookReport, type WorkbookSource } from ".
 import { RogueScene, VIEW_COLUMNS, VIEW_ROWS } from "./scene/RogueScene";
 import { ArtLibrary } from "./ui/art";
 import { DirectionKeys } from "./ui/directionKeys";
+import { CombatKeys } from "./ui/combatKeys";
+import { ACTIONS, DEFAULT_KEYS, cancelKey, confirmKey, fieldKey, keyDirection, rebind, type KeyAction } from "./ui/keyBindings";
+import { activate, isTyping, moveFocus, pageScroll, selectDefault, tabWithin } from "./ui/keyboardFocus";
 import { BestRecords } from "./ui/bestRecords";
 import { nearDoor } from "./ui/marketField";
 import { showEffects, showEntry } from "./ui/guide";
@@ -39,6 +42,7 @@ import "./styles.css";
 import "./ui/bag.css";
 import "./ui/studioEntry.css";
 import "./ui/folio.css";
+import "./ui/keyboard.css";
 
 const KEY_REPEAT_MS = 110;
 const KEY_HOLD_DELAY_MS = 240;
@@ -56,25 +60,6 @@ const SCENARIO_KEY = "open-rogue.scenario";
 // Relative to the page, so the game also runs from a subfolder such as a GitHub Pages project site.
 const defaultWorkbook = { url: "content/default/default.fods", source: "default.fods", baseUrl: "content/default/" };
 const overrideWorkbook = { url: "content/override/override.fods", source: "override.fods", baseUrl: "content/override/" };
-
-const NUMPAD_DIRECTIONS: Record<string, Direction> = {
-  Numpad8: "north",
-  Numpad2: "south",
-  Numpad4: "west",
-  Numpad6: "east",
-  Numpad7: "northwest",
-  Numpad9: "northeast",
-  Numpad1: "southwest",
-  Numpad3: "southeast",
-};
-
-/** Arrow keys and WASD go through DirectionKeys, which combines them into diagonals. */
-const DIAGONAL_KEYS: Record<string, Direction> = {
-  q: "northwest",
-  e: "northeast",
-  z: "southwest",
-  c: "southeast",
-};
 
 type Phase = "blocked" | "loading" | "title" | "playing" | "ended";
 
@@ -102,6 +87,14 @@ class GameApp {
   private heldStep?: string;
   private lastKeyAt = Number.NEGATIVE_INFINITY;
   private shiftHeld = false;
+  private usingControls = false;
+  private fromMenu = false;
+  private readonly combatKeys = new CombatKeys({
+    attack: repeat => this.keyboardAttack(repeat),
+    toggleDash: () => this.turnMode ? this.toggleTurnMode() : this.toggleDash(true),
+    beginRest: () => this.holdWait(true),
+    endRest: () => { if (this.auto?.kind === "rest") this.stopAuto(); },
+  }, WAIT_HOLD_MS, KEY_REPEAT_MS);
   private readonly directionKeys = new DirectionKeys(
     { chordMs: this.settings.keyChordMs, repeatDelayMs: KEY_HOLD_DELAY_MS, repeatMs: KEY_REPEAT_MS },
     (direction) => this.keyStep(direction),
@@ -188,13 +181,7 @@ class GameApp {
     }, life);
     window.addEventListener("keydown", (event) => this.onKey(event), life);
     window.addEventListener(PAD_EVENT,event=>this.onGamepad((event as CustomEvent<PadKey>).detail),life);
-    window.addEventListener("keyup", (event) => {
-      this.shiftHeld = event.shiftKey;
-      this.directionKeys.release(event.code);
-      if (["KeyR", "Space", "Period", "Numpad5"].includes(event.code) && this.auto?.kind === "rest") this.stopAuto();
-      if (this.heldStep === event.code) this.heldStep = undefined;
-      if (["KeyF", "KeyJ", "Enter", "Numpad0"].includes(event.code)) this.heldTarget = undefined;
-    }, life);
+    window.addEventListener("keyup", (event) => this.onKeyUp(event), life);
     window.addEventListener("blur", () => this.cancelInput(), life);
     window.addEventListener("pagehide", () => this.cancelInput(), life);
     window.addEventListener("resize", () => this.cancelInput(), life);
@@ -202,6 +189,10 @@ class GameApp {
     // The listeners stay on this game's root so the workshop's own screens never reach them.
     let stoppingTravel = false;
     this.root.addEventListener("pointerdown", (event) => {
+      this.root.classList.remove("using-keys", "using-pad");
+      this.root.querySelectorAll(".using-pad").forEach(node => node.classList.remove("using-pad"));
+      if (this.combatKeys.resting) this.stopAuto();
+      this.resetKeys();
       stoppingTravel = this.auto?.kind === "route";
       if (!stoppingTravel) return;
       this.stopAuto();
@@ -237,7 +228,11 @@ class GameApp {
       type: canvas ? Phaser.CANVAS : Phaser.AUTO,
       parent: this.hud.gameRoot,
       backgroundColor: "#06070b",
-      pixelArt: true,
+      // Workbook strips choose NEAREST individually. Keep text interpolation smooth.
+      pixelArt: false,
+      antialias: true,
+      antialiasGL: false,
+      roundPixels: true,
       scale: {
         mode: Phaser.Scale.NONE,
         width: view?.deviceWidth ?? 1,
@@ -266,18 +261,25 @@ class GameApp {
     this.scene.setLighting(this.settings.lighting);
   }
 
+  private resetKeys(): void {
+    this.usingControls = this.shiftHeld = false;
+    this.root.classList.remove("diagonal-only");
+    this.combatKeys.reset();
+    this.directionKeys.reset();
+    this.heldStep = this.heldTarget = undefined;
+  }
+
   private cancelInput(): void {
     this.mapControl?.cancel();
     this.drag?.cancel();
-    this.directionKeys.reset();
-    this.heldStep = this.heldTarget = undefined;
+    this.resetKeys();
     this.stopAuto();
   }
 
   destroy(): void {
     this.listeners.abort();
     this.sizeObserver?.disconnect();
-    this.directionKeys.reset();
+    this.resetKeys();
     this.stopAuto();
     this.phase = "loading";
     this.snapshot = undefined;
@@ -696,25 +698,22 @@ class GameApp {
     this.auto = { kind: "dash", timer: window.setTimeout(() => this.dashStep(next, steps + 1), DASH_STEP_MS / this.pace()) };
   }
 
-  /** Hold to rest. Each tick is individually committed and can be interrupted by release or danger. */
-  private startRest(fromHp = this.snapshot?.player.stats?.hp): void {
-    this.stopAuto();
-    if (this.phase !== "playing" || this.modal || !this.snapshot || this.aim || fromHp === undefined) return;
-    const refusal = restRefusal(this.snapshot);
-    if (refusal) {
-      this.hud.toast(refusal);
-      return;
-    }
-    this.restStep(0, fromHp);
+  private holdWait(explicit = false): void {
+    if (this.phase !== "playing" || this.modal || this.auto || this.aim || !this.snapshot) return;
+    const stats = this.snapshot.player.stats;
+    const full = !!stats && stats.hp >= stats.maxHp && explicit;
+    // An enemy in sight or a depleted food gauge always prevents auto-repeat.
+    if (!stats || restRefusal(this.snapshot, full)) this.play({ type: "Wait" });
+    else this.restStep(0, stats.hp, full);
   }
 
-  private restStep(turns: number, fromHp: number): void {
+  private restStep(turns: number, fromHp: number, full: boolean): void {
     this.auto = undefined;
     const result = this.play({ type: "Wait" }, { render: false });
     if (!result) return;
-    if (this.phase === "playing" && !this.modal && keepResting(result, turns + 1)) {
+    if (this.phase === "playing" && !this.modal && keepResting(result, turns + 1, full)) {
       const delay = this.dashArmed ? 48 : 136;
-      this.auto = { kind: "rest", fromHp, timer: window.setTimeout(() => this.restStep(turns + 1, fromHp), delay / this.pace()) };
+      this.auto = { kind: "rest", fromHp, timer: window.setTimeout(() => this.restStep(turns + 1, fromHp, full), delay / this.pace()) };
     } else this.finishRest(fromHp);
     this.render();
   }
@@ -745,32 +744,6 @@ class GameApp {
       cycle(action === "stairs" ? stairs : items, this.modal.cursor));
   }
 
-  private routeKey(event: KeyboardEvent, key: string): void {
-    const snapshot = this.snapshot;
-    if (!snapshot || this.modal?.view !== "route") return;
-    const directions: Record<string, Direction> = {
-      arrowup: "north", w: "north", arrowdown: "south", s: "south",
-      arrowleft: "west", a: "west", arrowright: "east", d: "east",
-    };
-    const direction = directions[key] ?? DIAGONAL_KEYS[key] ?? NUMPAD_DIRECTIONS[event.code];
-    if (direction) {
-      const { x, y } = this.modal.cursor;
-      const delta = DIRECTION_DELTAS[direction];
-      this.selectRoute({
-        x: Phaser.Math.Clamp(x + delta.x, 0, snapshot.map.width - 1),
-        y: Phaser.Math.Clamp(y + delta.y, 0, snapshot.map.height - 1),
-      });
-    } else if (key === "g") this.selectLandmark("stairs");
-    else if (key === "i") this.selectLandmark("loot");
-    else if (key === "home") this.selectLandmark("here");
-    else if (key === "l" && !event.repeat) this.closeModal();
-    else if (key === "enter") {
-      if (event.target instanceof HTMLButtonElement && event.target.closest(".route-card")) return;
-      if (!event.repeat) this.travel();
-    } else return;
-    event.preventDefault();
-  }
-
   /** Confirmed itineraries are not commands themselves. Clicking on a chart can never spend a turn. */
   private travel(): void {
     const snapshot = this.snapshot;
@@ -779,7 +752,7 @@ class GameApp {
     if (!path?.length) return;
     this.modal = null;
     this.turnMode = false;
-    this.directionKeys.reset();
+    this.directionKeys.stopMovement();
     this.scene.setPace(this.pace() * DASH_PACE);
     this.routeStep(path);
   }
@@ -820,7 +793,7 @@ class GameApp {
     if (!this.snapshot || this.modal || this.phase !== "playing") return;
     const next = nextTarget(contacts(this.snapshot));
     if (!next) return;
-    this.directionKeys.reset();
+    this.directionKeys.stopMovement();
     this.step(next.direction, true);
   }
 
@@ -887,6 +860,7 @@ class GameApp {
       aim: this.aim,
       ammo: this.snapshot.journey?.form || this.snapshot.journey?.hand ? undefined : quickShot(this.snapshot)?.item,
     });
+    if (this.modal && this.modal.view !== "route") this.focusDialog();
   }
 
   /** Asks whether to take the stairs once the step onto them has played, or takes them at once when asking is turned off. */
@@ -913,7 +887,9 @@ class GameApp {
   }
 
   private applySettings(settings: Settings, redrawDialog = false): void {
+    const bindingsChanged = this.settings.keys !== settings.keys;
     this.settings = settings;
+    if (bindingsChanged) this.resetKeys();
     if (!("trial" in this.mode)) saveSettings(settings);
     this.scene.setVolumes(settings.musicVolume / 100, settings.effectsVolume / 100);
     if (this.phase==="playing") this.scene.startBgm();
@@ -962,7 +938,11 @@ class GameApp {
   /** A step from the arrow or WASD keys; returns whether holding the keys should keep stepping. */
   private keyStep(direction: Direction): boolean {
     if (this.phase !== "playing" || this.modal || this.auto) return false;
-    if (this.dashArmed && !this.turnMode && !this.shiftHeld) {
+    if (this.aim) {
+      this.previewAim(direction);
+      return false;
+    }
+    if ((this.combatKeys.useDash() || this.dashArmed) && !this.turnMode && !this.shiftHeld) {
       this.startDash(direction);
       return false;
     }
@@ -1009,161 +989,285 @@ class GameApp {
     else if (key === "l") this.shoot();
   }
 
-  private onKey(event: KeyboardEvent): void {
-    if (this.recovering) return;
-    if (event.target instanceof HTMLInputElement && event.target.matches("[data-nickname]")) {
-      if (!event.isComposing && event.key === "Enter") {
-        event.preventDefault();
-        if (!event.repeat) this.nameItem(event.target);
-      } else if (!event.isComposing && event.key === "Escape") event.target.blur();
-      return;
+  private onKeyUp(event: KeyboardEvent): void {
+    const { code } = event;
+    const action = fieldKey(this.settings.keys, code);
+    if (action === "diagonal") {
+      this.root.classList.remove("diagonal-only");
+      this.directionKeys.restrictDiagonals(false);
     }
-    if (event.target instanceof HTMLElement && event.target.closest(".naming summary") && ["Enter"," "].includes(event.key)) return;
-    if (event.target instanceof HTMLSelectElement && event.target.id==="anthology") return;
-    if ("studioOpen" in this.mode && this.mode.studioOpen()) return;
-    this.shiftHeld = event.shiftKey;
-    if (event.ctrlKey || event.metaKey || event.altKey) return;
-    const key = event.key.toLowerCase();
-    if (this.modal) {
-      this.onModalKey(event, key);
-      return;
-    }
-    if (this.phase === "title" || this.phase === "ended") {
-      if ((key === "enter" || key === " ") && event.target instanceof HTMLButtonElement && event.target.closest("#overlay")) {
-        if (event.repeat) event.preventDefault();
-        return;
-      }
-      if (key === "o") {
-        this.openModal({ view: "settings" });
-      } else if (this.phase === "title" && this.confirmingDiscard && key === "escape") {
-        this.keepRun();
-      } else if (this.phase === "title" && (key === "arrowup" || key === "w" || event.code === "Numpad8")) {
-        this.moveSelection(-1);
-      } else if (this.phase === "title" && (key === "arrowdown" || key === "s" || event.code === "Numpad2")) {
-        this.moveSelection(1);
-      } else if (this.phase === "ended" && key === "escape") {
-        this.toTitle();
-      } else if (key === "enter" || key === " " || (this.phase === "ended" && key === "r")) {
-        if (this.phase === "title") this.titleDefault();
-        else this.newRun(true);
-      } else {
-        return;
-      }
-      event.preventDefault();
-      return;
-    }
-    if (this.phase !== "playing") return;
-    if (this.aim) {
-      const axes: Record<string, Direction> = {
-        arrowup: "north", w: "north", arrowdown: "south", s: "south",
-        arrowleft: "west", a: "west", arrowright: "east", d: "east",
-      };
-      const direction = axes[key] ?? DIAGONAL_KEYS[key] ?? NUMPAD_DIRECTIONS[event.code];
-      if (direction) this.previewAim(direction);
-      else if (!event.repeat && (key === "enter" || key === "f" || key === " ") && this.aim.direction) this.commitAim(this.aim.direction);
-      else if (key === "escape" || key === "backspace") this.cancelAim();
-      else return;
-      event.preventDefault();
-      return;
-    }
-    // Any key stops a dash or rest, and does nothing else.
-    if (this.auto) {
-      event.preventDefault();
-      if (!event.repeat && key === "v") this.toggleDash(true);
-      else if (!event.repeat) this.stopAuto();
-      return;
-    }
-    if (DirectionKeys.handles(event.code)) {
-      event.preventDefault();
-      if (!event.repeat) this.directionKeys.press(event.code);
-      return;
-    }
-    const now = performance.now();
-    if (event.repeat && now - this.lastKeyAt < KEY_REPEAT_MS) {
-      event.preventDefault();
-      return;
-    }
-    const direction = NUMPAD_DIRECTIONS[event.code] ?? DIAGONAL_KEYS[key];
-    const slot = bagSlotForKey(event.code);
-    let handled = true;
-    if (direction && this.dashArmed && !this.turnMode && !event.shiftKey) {
-      if (!event.repeat) this.startDash(direction);
-    }
-    else if (direction) {
-      if (!event.repeat || this.heldStep === event.code) {
-        this.heldStep = this.step(direction, event.shiftKey) ? event.code : undefined;
-      }
-    } else if (slot !== undefined) this.openItem({ kind: "bag", slot });
-    else if (key === "f" || key === "j" || key === "enter" || event.code === "Numpad0") this.attack(event.repeat);
-    else if (key === "u" && !event.repeat) this.interact();
-    else if (key === "p" && !event.repeat && this.snapshot?.journey) this.openModal({view:"journal"});
-    else if (key === "k" && !event.repeat) this.shoot();
-    else if (key === "l" && !event.repeat) this.openRoute();
-    else if (key === "x" && !event.repeat) this.faceTarget();
-    else if (key === " " || key === "." || event.code === "Numpad5") this.play({ type: "Wait" });
-    else if (key === ">" || key === "g") this.takeStairs();
-    else if (key === "b" || key === "i") this.openModal({ view: "bag" });
-    else if (key === "m") this.toggleMap();
-    else if (key === "t" && !event.repeat) this.toggleTurnMode();
-    else if (key === "o") this.openModal({ view: "settings" });
-    else if (key === "?" || key === "h") this.openModal({ view: "help" });
-    else if (key === "escape") this.openModal({ view: "menu" });
-    else if (key === "v" && !event.repeat) this.toggleDash(true);
-    else if (key === "r" && !event.repeat) this.startRest();
-    else handled = false;
-    if (handled) {
-      event.preventDefault();
-      this.lastKeyAt = now;
-    }
+    if (action === "dash" || (this.shiftHeld && !event.shiftKey)) this.directionKeys.flush();
+    this.shiftHeld = event.shiftKey && !fieldKey(this.settings.keys, "ShiftLeft") && !fieldKey(this.settings.keys, "ShiftRight");
+    this.directionKeys.release(code);
+    if (action === "attack" || action === "dash") this.combatKeys.release(action);
+    if (action === "rest" && this.auto?.kind === "rest") this.stopAuto();
+    if (this.heldStep === code) this.heldStep = undefined;
+    if (confirmKey(this.settings.keys, code) || code === "Numpad0" || code === "KeyF") this.heldTarget = undefined;
   }
 
-  private onModalKey(event: KeyboardEvent, key: string): void {
-    const modal = this.modal;
-    if (!modal) return;
-    if ((key === "enter" || key === " ") && event.target instanceof HTMLButtonElement && event.target.closest("#modal")) {
-      if (event.repeat) event.preventDefault();
-      return;
+  /** Character entry and the workshop keep their own native keyboard input. */
+  private onKey(event: KeyboardEvent): void {
+    if (this.recovering || this.phase === "loading" || ("studioOpen" in this.mode && this.mode.studioOpen())) return;
+    if (event.isComposing || event.keyCode === 229 || event.ctrlKey || event.metaKey || event.altKey) return;
+    const { code, repeat, target } = event;
+    if (isTyping(target)) {
+      if (code === "Enter" && target instanceof HTMLInputElement && target.matches("[data-nickname]")) {
+        event.preventDefault();
+        if (!repeat) this.nameItem(target);
+      } else if (code === "Escape") {
+        event.preventDefault();
+        const summary = target.closest("details")?.querySelector("summary");
+        if (summary) summary.focus();
+        else target.blur();
+      }
+      if (code !== "Tab") return;
     }
-    if (modal.view==="purchase") {
+    this.root.classList.add("using-keys");
+    const keys = this.settings.keys;
+    const action = fieldKey(keys, code);
+    const direction = keyDirection(keys, code);
+    const confirm = confirmKey(keys, code);
+    const cancel = cancelKey(keys, code);
+    if (this.modal?.view === "keys" && this.modal.capture) {
       event.preventDefault();
-      if (!event.repeat && key==="y") this.replyHand(true);
-      if (!event.repeat && ["escape","n","backspace"].includes(key)) this.replyHand(false);
+      if (repeat) return;
+      if (code === "Escape") {
+        this.modal = { view: "keys", message: "変更を取り消しました。" };
+        this.render();
+      } else {
+        const change = rebind(keys, this.modal.capture, code);
+        this.modal = { view: "keys", capture: change.ok ? undefined : this.modal.capture, message: change.message };
+        this.applySettings({ ...this.settings, keys: change.keys });
+      }
       return;
     }
-    if (modal.view === "guide" && key !== "escape") return;
-    const slot = bagSlotForKey(event.code);
-    if (key === "escape" || key === "backspace") {
-      this.closeModal();
-    } else if (modal.view==="career" && key==="enter" && !event.repeat) {
-      this.modal=null;
-      this.beginRun(modal.no);
-    } else if (modal.view === "route") {
-      this.routeKey(event, key);
-      return;
-    } else if (modal.view === "stairs") {
-      // A key still held from walking onto the stairs never answers the question.
-      if (!event.repeat && (key === "enter" || key === " " || key === "y" || key === ">" || key === "g")) this.descend();
-      else if (!event.repeat && key === "n") this.closeModal();
-      else if (!event.repeat) return;
-    } else if (modal.view === "settings") {
-      if (key !== "o") return;
-      this.closeModal();
-    } else if (slot !== undefined && (modal.view === "item" || modal.view === "bag")) {
-      this.openItem({ kind: "bag", slot }, modal.view === "bag" ? "bag" : modal.returnTo);
-    } else if (modal.view === "item" && (key === "enter" || key === "u" || key === " ")) {
-      this.useSelected();
-    } else if (modal.view === "item" && (key === "f" || key === "t")) {
-      this.startAim(modal.source);
-    } else if (modal.view === "bag" && !modal.exchange && !modal.selection && key === "s") {
-      this.itemAction({ type: "SortBag" });
-    } else if (modal.view === "item" && (key === "x" || key === "delete")) {
-      this.dropSelected();
-    } else if ((modal.view === "bag" && (key === "b" || key === "i")) || (modal.view !== "item" && key === "enter")) {
-      this.closeModal();
-    } else {
+    if (this.modal || this.phase !== "playing") {
+      this.dialogKey(event, direction, confirm, cancel);
       return;
     }
+    if (this.auto) {
+      event.preventDefault();
+      if (!repeat && action === "run") this.toggleDash(true);
+      else if (!repeat) this.cancelInput();
+      return;
+    }
+    if (this.usingControls || code === "Tab") {
+      event.preventDefault();
+      if (code === "Tab") {
+        this.resetKeys();
+        this.usingControls = true;
+        tabWithin(this.root, event.shiftKey);
+      } else if (cancel) {
+        this.leaveControls();
+      } else if (direction) moveFocus(this.root, direction);
+      else if (!repeat && action === "map" && !this.aim) {
+        this.leaveControls();
+        this.openRoute();
+      } else if (!repeat && confirm) {
+        this.usingControls = false;
+        activate(this.root);
+        this.leaveControls();
+      }
+      return;
+    }
+    // A quick direction followed by a command must resolve in input order.
+    // In particular, never throw or shoot along the old facing during the chord window.
+    if (!repeat && !direction && !cancel && action !== "diagonal" &&
+        (action || confirm || code === "KeyF" || code === "Numpad0" || code === "Numpad5")) {
+      this.directionKeys.flush();
+      if (this.phase !== "playing" || this.modal || this.auto) {
+        event.preventDefault();
+        return;
+      }
+    }
+    this.shiftHeld = event.shiftKey && !fieldKey(keys, "ShiftLeft") && !fieldKey(keys, "ShiftRight");
+    if (this.aim && (confirm || cancel || (!action && code === "KeyF"))) {
+      event.preventDefault();
+      if (!repeat && cancel) this.cancelAim();
+      else if (!repeat && this.aim.direction) this.commitAim(this.aim.direction);
+      return;
+    }
+    if (action === "diagonal") {
+      event.preventDefault();
+      if (!repeat) {
+        this.root.classList.add("diagonal-only");
+        this.directionKeys.restrictDiagonals(true);
+      }
+      return;
+    }
+    if (direction) {
+      event.preventDefault();
+      if (this.combatKeys.resting || (repeat && this.aim)) return;
+      if (direction === "north" || direction === "south" || direction === "east" || direction === "west") {
+        if (!repeat) this.directionKeys.press(code, direction);
+      } else if (!repeat || (this.heldStep === code && performance.now() - this.lastKeyAt >= KEY_REPEAT_MS)) {
+        this.heldStep = this.keyStep(direction) ? code : undefined;
+        this.lastKeyAt = performance.now();
+      }
+      return;
+    }
+    if (this.aim) return;
+    if (action === "attack" || action === "dash") {
+      event.preventDefault();
+      if (!repeat) {
+        if (action === "attack") {
+          this.directionKeys.stopMovement();
+          this.heldTarget = undefined;
+          this.heldStep = undefined;
+        }
+        this.combatKeys.press(action);
+      }
+      return;
+    }
+    if (this.combatKeys.resting) return;
+    const slot = bagSlotForKey(code);
+    const strike = confirm || code === "Numpad0" || (!action && code === "KeyF");
+    const wait = action === "wait" || code === "Numpad5";
+    if (!action && !strike && !wait && slot === undefined && !cancel && event.key !== ">" && event.key !== "?" && code !== "KeyI") return;
     event.preventDefault();
+    if (repeat && (!(strike || wait) || performance.now() - this.lastKeyAt < KEY_REPEAT_MS)) return;
+    this.lastKeyAt = performance.now();
+    if (cancel) {
+      if (this.turnMode) this.toggleTurnMode();
+      else this.openModal({ view: "menu" });
+    } else if (slot !== undefined) this.openItem({ kind: "bag", slot });
+    else if (strike) this.keyboardAttack(repeat);
+    else if (wait) this.play({ type: "Wait" });
+    else if (action === "interact") this.interact();
+    else if (action === "journal" && this.snapshot?.journey) this.openModal({ view: "journal" });
+    else if (action === "shoot") this.shoot();
+    else if (action === "map") this.openRoute();
+    else if (action === "target") this.faceTarget();
+    else if (action === "stairs" || event.key === ">") this.takeStairs();
+    else if (action === "bag" || (!action && code === "KeyI")) this.openModal({ view: "bag" });
+    else if (action === "mini") this.toggleMap();
+    else if (action === "turn") this.toggleTurnMode();
+    else if (action === "settings") this.openModal({ view: "settings" });
+    else if (action === "help" || event.key === "?") this.openModal({ view: "help" });
+    else if (action === "run") this.toggleDash(true);
+    else if (action === "rest") this.holdWait(true);
+  }
+
+  private keyboardAttack(repeat: boolean): boolean {
+    if (this.phase !== "playing" || this.modal || this.auto || this.aim) return false;
+    if (this.snapshot?.journey?.hand) {
+      if (!repeat) this.startAim({kind:"hand"});
+      return false;
+    }
+    return this.attack(repeat);
+  }
+
+  private leaveControls(): void {
+    this.usingControls = false;
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && !this.modal && this.phase === "playing") active.blur();
+  }
+
+  private focusDialog(preferred?: string): void {
+    if (!this.root.classList.contains("using-keys")) return;
+    const area = this.root.querySelector<HTMLElement>(this.modal ? "#modal" : "#overlay");
+    if (area && !area.hidden) selectDefault(area, preferred);
+  }
+
+  private dialogKey(event: KeyboardEvent, direction: Direction | undefined, confirm: boolean, cancel: boolean): void {
+    const { code, repeat } = event;
+    const modal = this.modal;
+    const area = this.root.querySelector<HTMLElement>(modal ? "#modal" : "#overlay");
+    if (!area || area.hidden) return;
+    const keys = this.settings.keys;
+    const action = fieldKey(keys, code);
+    const slot = bagSlotForKey(code);
+    if (code === "Tab") {
+      event.preventDefault();
+      tabWithin(area, event.shiftKey);
+      return;
+    }
+    if (cancel) {
+      event.preventDefault();
+      if (repeat) return;
+      if (modal?.view === "purchase") this.replyHand(false);
+      else if (modal?.view === "visit" && (modal.confront === true || modal.confirmSale !== undefined)) {
+        this.openModal({ ...modal, confront: false, confirmSale: undefined });
+      } else if (modal) this.closeModal();
+      else if (this.phase === "title" && this.confirmingDiscard) this.keepRun();
+      else if (this.phase === "ended") this.toTitle();
+      else if (this.phase === "title") this.focusTitleAction();
+      return;
+    }
+    if (modal?.view === "route") {
+      if (action === "map") {
+        event.preventDefault();
+        if (!repeat) this.closeModal();
+      } else if (direction) {
+        event.preventDefault();
+        const delta = DIRECTION_DELTAS[direction];
+        const { x, y } = modal.cursor;
+        if (this.snapshot) this.selectRoute({
+          x: Phaser.Math.Clamp(x + delta.x, 0, this.snapshot.map.width - 1),
+          y: Phaser.Math.Clamp(y + delta.y, 0, this.snapshot.map.height - 1),
+        });
+      } else if (action === "stairs" || action === "bag" || (!action && code === "KeyI") || code === "Home") {
+        event.preventDefault();
+        this.selectLandmark(code === "Home" ? "here" : action === "stairs" ? "stairs" : "loot");
+      } else if (confirm) {
+        event.preventDefault();
+        if (!repeat && area.contains(document.activeElement)) activate(area);
+        else if (!repeat) this.travel();
+      }
+      return;
+    }
+    // Space normally activates a focused HTML button on release. Its map binding
+    // must never answer a question, spend an item or start a second adventure.
+    if (code === "Space") event.preventDefault();
+    if (confirm) {
+      event.preventDefault();
+      if (repeat) return;
+      const active = document.activeElement;
+      if (!modal && this.phase === "title" && active instanceof HTMLElement && active.matches("#anthology,.scenario-choice")) {
+        if (active.matches(".scenario-choice")) active.click();
+        this.focusTitleAction();
+      } else {
+        activate(area);
+        this.focusDialog();
+      }
+      return;
+    }
+    if (modal?.view === "bag" && !modal.exchange && !modal.selection && modal.moving === undefined && code === keys.sort) {
+      event.preventDefault();
+      if (!repeat) this.itemAction({ type: "SortBag" });
+      return;
+    }
+    if (direction) {
+      event.preventDefault();
+      if (repeat && modal?.view === "stairs") return;
+      if (!modal && this.phase === "title" && !area.contains(document.activeElement) && !this.confirmingDiscard &&
+        (direction === "north" || direction === "south")) this.moveSelection(direction === "north" ? -1 : 1);
+      else moveFocus(area, direction);
+      return;
+    }
+    if (pageScroll(area, code)) {
+      event.preventDefault();
+      return;
+    }
+    if (repeat) return;
+    if (!modal && action === "settings") this.openModal({ view: "settings" });
+    else if (modal?.view === "settings" && action === "settings") this.closeModal();
+    else if (modal?.view === "stairs" && (action === "stairs" || event.key === ">")) this.descend();
+    else if (slot !== undefined && (modal?.view === "item" || modal?.view === "bag")) {
+      this.openItem({ kind: "bag", slot }, modal.view === "bag" ? "bag" : modal.returnTo);
+    } else if (modal?.view === "item" && !action && (code === "KeyF" || code === "KeyT")) {
+      this.startAim(modal.source);
+    } else if (modal?.view === "item" && ((code === "KeyX" && (!action || action === "target")) || (!action && code === "Delete"))) {
+      // Moving the target key to e.g. Shift must not also move the destructive drop shortcut.
+      if (area.querySelector("[data-action=drop-item]")) this.dropSelected();
+    } else if (modal?.view === "bag" && (action === "bag" || (!action && code === "KeyI"))) this.closeModal();
+    else return;
+    event.preventDefault();
+  }
+
+  private focusTitleAction(): void {
+    const area = this.root.querySelector<HTMLElement>("#overlay");
+    if (area) padFocus(area, area.querySelector("[data-action=keep-run],.title-actions .primary-button"));
   }
 
   private onClick(event: MouseEvent): void {
@@ -1230,7 +1334,16 @@ class GameApp {
       else if ("studio" in this.mode) this.mode.studio(target.dataset.id);
     }
     else if (action === "settings") this.openModal({ view: "settings" });
-    else if (action === "reset-settings") this.applySettings({ ...DEFAULT_SETTINGS }, true);
+    else if (action === "keys" && this.modal?.view === "settings") this.openModal({ view: "keys" });
+    else if (action === "bind-key" && this.modal?.view === "keys") {
+      const capture = target.dataset.bind as KeyAction;
+      if (!ACTIONS.includes(capture)) return;
+      this.modal = { view: "keys", capture: this.modal.capture === capture ? undefined : capture };
+      this.render();
+    } else if (action === "reset-keys" && this.modal?.view === "keys") {
+      this.modal = { view: "keys", message: "キーを初期配置に戻しました。" };
+      this.applySettings({ ...this.settings, keys: DEFAULT_KEYS });
+    } else if (action === "reset-settings") this.applySettings({ ...DEFAULT_SETTINGS }, true);
     else if (action === "close-modal") this.closeModal();
     else if (action === "modal-backdrop") {
       if (event.target === target) this.closeModal(true);
@@ -1324,6 +1437,11 @@ class GameApp {
     } else if (action === "inspect-floor") this.openItem({ kind: "floor" });
     else if (action === "sort") this.itemAction({ type: "SortBag" });
     else if (action === "bag-page") this.setBagPage(Number(target.dataset.page));
+    else if (action === "move-slot" && this.modal?.view === "item" && this.modal.source.kind === "bag") {
+      const slot = this.modal.source.slot;
+      this.openModal({ view: "bag", moving: slot, page: Math.floor(slot / 20) });
+      this.focusSlot(slot);
+    }
     else if (action === "pickup") {
       if (this.modal) this.itemAction({type:"PickUp"});
       else this.play({type:"PickUp"});
@@ -1369,10 +1487,7 @@ class GameApp {
     if (this.aim) return touch;
     if (kind === "wait") {
       touch.hold = { delay: WAIT_HOLD_MS, run: () => {
-        if (this.phase !== "playing" || this.modal || this.auto || this.aim || !this.snapshot) return false;
-        // Even at full health or beside an enemy, a deliberate press waits once.
-        if (restRefusal(this.snapshot)) this.play({ type: "Wait" });
-        else this.startRest();
+        this.holdWait();
         return false;
       } };
     } else if (button.dataset.dir || kind === "attack") {
@@ -1490,7 +1605,7 @@ class GameApp {
       if (direction) this.step(direction, false);
       return;
     }
-    this.directionKeys.reset();
+    this.directionKeys.stopMovement();
     this.scene.setPace(this.pace() * DASH_PACE);
     this.routeStep(path, goal);
   }
@@ -1521,7 +1636,7 @@ class GameApp {
       return false;
     }
     this.modal = null;
-    this.directionKeys.reset();
+    this.resetKeys();
     this.aim = { source, item, effect };
     this.previewAim(this.snapshot.player.facing);
     return true;
@@ -1538,6 +1653,7 @@ class GameApp {
   private cancelAim(render = true): void {
     if (!this.aim) return;
     this.aim = undefined;
+    this.directionKeys.stopMovement();
     this.scene.guide([]);
     if (render) this.render();
   }
@@ -1624,9 +1740,10 @@ class GameApp {
 
   /** Opens a dialog. Only settings open outside a run, on the title and result screens. */
   private openModal(modal: ModalState): void {
-    if (!this.snapshot || (this.phase !== "playing" && modal.view !== "settings" && !(this.phase==="title" && (modal.view==="career" || modal.view==="guide")))) return;
+    if (!this.snapshot || (this.phase !== "playing" && modal.view !== "settings" && modal.view !== "keys" && !(this.phase==="title" && (modal.view==="career" || modal.view==="guide")))) return;
     this.cancelInput();
     this.cancelAim(false);
+    if (!this.modal || this.modal.view === "menu") this.fromMenu = this.modal?.view === "menu";
     this.modal = modal;
     this.render();
   }
@@ -1663,7 +1780,7 @@ class GameApp {
     };
     this.drag = new BagDrag(this.root, {
       enabled: () => this.phase === "playing" && !this.aim && !this.auto &&
-        (!this.modal || (this.modal.view === "bag" && !this.modal.exchange && !this.modal.selection)),
+        (!this.modal || (this.modal.view === "bag" && !this.modal.exchange && !this.modal.selection && this.modal.moving === undefined)),
       arm: source => this.startAim(source),
       mapDirection: point => {
         const pixel = this.canvasPoint(point);
@@ -1693,8 +1810,21 @@ class GameApp {
     this.render();
   }
 
+  private focusSlot(slot: string | number): void {
+    if (this.root.classList.contains("using-keys")) {
+      this.root.querySelector<HTMLElement>(`#modal button[data-source="${slot}"]:enabled`)?.focus();
+    }
+  }
+
   private openItem(source: ItemSource, returnTo?: "bag"): void {
     if (!this.snapshot) return;
+    if (this.modal?.view === "bag" && this.modal.moving !== undefined) {
+      if (source.kind !== "bag" || source.slot >= this.snapshot.bagSize) return;
+      if (this.modal.moving === source.slot) return this.closeModal();
+      this.itemAction({ type: "MoveItem", from: this.modal.moving, to: source.slot });
+      this.focusSlot(source.slot);
+      return;
+    }
     if (source.kind === "bag" && !bagItem(this.snapshot, source.slot)) {
       this.hud.toast(`バッグの${source.slot + 1}番目は空です。`);
       return;
@@ -1733,13 +1863,21 @@ class GameApp {
     if (this.modal?.view==="purchase") return;
     this.cancelInput();
     const modal = this.modal;
-    const back = modal?.view === "item" && modal.returnTo === "bag" || modal?.view === "bag" && (modal.exchange || modal.selection);
-    if (!all && modal?.view === "change") this.modal = { view: "bag", page: modal.page };
+    const back = modal?.view === "item" && modal.returnTo === "bag" || modal?.view === "bag" && (modal.exchange || modal.selection || modal.moving !== undefined);
+    if (!all && modal?.view === "keys") this.modal = { view: "settings" };
+    else if (!all && this.fromMenu && modal?.view !== "menu") this.modal = { view: "menu" };
+    else if (!all && modal?.view === "change") this.modal = { view: "bag", page: modal.page };
     else if (!all && modal?.view === "fusion") {
       const { tool, base } = modal.recipe;
       this.modal = { view: "bag", page: modal.page, selection: { tool, base } };
     } else this.modal = !all && back ? { view: "bag", page: modal.page } : null;
     this.render();
+    if (!this.root.classList.contains("using-keys")) return;
+    if (this.modal?.view === "bag" && modal?.view === "item") {
+      this.focusSlot(modal.source.kind === "floor" ? "floor" : modal.source.slot);
+    } else if (this.modal?.view === "menu" && modal) {
+      this.root.querySelector<HTMLElement>(`#modal button[data-action="${modal.view}"]`)?.focus();
+    } else this.focusDialog();
   }
 
   private confirmChange(command:GameCommand) {

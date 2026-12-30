@@ -37,6 +37,11 @@ Open Rogue is not:
 
 Owner decisions recorded here override conflicting guidance elsewhere in this file. Changing one requires a new explicit decision from the project owner.
 
+### 2026-12-30: Desktop text and configurable keyboard play
+
+- Make desktop text easy to read, including the letters drawn over the map. Preserve the workbook pixel art, the fixed view, mouse input and touch controls.
+- The full game must be playable from the keyboard alone. Default to J for attack and confirm, K for dash and cancel, L for shooting, O for diagonals, U for facing in the field and sorting in the bag, Space for the exploration map, and holding J and K together for stationary steps. Let the player reassign these controls in settings.
+
 ### 2026-12-30: Phone feedback, single-use pockets and detail art
 
 - Keep a clear aisle between merchandise and the shop door. Keep gold visible in the status bar. Show temporary ground-item hints, allow direct use and suppress map movement during dialogs. Inspect items before selling. Offer talk beside friendly residents and a deliberate way to attack. Damaging one resident angers everyone on that floor.
@@ -207,6 +212,7 @@ As of December 2026, the useful foundation is:
 - The Vite dev server reloads the page when a workbook or content file is saved.
 - `src/core/GameEngine.ts` contains renderer-independent turn-based rules: eight-direction movement with facing, an attack command whose swings always spend an action, field of view with explored memory, enemy AI with pathfinding (chaser, wander, guard, and two-action speed), combat with variance, critical hits, and hit chances set per enemy (`accuracy` and `evasion`), experience and levels, weapon and armor equipment with upgrades, enemy drops, dropping items, a bag sized by the player record with declarative item effects, hunger and food, enemies that appear over time, and multi-floor scenarios whose stairs are taken with a descend command, every floor laid out from the seed and the floor number with rooms-and-corridors generation (`src/core/mapGenerator.ts`). `src/core/itemText.ts` explains items in plain sentences.
 - Engine 0.15.0 introduced directed throws and ammunition (`throwing.ts`), physical bag positions and underfoot exchanges (`inventory.ts`), item rules shared with the workshop (`itemRules.ts`), and turn budgets for sleep, paralysis, confusion, slow and haste (`status.ts`). Status durations and arrow bundle counts come from the workbook.
+- The desktop interface renders high-resolution text, browser-local key bindings and focus navigation through the same commands as mouse and touch. See `docs/plan/2026-12-30-keyboard.md` for checks. The rules and save format are unchanged.
 - Engine 0.22.0 adds resident hostility, cumulative fusion and marks, single-use pockets and player nicknames for unknown items. The 765 full-size pictures ship as 48 WebP sheets, mapped by the workbook and editable separately from the pixel art. See `docs/plan/2026-12-30-folio.md` for quick trials, test results and release checks.
 - Engine 0.21.0 follows the owner's five-phase diagram, reads grass as wood and storm as metal in older overrides, and replays 0.20.0 histories under their original rules.
 - Engine 0.20.0 selects existing rooms for shops and uses five elements in combat, the atlas, and the workshop. A healing herb can have `purify` independently of its element. The isolated `?scenario=4&trial=1&at=dungeon` link walks a normal route to the first forest shop.

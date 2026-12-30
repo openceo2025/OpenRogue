@@ -64,7 +64,7 @@ export function startPad(): void {
   window.requestAnimationFrame(frame);
 }
 
-const focusSelector = 'button:not(:disabled),input:not(:disabled):not([type="file"]),textarea:not(:disabled),select:not(:disabled),summary,[tabindex="0"]';
+const focusSelector = 'button:not(:disabled),input:not(:disabled):not([type="file"]),textarea:not(:disabled),select:not(:disabled),summary,a[href],audio[controls],[tabindex="0"]';
 export function padFocus(root: HTMLElement, target?: Element | null): void {
   root.classList.add("using-pad");
   const node = target instanceof HTMLElement ? target : visibleNodes(root)[0];
@@ -72,7 +72,7 @@ export function padFocus(root: HTMLElement, target?: Element | null): void {
   node.focus({preventScroll:true});
   node.scrollIntoView({block:"nearest",inline:"nearest"});
 }
-function visibleNodes(root: HTMLElement): HTMLElement[] {
+export function visibleNodes(root: HTMLElement): HTMLElement[] {
   const nodes = [...root.querySelectorAll<HTMLElement>(focusSelector)];
   return nodes.filter((node) => node.tabIndex >= 0 && node.getClientRects().length && !node.closest("[hidden],[inert]") &&
     getComputedStyle(node).visibility === "visible");
@@ -85,20 +85,32 @@ export function steerFocus(root: HTMLElement, direction: Arrow): void {
     return;
   }
   const rect = active.getBoundingClientRect();
+  const list = active.closest(".key-list, .shop-list, .career-grid, .guide-list");
+  const candidates = all.flatMap(node => {
+    if (node === active) return [];
+    const cost = focusDistance(rect, node.getBoundingClientRect(), direction);
+    if (!Number.isFinite(cost)) return [];
+    // Stay in a scrolling grid until its last row before moving to the fixed footer.
+    const outside = list && !list.contains(node);
+    return [{ node, cost: cost + (outside ? 10000 : 0) }];
+  }).sort((a,b) => a.cost - b.cost);
+  if (candidates.length) padFocus(root, candidates[0].node);
+}
+
+type Box = Pick<DOMRect, "top" | "left" | "width" | "height">;
+
+/** Compare facing edges. A wide product name must go right to its own price,
+ * even if the name on the next row has a nearer centre. */
+export function focusDistance(from: Box, to: Box, direction: Arrow): number {
   const horizontal = direction === "left" || direction === "right";
   const sign = direction === "left" || direction === "up" ? -1 : 1;
-  const point = (r: DOMRect) => [r.left+r.width/2,r.top+r.height/2];
-  const [x,y] = point(rect);
-  const candidates = all.flatMap((node) => {
-    if (node === active) return [];
-    const target = node.getBoundingClientRect();
-    const [nx,ny] = point(target);
-    const along = (horizontal ? nx-x : ny-y)*sign;
-    if (along < 3) return [];
-    const gap = horizontal ? Math.max(0,target.top-rect.bottom,rect.top-target.bottom) :
-      Math.max(0,target.left-rect.right,rect.left-target.right);
-    const across = horizontal ? Math.abs(ny-y) : Math.abs(nx-x);
-    return [{node,cost:along+gap*3+across*.32}];
-  }).sort((a,b)=>a.cost-b.cost);
-  if (candidates.length) padFocus(root,candidates[0].node);
+  const x = to.left + to.width / 2 - from.left - from.width / 2;
+  const y = to.top + to.height / 2 - from.top - from.height / 2;
+  const halfWidth = (to.width + from.width) / 2;
+  const halfHeight = (to.height + from.height) / 2;
+  const ahead = sign * (horizontal ? x : y) - (horizontal ? halfWidth : halfHeight);
+  const across = Math.abs(horizontal ? y : x);
+  const gap = Math.max(0, across - (horizontal ? halfHeight : halfWidth));
+  if (ahead < -2 || (horizontal && gap > 0)) return Infinity;
+  return Math.max(0, ahead) + gap * 2 + across * .2;
 }

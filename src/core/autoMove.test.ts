@@ -140,6 +140,16 @@ describe("resting", () => {
     expect(restRefusal(engine.snapshot())).toBe("HPは満タンだ。");
   });
 
+  it("permits an explicit held wait from full health and retains the safety limit", () => {
+    const engine = engineOn();
+    const result = engine.dispatch({ type: "Wait" });
+    expect(restRefusal(engine.snapshot())).toBe("HPは満タンだ。");
+    expect(restRefusal(engine.snapshot(), true)).toBeUndefined();
+    expect(keepResting(result, 1)).toBe(false);
+    expect(keepResting(result, 1, true)).toBe(true);
+    expect(keepResting(result, MAX_REST_TURNS, true)).toBe(false);
+  });
+
   it("does not start or keep going with an enemy in sight", () => {
     const engine = hurt((book) => {
       book.grids.set(1, smallGrid({ grid: DUNGEON, placements: [["enemy", 1, 4, 3]] }));
@@ -147,6 +157,7 @@ describe("resting", () => {
     });
 
     expect(restRefusal(engine.snapshot())).toBe("敵が見えているので、足踏みできない。");
+    expect(restRefusal(engine.snapshot(), true)).toBeDefined();
   });
 
   it("stops at a hunger warning and does not start while starving", () => {

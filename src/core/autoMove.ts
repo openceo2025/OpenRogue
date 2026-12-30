@@ -12,18 +12,18 @@ export const MAX_DASH_STEPS = 200;
 export const MAX_REST_TURNS = 200;
 
 /** Why resting cannot start, in Japanese for the player, or undefined when it can. */
-export function restRefusal(snapshot: GameSnapshot): string | undefined {
+export function restRefusal(snapshot: GameSnapshot, waitAtFullHealth = false): string | undefined {
   if (snapshot.status !== "playing") return "冒険は終わっています。";
   if (enemyInSight(snapshot)) return "敵が見えているので、足踏みできない。";
   if (snapshot.fullness?.value === 0) return "おなかがぺこぺこで、休んでも回復しない。";
-  if (!snapshot.player.statuses?.confuse && !snapshot.player.statuses?.slow &&
+  if (!waitAtFullHealth && !snapshot.player.statuses?.confuse && !snapshot.player.statuses?.slow &&
       snapshot.player.stats && snapshot.player.stats.hp >= snapshot.player.stats.maxHp) return "HPは満タンだ。";
   return undefined;
 }
 
-/** Whether to wait another turn after a wait: until HP is full, an enemy is in sight, or anything happens. */
-export function keepResting(result: GameCommandResult, turnsRested: number): boolean {
-  return turnsRested < MAX_REST_TURNS && !interrupts(result) && restRefusal(result.snapshot) === undefined;
+/** An explicit wait begun at full HP can continue until release. All danger stops still apply. */
+export function keepResting(result: GameCommandResult, turnsRested: number, waitAtFullHealth = false): boolean {
+  return turnsRested < MAX_REST_TURNS && !interrupts(result) && restRefusal(result.snapshot, waitAtFullHealth) === undefined;
 }
 
 /**

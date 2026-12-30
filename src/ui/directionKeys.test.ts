@@ -118,6 +118,52 @@ describe("DirectionKeys", () => {
     expect(steps).toEqual(["north", "northeast"]);
   });
 
+  it("waits for both axes in diagonal mode, independent of the ordinary chord timeout", () => {
+    const { keys, steps } = keysRecording();
+    keys.setChordMs(0);
+    keys.restrictDiagonals(true);
+    keys.press("ArrowUp");
+    vi.advanceTimersByTime(1500);
+    expect(steps).toEqual([]);
+    keys.press("KeyJ", "west");
+    vi.advanceTimersByTime(240);
+    expect(steps).toEqual(["northwest", "northwest"]);
+    keys.release("KeyJ");
+    vi.advanceTimersByTime(600);
+    keys.press("ArrowRight");
+    keys.restrictDiagonals(false);
+    vi.advanceTimersByTime(800);
+    expect(steps).toEqual(["northwest", "northwest", "northeast"]);
+  });
+
+  it("can catch a pending axis, and never carries diagonal mode across focus loss", () => {
+    const { keys, steps } = keysRecording();
+    keys.press("KeyW");
+    keys.restrictDiagonals(true);
+    vi.advanceTimersByTime(500);
+    keys.press("ArrowRight");
+    expect(steps).toEqual(["northeast"]);
+    keys.reset();
+    keys.press("KeyJ","south");
+    keys.release("KeyJ");
+    keys.flush();
+    vi.advanceTimersByTime(600);
+    expect(steps).toEqual(["northeast","south"]);
+  });
+
+  it("keeps the diagonal modifier while stopping movement to attack", () => {
+    const { keys, steps } = keysRecording();
+    keys.restrictDiagonals(true);
+    keys.press("ArrowUp");
+    keys.press("ArrowRight");
+    keys.stopMovement();
+    keys.press("ArrowDown");
+    vi.advanceTimersByTime(500);
+    expect(steps).toEqual(["northeast"]);
+    keys.press("ArrowLeft");
+    expect(steps).toEqual(["northeast", "southwest"]);
+  });
+
   it("forgets pressed and held keys on reset", () => {
     const { keys, steps } = keysRecording();
 

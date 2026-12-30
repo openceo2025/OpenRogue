@@ -1,3 +1,5 @@
+import { DEFAULT_KEYS, normalizeKeys, type KeyBindings } from "./keyBindings";
+
 /**
  * Player preferences, kept in this browser. They change how the game sounds, looks, and is controlled, never its
  * rules or how hard it is.
@@ -13,6 +15,7 @@ export interface Settings {
   lighting: boolean;
   /** How long an arrow or WASD key waits for a second key that would make the step diagonal. */
   keyChordMs: number;
+  keys: KeyBindings;
   /** Tap a destination or drag from a floating origin to walk. */
   tapToMove: boolean;
   /** How fast moves, attacks, dashes, and rests play out. */
@@ -28,6 +31,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = {
   showMap: true,
   lighting: true,
   keyChordMs: 100,
+  keys: DEFAULT_KEYS,
   tapToMove: true,
   animationSpeed: "normal",
 };
@@ -86,6 +90,7 @@ function normalizeSettings(stored: Record<string, unknown>): Settings {
     confirmStairs: flag("confirmStairs"),
     showMap: flag("showMap"),
     lighting: flag("lighting"),
+    keys: normalizeKeys(stored.keys),
     keyChordMs: chord ? chord.value : DEFAULT_SETTINGS.keyChordMs,
     tapToMove: flag("tapToMove"),
     animationSpeed: speed ? speed.value : DEFAULT_SETTINGS.animationSpeed,

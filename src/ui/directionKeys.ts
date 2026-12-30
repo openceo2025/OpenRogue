@@ -2,17 +2,19 @@ import type { Direction } from "../core/types";
 
 type Axis = "vertical" | "horizontal";
 type Sign = -1 | 1;
+type AxisKey = { axis: Axis; sign: Sign };
 
-/** Arrow keys and WASD, by physical key so they work with any layout or input method. */
-const KEYS: Record<string, { axis: Axis; sign: Sign }> = {
+const KEYS: Record<string, AxisKey> = {
   ArrowUp: { axis: "vertical", sign: -1 },
-  KeyW: { axis: "vertical", sign: -1 },
   ArrowDown: { axis: "vertical", sign: 1 },
-  KeyS: { axis: "vertical", sign: 1 },
   ArrowLeft: { axis: "horizontal", sign: -1 },
-  KeyA: { axis: "horizontal", sign: -1 },
   ArrowRight: { axis: "horizontal", sign: 1 },
-  KeyD: { axis: "horizontal", sign: 1 },
+};
+const AXES: Partial<Record<Direction, AxisKey>> = {
+  north: KEYS.ArrowUp, south: KEYS.ArrowDown, west: KEYS.ArrowLeft, east: KEYS.ArrowRight,
+};
+const DEFAULT_AXES: Record<string, AxisKey> = {
+  ...KEYS, KeyW: KEYS.ArrowUp, KeyS: KEYS.ArrowDown, KeyA: KEYS.ArrowLeft, KeyD: KEYS.ArrowRight,
 };
 
 const DIRECTIONS: Record<string, Direction> = {
@@ -48,8 +50,8 @@ interface PendingStep {
  */
 export class DirectionKeys {
   /** Held keys, with the order they were pressed in. */
-  private readonly held = new Map<string, number>();
-  private presses = 0;
+  private readonly held = new Map<string, AxisKey>();
+  private diagonalOnly = false;
   private pending?: PendingStep;
   private repeatTimer?: ReturnType<typeof setTimeout>;
 
@@ -60,7 +62,22 @@ export class DirectionKeys {
   ) {}
 
   static handles(code: string): boolean {
-    return code in KEYS;
+    return code in DEFAULT_AXES;
+  }
+
+  /** A single axis never times out into a straight step while the diagonal key is down. */
+  restrictDiagonals(held: boolean): void {
+    if (held === this.diagonalOnly) return;
+    this.diagonalOnly = held;
+    this.stopRepeat();
+    if (this.pending) clearTimeout(this.pending.timer);
+    this.pending = undefined;
+    if (!held) this.held.clear();
+  }
+
+  /** Commit a quick dash or turn before releasing its modifier. */
+  flush(): void {
+    this.firePending();
   }
 
   /** Changes how long a first key waits for a second one. With 0 a key steps at once, and only held keys make diagonals. */
@@ -69,14 +86,18 @@ export class DirectionKeys {
   }
 
   /** A key went down. Pass only first presses, not the browser's auto-repeat; holding is handled here. */
-  press(code: string): void {
-    const key = KEYS[code];
+  press(code: string, direction?: Direction): void {
+    const key = direction ? AXES[direction] : DEFAULT_AXES[code];
     if (!key) return;
     // A second tap on the same axis cannot make a diagonal. Keep both intentional taps.
     if (this.pending?.[key.axis] !== undefined && this.held.size === 0) this.firePending();
     this.held.delete(code);
-    this.held.set(code, ++this.presses);
+    this.held.set(code, key);
     this.stopRepeat();
+    if (this.diagonalOnly) {
+      this.fire(this.heldDirection());
+      return;
+    }
     if (this.pending) {
       this.pending[key.axis] = key.sign;
       if (this.pending.vertical !== undefined && this.pending.horizontal !== undefined) this.firePending();
@@ -98,6 +119,12 @@ export class DirectionKeys {
 
   /** Forgets every key, for when the page loses focus and key releases can be missed. */
   reset(): void {
+    this.diagonalOnly = false;
+    this.stopMovement();
+  }
+
+  /** End a walk before attacking or aiming, without releasing a held diagonal modifier. */
+  stopMovement(): void {
     this.held.clear();
     if (this.pending) clearTimeout(this.pending.timer);
     this.pending = undefined;
@@ -132,19 +159,17 @@ export class DirectionKeys {
   }
 
   private heldDirection(): Direction | undefined {
-    return toDirection(this.latest("vertical"), this.latest("horizontal"));
+    const vertical = this.latest("vertical");
+    const horizontal = this.latest("horizontal");
+    if (this.diagonalOnly && !(vertical && horizontal)) return undefined;
+    return toDirection(vertical, horizontal);
   }
 
   /** The most recently pressed held key on an axis. */
   private latest(axis: Axis): Sign | undefined {
     let sign: Sign | undefined;
-    let order = 0;
-    for (const [code, pressed] of this.held) {
-      const key = KEYS[code];
-      if (key.axis === axis && pressed > order) {
-        sign = key.sign;
-        order = pressed;
-      }
+    for (const key of this.held.values()) {
+      if (key.axis === axis) sign = key.sign;
     }
     return sign;
   }

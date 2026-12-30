@@ -553,18 +553,6 @@ code {
   font-weight: 800;
 }
 
-.panel.keys p {
-  color: var(--muted);
-  font-size: 11px;
-  line-height: 1.9;
-}
-
-@media (max-height: 980px) {
-  .panel.keys {
-    display: none;
-  }
-}
-
 /* The compact status bar, map, and messages used when the sidebar is hidden. */
 .chip {
   flex: none;

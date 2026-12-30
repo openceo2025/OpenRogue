@@ -35,7 +35,7 @@ const SECTOR_DIRECTIONS: Direction[] = ["east", "southeast", "south", "southwest
 const MOVE_MS = 140;
 const ENEMY_PHASE_MS = 120;
 const ENEMY_ATTACK_GAP_MS = 240;
-const FONT = "ui-sans-serif, system-ui, -apple-system, 'Segoe UI', 'Hiragino Sans', 'Yu Gothic UI', Meiryo, sans-serif";
+const FONT = "'Noto Sans JP', 'Hiragino Sans', Meiryo, 'Yu Gothic UI', system-ui, sans-serif";
 /** Loudness at the top of the volume settings. */
 const MUSIC_VOLUME = 0.46;
 const EFFECT_VOLUME = 0.8;
@@ -535,6 +535,7 @@ export class RogueScene extends Phaser.Scene {
   private addArtTexture(key: string, art: PixelArt): void {
     const texture = this.textures.addCanvas(key, this.library.strip(art));
     if (!texture) return;
+    texture.setFilter(Phaser.Textures.FilterMode.NEAREST);
     art.frames.forEach((_, index) => texture.add(index, 0, index * art.size, 0, art.size, art.size));
     this.artByTexture.set(key, art);
     const length = framesPerFacing(art);
@@ -622,7 +623,7 @@ export class RogueScene extends Phaser.Scene {
     }
     view.statusMark ??= this.add.text(0, 0, "", {
       fontFamily: FONT, fontSize: "22px", fontStyle: "bold", color: "#ffe8a8",
-      stroke: "#101526", strokeThickness: 5,
+      stroke: "#101526", strokeThickness: 5, resolution: 3,
     }).setDepth(16).setOrigin(0.5);
     view.statusMark.setText(text).setPosition(view.sprite.x, view.sprite.y - TILE * 0.7).setVisible(view.sprite.visible);
   }
@@ -677,7 +678,7 @@ export class RogueScene extends Phaser.Scene {
     const left = x - Math.floor(VIEW_COLUMNS / 2) - 2;
     const top = y - Math.floor(VIEW_ROWS / 2) - 2;
     paintLight(texture.getContext(), snapshot, left, top);
-    texture.refresh();
+    texture.refresh().setFilter(Phaser.Textures.FilterMode.NEAREST);
     image.setPosition(left * TILE, top * TILE).setVisible(true);
     this.lightPosition = position;
   }
@@ -789,7 +790,7 @@ export class RogueScene extends Phaser.Scene {
         const {x,y}=center(g);
         prices.add(g.id);
         const price=this.priceMarks.get(g.id)??this.add.text(x,y+16,"",{
-          fontFamily:"monospace",fontSize:"17px",fontStyle:"bold",color:"#ffe0a0",backgroundColor:"#302231",
+          fontFamily: FONT, fontSize: "17px", fontStyle: "bold", resolution: 3, color: "#ffe0a0", backgroundColor: "#302231",
           padding:{left:2,right:2,top:0,bottom:0}
         }).setOrigin(.5).setDepth(6);
         price.setPosition(x,y+16).setText(g.price+"G").setAlpha(s.visible[g.y]?.[g.x]==="1"?1:.65);
@@ -1205,7 +1206,7 @@ export class RogueScene extends Phaser.Scene {
       if (frame===step) return;
       frame=step;
       drawSpell(texture.getContext(),key,t,marks);
-      texture.refresh();
+      texture.refresh().setFilter(Phaser.Textures.FilterMode.NEAREST);
     };
     paint(0);
     this.spellTween=this.tweens.addCounter({
@@ -1335,7 +1336,7 @@ export class RogueScene extends Phaser.Scene {
         color,
         stroke: "#06070b",
         strokeThickness: Math.max(3, Math.round(size / 4)),
-        resolution: Math.min(4, Math.max(1, Math.ceil(this.cameras.main.zoom))),
+        resolution: Math.max(2, Math.min(4, Math.ceil(this.cameras.main.zoom * 1.5))),
       })
       .setOrigin(0.5)
       .setDepth(40)

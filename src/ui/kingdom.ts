@@ -1,3 +1,5 @@
+import { DEFAULT_KEYS } from "./keyBindings";
+import { keycap } from "./keyGuide";
 import { ABILITIES, promotionLevel, TRAITS, ROLES, type JourneyView } from "../core/adventure";
 import { APPRAISAL_PRICE, idOf, salePrice, resolveName } from "../core/expedition";
 import { chebyshevDistance, clearStep, DIRECTION_DELTAS, positionsEqual } from "../core/geometry";
@@ -140,7 +142,7 @@ export function arrivalName(s:GameSnapshot) {
   return area?.zone && area.depth && !area.peace ? areaName(s) : areaName(s)+"　"+s.floor+"階";
 }
 
-export function actorAction(s: GameSnapshot) {
+export function actorAction(s: GameSnapshot, keys = DEFAULT_KEYS) {
   const j = s.journey;
   if (!j) return "";
   const nearby = neighbors(s);
@@ -155,7 +157,7 @@ export function actorAction(s: GameSnapshot) {
           : local.role === "lost"
             ? "助ける"
             : "話す";
-    return `<button type="button" data-action="talk" class="king-act" data-index="${nearby[0].index}">${label} <kbd>U</kbd></button>`;
+    return `<button type="button" data-action="talk" class="king-act" data-index="${nearby[0].index}">${label} ${keycap(keys,"interact")}</button>`;
   }
   return j.form ? '<button type="button" data-action="imitate" class="king-act">特技</button>' : "";
 }
