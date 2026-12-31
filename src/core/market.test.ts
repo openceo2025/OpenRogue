@@ -1,3 +1,4 @@
+import { guardCell, sidePosts, MIN_SHOP_WIDTH, MIN_SHOP_HEIGHT } from "./shopRoom";
 import { bears, weaponReach, attackCells } from "./armory";
 import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
@@ -12,7 +13,7 @@ import type { EntityDefinition, FloorDefinition, Position } from "./types";
 import { behind, inside, unseen, priceTag, lockedAway } from "./market";
 import { HAND_COMMANDS } from "./gameProtocol";
 import { ELEMENT_KEYS } from "./elements";
-import { DISCOVERY, MARKET, ROOMS, PHASES, FOLIO } from "./priorRules";
+import { DISCOVERY, MARKET, ROOMS, PHASES, CROSSROADS } from "./priorRules";
 import { contentHash } from "./gameSerialization";
 import { rarity, localShare } from "./rarity";
 import { positionsEqual, reachableCells } from "./geometry";
@@ -63,7 +64,7 @@ function room(
   // Fixed maps supply a real room for a shop. Leave the rest of the test level unchanged.
   if (options.floor?.shop)
     grid.forEach((row, y) => {
-      if (y === 5) row[12] = "tile-001";
+      if (options.floor?.assistant ? y === 4 || y === 6 : y === 5) row[12] = "tile-001";
       for (let x = 13; x <= 19; x++) row.push(y >= 3 && y <= 7 && x < 19 ? "tile-001" : "tile-002");
     });
   const map = {
@@ -114,7 +115,7 @@ function run(code: string, seed = 1, c = catalog) {
   return engine;
 }
 const court = "H03V00022222>";
-const loaf = court + "888" + "w".repeat(9);
+const loaf = court + "888" + "w".repeat(71);
 describe("friendly fire and forged equipment", () => {
   it("a direct hit, arrow or offensive spell turns the whole floor, including staff. Healing and missed swings do not", () => {
     for (const attack of ["a","f0","u0"]) {
@@ -282,7 +283,7 @@ describe("the hands and the floor", () => {
   it("encodes every hand action unambiguously, including over the 0.18 boundary", () => {
     const commands = HAND_COMMANDS.map((type) => ({ type }));
     expect(decodeCommands(encodeCommands(commands))).toEqual(commands);
-    expect(contentHash(catalog.pack)).toBe(FOLIO);
+    expect(contentHash(catalog.pack)).toBe(CROSSROADS);
     const past = decodeCommands("1:" + court + "V026");
     const prior = { hash: DISCOVERY, count: past.length };
     const old = GameEngine.resume(catalog, { scenarioId: quest, seed: 1, commands: past, prior });
@@ -298,7 +299,7 @@ describe("the hands and the floor", () => {
   });
 });
 
-describe("floor goods, the blind sector and the single exit", () => {
+describe("floor goods, the blind sector and corridor entrances", () => {
   it("includes both 45 degree boundary rays and tests every keeper, independently of distance", () => {
     const post = { x: 5, y: 5, facing: "north" as const };
     expect(behind({ x: 5, y: 6 }, post)).toBe(true);
@@ -312,7 +313,7 @@ describe("floor goods, the blind sector and the single exit", () => {
       j = g.snapshot().journey!;
     const a = j.people[0],
       b = j.people[1],
-      p = { x: a.x - 1, y: a.y };
+      p = { x: a.x - 4, y: a.y };
     expect(j.shop?.staff).toEqual([0, 1]);
     a.facing = "east";
     b.facing = "west";
@@ -344,7 +345,7 @@ describe("floor goods, the blind sector and the single exit", () => {
     const before = g.snapshot(),
       j = before.journey!;
     const loafTag = j.shop!.goods.find((t) => t.no === 16)!;
-    expect(j.people[0].facing).toBe("north");
+    expect(j.people[0].facing).toBe("east");
     expect(unseen(j, loafTag)).toBe(true);
     const up = g.dispatch({ type: "Lift" }).snapshot;
     expect(up.journey!.hand?.id).toBe(loafTag.id);
@@ -420,7 +421,7 @@ describe("floor goods, the blind sector and the single exit", () => {
   });
 
   it("an observed lift can be paid once. Someone leaving unpaid by force is pursued", () => {
-    const g = run(court + "888", 2);
+    const g = run(court + "888", 1);
     expect(g.dispatch({ type: "Lift" }).snapshot.journey!.shop?.question).toBe(true);
     const paid = g.dispatch({ type: "BuyHand" }).snapshot;
     expect(paid.journey).toMatchObject({ gold: 160, hand: { definitionId: "item-016" } });
@@ -447,9 +448,10 @@ describe("floor goods, the blind sector and the single exit", () => {
         : g.dispatch({ type: "PickUp" });
       const j = closed.snapshot.journey!;
       expect(j).toMatchObject({ gold: 180, debt: 20, keeper: 0, shop: { unpaid: [tag.id] } });
-      expect(j.people[0]).toMatchObject(j.shop!.door);
+      expect(j.people[0]).toMatchObject(guardCell(j.shop!,j.shop!.door));
+      expect(j.people[0]).not.toMatchObject(j.shop!.door);
       const aisle = g.movePlayer("south").snapshot;
-      expect(aisle.player.position).not.toEqual(closed.snapshot.player.position);
+      expect(aisle.player.position).toEqual(closed.snapshot.player.position);
       expect(g.movePlayer("south").snapshot.player.position).toEqual(aisle.player.position);
       const fresh = reload(g);
       for (const c of [
@@ -475,6 +477,7 @@ describe("floor goods, the blind sector and the single exit", () => {
         expect(paid.journey!.shop!.goods).toHaveLength(7);
       }
       expect(fresh.snapshot().journey!.debt).toBeUndefined();
+      expect(fresh.movePlayer("south").snapshot.player.position).toEqual(guardCell(j.shop!,j.shop!.door));
       expect(fresh.movePlayer("south").snapshot.player.position).toEqual(j.shop!.door);
       reload(fresh);
     }
@@ -531,14 +534,14 @@ describe("shops and the five affinities", () => {
     expect(old.snapshot().journey!.shop!.door).toEqual({ x: 31, y: 14 });
     const current = GameEngine.resume(catalog, run);
     expect(current.snapshot().map.width).toBe(32);
-    expect(current.snapshot().journey!.shop!.door).toEqual({ x: 14, y: 9 });
+    expect(current.snapshot().journey!.shop!.doors).toEqual([{x:25,y:11},{x:18,y:5}]);
     old.wait();
     reload(old);
   });
 
   it("keeps a held or billed 0.19 item across two migrations, but rejects out-of-order boundaries", () => {
     for (const action of ["Z0", "p"]) {
-      const commands = decodeCommands("1:" + loaf + action);
+      const commands = decodeCommands("1:" + court + "888" + "w".repeat(9) + action);
       const prior = { hash: DISCOVERY, marketAt: 2, count: commands.length };
       const input = { scenarioId: quest, seed: 1, commands, prior };
       const run = GameEngine.resume(catalog, input);
@@ -556,11 +559,11 @@ describe("shops and the five affinities", () => {
     }
   });
 
-  it("reserves one connected cul-de-sac before spawns, and never warps into an unopened vault", () => {
+  it("selects varied generated rooms with one keeper per corridor and never warps into an unopened vault", () => {
     const floor = catalog.scenarios.get(quest)!.floors[3];
     const source = room({ floor: { ...floor, assistant: 196 }, gift: 6 });
     const game = new ContentCatalog({ ...source.pack, maps: catalog.pack.maps });
-    const directions = new Set<string>();
+    const directions = new Set<string>(), sizes = new Set<string>(), counts = new Set<number>();
     for (let seed = 1; seed <= 80; seed++) {
       const g = run("", seed, game);
       const s = g.snapshot(),
@@ -570,7 +573,11 @@ describe("shops and the five affinities", () => {
       expect(map.width).toBe(catalog.maps.get(floor.mapId)!.width);
       expect(map.rooms).toContainEqual({ x: r.x, y: r.y, width: r.width, height: r.height });
       expect(inside(r, s.player.position)).toBe(false);
-      expect(r.staff).toHaveLength(2);
+      expect(r.width).toBeGreaterThanOrEqual(MIN_SHOP_WIDTH);
+      expect(r.height).toBeGreaterThanOrEqual(MIN_SHOP_HEIGHT);
+      expect(r.staff.length).toEqual(r.doors!.length);
+      sizes.add(r.width+"x"+r.height);
+      counts.add(r.staff.length);
       const key = (p: Position) => p.x + "," + p.y;
       const pass = (p: Position) => catalog.tiles.get(map.cells[p.y]?.[p.x])?.blocks === false;
       const doors = new Set<string>();
@@ -584,18 +591,24 @@ describe("shops and the five affinities", () => {
           ])
             if (!inside(r, p) && pass(p)) doors.add(key(p));
         }
-      expect(doors).toEqual(new Set([key(r.door)]));
+      expect(doors).toEqual(new Set(r.doors!.map(key)));
+      r.doors!.forEach((mouth,i)=>{
+        const threshold = guardCell(r,mouth);
+        expect(inside(r,threshold)).toBe(true);
+        expect(sidePosts(r,mouth)).toContainEqual(r.posts[i]);
+        expect(j.people[r.staff[i]]).toMatchObject(r.posts[i]);
+        expect(r.goods.every(g=>Math.max(Math.abs(g.x-mouth.x),Math.abs(g.y-mouth.y))>=2)).toBe(true);
+      });
       directions.add(r.door.y < r.y ? "n" : r.door.y >= r.y + r.height ? "s" : r.door.x < r.x ? "w" : "e");
       const open = reachableCells(map.playerStart, (p) => pass(p) && !j.people.some((q) => positionsEqual(p, q)));
-      const closed = reachableCells(map.playerStart, (p) => pass(p) && !positionsEqual(p, r.door));
       expect(r.goods.every((g) => open.has(key(g)) && inside(r, g))).toBe(true);
       expect(r.goods.every(g => Math.max(Math.abs(g.x-r.door.x),Math.abs(g.y-r.door.y)) >= 2)).toBe(true);
-      expect(new Set([...r.posts, ...r.goods].map(key)).size).toBe(10);
+      expect(new Set([...r.posts, ...r.goods].map(key)).size).toBe(8 + r.staff.length);
       expect(s.entities.filter((e) => inside(r, e.position)).every((e) => r.goods.some((g) => g.id === e.id))).toBe(
         true,
       );
       const goal = catalog.scenarios.get(quest)!.goalTileId;
-      expect(map.cells.some((row, y) => row.some((id, x) => id === goal && closed.has(key({ x, y }))))).toBe(true);
+      expect(map.cells.some((row, y) => row.some((id, x) => id === goal && open.has(key({ x, y }))))).toBe(true);
       expect(j.vault).toBeDefined();
       expect(j.traps.some((p) => lockedAway(j, p) || inside(r, p))).toBe(false);
       const warp = g.useItem(0);
@@ -604,6 +617,8 @@ describe("shops and the five affinities", () => {
       expect(open.has(key(warp.snapshot.player.position))).toBe(true);
     }
     expect(directions.size).toBe(4);
+    expect(sizes.size).toBeGreaterThan(12);
+    expect([...counts]).toEqual(expect.arrayContaining([1,2,3]));
   });
 });
 

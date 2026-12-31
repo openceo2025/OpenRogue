@@ -16,7 +16,7 @@ import type {
   StatusType,
 } from "./types";
 
-export const ENGINE_VERSION = "0.22.0";
+export const ENGINE_VERSION = "0.23.0";
 export const GAME_SAVE_VERSION = 3;
 export const GAME_REPLAY_VERSION = 3;
 export const DEFAULT_GAME_SEED = 0x6d2b79f5;
@@ -57,6 +57,7 @@ type HandCommand = { [T in typeof HAND_COMMANDS[number]]: { type:T } }[typeof HA
 export type GameCommand =
   | HandCommand
   | { type: "ChooseHero"; no: number }
+  | { type: "Reply"; index: number; line: number; answer: number }
   | { type: "Visit"; index: number; action: VisitAction; slot: number }
   | { type: "OpenCache" }
   | { type: "Imitate" | "Revert" }
@@ -379,6 +380,7 @@ export interface RandomState {
 }
 
 export interface SerializableGameState {
+  visits?: Record<number, import("./floorTravel").RestingFloor>;
   journey?: import("./adventure").Journey;
   floor: number;
   map: FloorMap;
@@ -428,6 +430,8 @@ export interface PriorRules {
   roomsAt?: number;
   /** First command played under the five-phase (0.21) rules in an upgraded run. */
   phasesAt?: number;
+  /** First command using 0.22.0 rules before the 0.23.0 map change. */
+  folioAt?: number;
   hash: string;
   count: number;
 }

@@ -20,7 +20,7 @@ export function selectDefault(area: HTMLElement, preferred?: string): HTMLElemen
     "[data-action=keep-run]", // Never default to erasing an adventure.
     "[data-action=return-hand]",
     ".bag-grid button", ".bag-card .gear-slot:not(.empty)",
-    "[data-action=depart]", "[data-action=shop-sell][aria-pressed=true]", "[data-action=shop-buy]", "[data-action=keys]",
+    "[data-action=depart]", "[data-action=reply]", "[data-action=shop-sell][aria-pressed=true]", "[data-action=shop-buy]", "[data-action=keys]",
     ".keys-card [data-bind=attack]",
     ".item-card [data-action=use-item]", ".item-card [data-action=close-modal]",
     ".menu-card [data-action=to-title]", ".primary-button",

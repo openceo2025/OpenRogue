@@ -3,7 +3,7 @@ import { describeClause, GROUPS, readProgram, ROLES } from "../core/adventure";
 import { resolveName } from "../core/expedition";
 import { previewSpell } from "../scene/spellArt";
 import { blockAction, blockChange } from "./studioBlocks";
-import { commitRecord, copyTargets, editableDrawing, entityCells, exportProject, nextFree, numberOf, startProject, STUDIO_MAX_BYTES, StudioIssue, trialContent, type Project, type RecordEdit, type StudioSources, type Trial } from "../core/studio";
+import { commitRecord, copyTargets, editableDrawing, entityCells, exportProject, nextFree, numberOf, startProject, STUDIO_FILE_BYTES, StudioIssue, trialContent, type Project, type RecordEdit, type StudioSources, type Trial } from "../core/studio";
 import type { EntityDefinition, EntityKind } from "../core/types";
 import type { Drawing } from "../core/workbook/edit";
 import { recordId } from "../core/workbook/records";
@@ -26,7 +26,7 @@ const KIND_LIST = Object.keys(KINDS) as EntityKind[];
 const SEED_MAX = 4294967295;
 const MAX_BUNDLE=4_300_000;
 type Pane="records"|"trial"|ExtraPane;
-const PAGES: Record<Pane,string>={records:"キャラ・道具",tiles:"タイル",floors:"出現",music:"作曲",trial:"試遊"};
+const PAGES: Record<Pane,string>={records:"キャラ・道具",tiles:"タイル",story:"会話・配置",floors:"出現",music:"作曲",trial:"試遊"};
 function unpack(text: string): { workbook:string; score:Score }{
   if(!text.trimStart().startsWith("{"))return {workbook:text,score:emptyScore()};
   if(text.length>MAX_BUNDLE)throw new StudioIssue("作品データが大きすぎます。");
@@ -114,8 +114,8 @@ export class Studio {
       if(this.padForm.open)this.padForm.close(false);else this.close();
     });
     window.addEventListener("beforeunload", (event) => {
-      if (!this.dirty && this.storageOk) return;
-      if (!this.dirty && !this.project.content.report.overrides.length) return;
+      if (!this.dirty && !this.extras.dirty && this.storageOk) return;
+      if (!this.dirty && !this.extras.dirty && !this.project.content.report.overrides.length) return;
       event.preventDefault();
       event.returnValue = true;
     });
@@ -147,7 +147,7 @@ export class Studio {
 
   private close(): void {
     // Closing doesn't discard in-memory edits; reopen this same editor without disturbing the normal game.
-    if (this.importing) return;
+    if (this.importing || !this.extras.flush()) return;
     this.padForm.close(false);
     this.extras.close();
     this.dialog.close();
@@ -505,9 +505,10 @@ export class Studio {
     else if(action&&Object.hasOwn(PAGES,action)) {
       if (!this.dirty || this.save()) this.changePane(action as Pane);
     } else if (action === "import-trigger") {
+      if (!this.extras.flush()) return;
       this.dialog.querySelector<HTMLInputElement>("#studio-import")?.click();
     } else if (action === "export"||action==="bundle") {
-      if (!this.dirty || this.save()) this.download(action==="bundle");
+      if (this.extras.flush() && (!this.dirty || this.save())) this.download(action==="bundle");
     } else if (action === "kind") {
       const kind = button.dataset.kind as EntityKind;
       if (kind === this.current.kind) return;
@@ -554,7 +555,7 @@ export class Studio {
   }
 
   private changePane(pane: Pane): void {
-    if (pane === this.pane) return;
+    if (pane === this.pane || !this.extras.flush()) return;
     this.extras.close();
     this.pane = pane;
     this.render();
@@ -783,8 +784,8 @@ export class Studio {
     this.importing = true;
     try {
       const json=file.name.toLowerCase().endsWith(".json");
-      if ((!json&&!file.name.toLowerCase().endsWith(".fods")) || file.size > (json?MAX_BUNDLE:STUDIO_MAX_BYTES)) {
-        throw new StudioIssue("上書き用 .fods（2MBまで）か、工房の作品 .json を選んでください。");
+      if ((!json&&!file.name.toLowerCase().endsWith(".fods")) || file.size > (json?MAX_BUNDLE:STUDIO_FILE_BYTES)) {
+        throw new StudioIssue("上書き用 .fods（全体3MB、書式を除いて2MBまで）か、工房の作品 .json を選んでください。");
       }
       const imported=unpack(await file.text());
       const next = startProject(this.project.sources, imported.workbook);

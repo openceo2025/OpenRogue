@@ -206,7 +206,10 @@ export type Look = "north" | "south" | "east" | "west";
 export interface Stall extends Position {
   width:number;
   height:number;
+  /** First corridor tile. Historical stalls have only this field. */
   door:Position;
+  /** Each current entrance has its own corridor mouth and its own keeper. */
+  doors?:Position[];
 }
 export interface Market extends Stall {
   staff:number[];
@@ -219,6 +222,7 @@ export interface Resident extends Position {
   facing?: Look;
   no: number;
   helped?: boolean;
+  line?: number;
   hp: number;
   stock: number[];
 }
@@ -275,6 +279,8 @@ export interface JourneyView extends Journey {
     artKey: string;
     role: Role;
     speech: string;
+    line?: number;
+    answers?: string[];
     offers: { no: number; name: string; price: number; artKey: string; pass?: string; locked?: boolean }[];
   }[];
   cacheKey?: string;

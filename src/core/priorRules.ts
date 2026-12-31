@@ -17,6 +17,7 @@ export const MARKET = "46c6ae9e"; // 0.19.0
 export const ROOMS = "8be7303d"; // 0.20.0
 export const PHASES = "8c7443b6"; // 0.21.0
 export const FOLIO = "3f564df8"; // 0.22.0
+export const CROSSROADS = "21fa2718"; // 0.23.0
 const oldChance = [
   0, 0, 0, 20, 10, 10, 20, 25, 0, 0, 20, 0, 0, 0, 20,
   15, 15, 8, 6, 6, 8, 6, 6, 15, 15, 15, 30, 30, 10,
@@ -79,6 +80,26 @@ function fieldCatalog(pack: ContentPack): ContentCatalog | undefined {
 export function priorCatalog(current: ContentCatalog, hash: string): ContentCatalog | undefined {
   const currentHash = contentHash(current.pack);
   if (hash === currentHash) return current;
+  if (currentHash === CROSSROADS) {
+    // Undo only the published 0.23 delta. The previous floor and wall pairs used the
+    // same five themes at 246–255, before those slots became functional terrain.
+    const tiles = current.pack.tiles.map(t => {
+      const n = Number(t.id.slice(-3));
+      if (n !== 3 && n < 246) return t;
+      const theme = ["冬空","竜紋","木漏れ日","落日","薄氷"][Math.floor((n-246)/2)];
+      return { id:t.id, artKey:t.artKey, name:n===3 ? "階段" : theme + (n%2 ? "の煉瓦" : "敷石"), blocks:n!==3 && n%2===1 };
+    });
+    const maps = current.pack.maps.map(m => {
+      const n = Number(m.id.slice(-3));
+      if (m.kind !== "rooms" || !((127<=n && n<=131) || (238<=n && n<=242))) return m;
+      const floor = Number(m.floorTileId.slice(-3)) + 64;
+      return {...m, floorTileId:"tile-"+floor, wallTileId:"tile-"+(floor+1)};
+    });
+    const scenarios = current.pack.scenarios.map(s => ({...s, floors:s.floors.map(({dialogues,features,...floor}) => floor)}));
+    const earlier = {...current.pack, tiles, maps, scenarios};
+    if (contentHash(earlier) !== FOLIO) return;
+    return priorCatalog(new ContentCatalog(earlier), hash);
+  }
   if (currentHash === FOLIO) {
     // The artwork is presentation only. Reconstruct the two changes to the
     // shipped items, including the unused fourth charge of the old quiver.

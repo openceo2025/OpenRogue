@@ -1,3 +1,4 @@
+import { guardCell } from "../core/shopRoom";
 import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
 import { loadGameContent, type ContentCatalog } from "../core/content";
@@ -52,10 +53,41 @@ describe("shortcuts for phone trials", () => {
     expect(run.movePlayer("south").snapshot.journey).toMatchObject({ thefts: 1, hand: { name: "パン" } });
     const shopper = start();
     const billed = shopper.dispatch({ type: "PickUp" }).snapshot.journey!;
-    expect(billed.people[room.staff[0]]).toMatchObject(room.door);
+    expect(billed.people[room.staff[0]]).toMatchObject(guardCell(room,room.door));
     expect(billed.debt).toBe(20);
     expect(shopper.dispatch({ type: "ReturnGoods" }).snapshot.journey!.debt).toBeUndefined();
     expect(trialStart(catalog, court, 77, undefined, "dungeon")).toBeUndefined();
+  });
+
+  it("blocks both inside thresholds in an actual generated shop and returns each keeper after payment",()=>{
+    const run = trialStart(catalog,court,Number(trialSeed("doors")),undefined,"doors")!;
+    const s = run.snapshot(), r = s.journey!.shop!;
+    expect(underfoot(s)?.name).toBe("パン");
+    expect(r.doors).toHaveLength(2);
+    const blocked = run.dispatch({type:"PickUp"}).snapshot.journey!;
+    r.doors!.forEach((d,i)=>expect(blocked.people[r.staff[i]]).toMatchObject(guardCell(r,d)));
+    const again=GameEngine.restore(catalog,run.serialize());
+    const paid=again.dispatch({type:"Visit",index:0,action:"pay",slot:0}).snapshot.journey!;
+    expect(paid.gold).toBe(160);
+    r.posts.forEach((p,i)=>expect(paid.people[r.staff[i]]).toMatchObject(p));
+  });
+  it.each(["pit","warp","stairs"])("carries one physical item to a %s in the practice room",at => {
+    const game = trialStart(catalog, practice, 1, undefined, at)!;
+    const before = game.snapshot();
+    expect(before.journey?.hand?.name).toBe("青銅の剣");
+    const moved = game.movePlayer("north").snapshot;
+    if (at==="stairs") {
+      expect(moved.stairBlock).toMatch(/手荷物/);
+      const refused = game.dispatch({type:"Descend"});
+      expect(refused.snapshot.turn).toBe(moved.turn);
+      expect(refused.snapshot.floor).toBe(1);
+      expect(refused.events.some(e=>e.type==="CommandIgnored")).toBe(true);
+    } else {
+      expect(moved.floor).toBe(2);
+      expect(moved.turn).toBe(before.turn+1);
+    }
+    expect(moved.journey?.hand).toEqual(before.journey?.hand);
+    expect(GameEngine.restore(catalog,game.serialize()).snapshot()).toEqual(game.snapshot());
   });
 
   it("demonstrates the three different outcomes from the same shop square", () => {

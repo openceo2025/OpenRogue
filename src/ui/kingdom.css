@@ -687,3 +687,46 @@
     grid-row: 5;
   }
 }
+
+.story-answers {
+  display: grid;
+  gap: 6px;
+  margin: 8px 0;
+  grid-column: 1;
+}
+.story-answers button {
+  min-height: 42px;
+  display: flex;
+  align-items: center;
+  gap: .6em;
+  padding: 8px 12px;
+  text-align: left;
+  line-height: 1.5;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  border: 1px solid #55758c;
+  border-radius: 7px;
+  background: #182d40;
+  color: #edf8ff;
+}
+.story-answers button span {color: #fac679; font-size: 1.3em; line-height: 1}
+.story-answers button:is(:hover,:focus-visible) {border-color: #ffd47c; background: #21415a}
+.visit-card:has(.story-answers) {overflow-y: auto}
+.visit-card:has(.story-answers) .king-speech {display: block; overflow: visible; max-height: none; overflow-wrap: anywhere}
+
+/* 横持ちでは短い返答を並べ、会話の終了まで同じ画面で押せるようにする。 */
+@media (orientation: landscape) and (max-height: 540px) {
+  #modal .visit-card:not(:has(.shop-list)) {
+    --portrait-size: clamp(60px, 21dvh, 96px);
+    padding-block: 5px 9px;
+    max-height: calc(100dvh - 20px);
+  }
+  #modal .visit-card:not(:has(.shop-list)) .duet { margin-bottom: 6px; }
+  #modal .visit-card:not(:has(.shop-list)) .duet-copy { align-self: center; padding-block: 0; margin: 0; }
+  #modal .visit-card:not(:has(.shop-list)) .duet-copy h2 { font-size: 18px; margin: 1px 0; }
+  #modal .visit-card:not(:has(.shop-list)) .story-answers { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-block: 5px; }
+  .story-answers button:last-child:nth-child(odd) { grid-column: 1 / -1; }
+  #modal .visit-card .story-answers button { min-height: 40px; padding: 5px 9px; }
+  #modal .visit-card .king-done { margin-top: 6px; }
+  #modal .visit-card .king-receipt { padding-block: 5px; }
+}

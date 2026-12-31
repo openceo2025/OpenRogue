@@ -37,13 +37,17 @@ export function displace(
   const sign = pull ? -1 : 1;
   const dx = Math.sign(actor.position.x - from.x) * sign;
   const dy = Math.sign(actor.position.y - from.y) * sign;
-  let p = actor.position;
+  let p = actor.position, landing = p;
   for (let i = 0; i < Math.min(amount, 10); i++) {
     const at = { x: p.x + dx, y: p.y + dy };
-    if (!w.step(p, at) || w.blocker(at) || w.resident(at)) break;
+    if (!w.fly(p, at) || w.blocker(at) || w.resident(at)) break;
     p = at;
+    if (w.step(at,at)) landing = at;
   }
-  if (p !== actor.position) teleport(w, actor, p, events);
+  if (landing !== actor.position) {
+    teleport(w, actor, landing, events);
+    w.land(actor, events);
+  }
 }
 
 function front(w: World): Position {
@@ -52,7 +56,7 @@ function front(w: World): Position {
 }
 
 export function lineTarget(w: World, includeResidents = false) {
-  return traceFlight(w.player.position, w.player.facing, w.step,
+  return traceFlight(w.player.position, w.player.facing, w.fly,
     includeResidents ? p => w.blocker(p) ?? residentTarget(w,p) : w.blocker).target;
 }
 
@@ -182,6 +186,10 @@ function apply(w: World, item: InventoryItem, actor: EntityInstance, clause: Cla
       break;
     }
     case "cleanse":
+      if (!w.beforeCrossroads && actor.poisonUntil !== undefined) {
+        delete actor.poisonUntil;
+        say(actor.name + "の毒が消えた。");
+      }
       if (actor===player && (state.journey?.strengthLoss || state.journey?.blindUntil)) {
         delete state.journey.strengthLoss;
         delete state.journey.blindUntil;

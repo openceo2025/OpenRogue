@@ -1,3 +1,5 @@
+import { applyFeatures, pauseFloor, revisit, returnableFloors } from "./floorTravel";
+import { blocksFlight, crossingBlock, isExit, isHazard, linkOf, travelTo, type Link } from "./terrain";
 import { attackCells, bears, weaponPattern, weaponReach, engrave, forge, quarry, wearing, SEALS } from "./armory";
 import { bound, sameFamily } from "./magic";
 import { bill, detectHand, faceMarket, inside, lockedAway, priceTag, reserved } from "./market";
@@ -13,7 +15,7 @@ import {
 import { equippedTrigger, expireForms, invoke, restoreForm, searchFront, revealTraps } from "./effects";
 import { encounterStats, enemyTalent, imitate, stepTrap } from "./encounters";
 import { Discoveries, affinity, elementalDamage, ELEMENTS, holyWater, type Element } from "./discovery";
-import { FIELD, KINGDOM, DISCOVERY, MARKET, ROOMS, PHASES, priorCatalog } from "./priorRules";
+import { FIELD, KINGDOM, DISCOVERY, MARKET, ROOMS, PHASES, FOLIO, priorCatalog } from "./priorRules";
 import { roomsName, roomsRatio } from "./prePhases";
 import { previousAffinity, previousLabel, previousWater, revisedSpell } from "./preRooms";
 import {
@@ -72,7 +74,7 @@ import {
 } from "./inventory";
 import { landingCell, traceFlight } from "./throwing";
 import { generateRoomsMap } from "./mapGenerator";
-import { fixedShopRoom, generateShopFloor } from "./shopRoom";
+import { fixedShopRoom, generateShopFloor, guardCell, sidePosts } from "./shopRoom";
 import type { Stall } from "./adventure";
 import { createRandomState, deriveSeed, drawRandomInt } from "./seededRandom";
 import type {
@@ -167,7 +169,13 @@ export class GameEngine {
     const player = this.player();
     return {
       state, player, catalog:this.catalog, hero:this.playerDefinition, classic:this.classic, beforeMarket:this.beforeMarket,
-      beforeRooms:this.beforeRooms, beforeFolio:this.beforeFolio,
+      beforeRooms:this.beforeRooms, beforeFolio:this.beforeFolio, beforeCrossroads:this.beforeCrossroads,
+      fly:(a,b)=>this.canFly(a,b),
+      land:(actor,e)=>{
+        this.stepTerrain(actor,e);
+        if (!this.beforeCrossroads && actor === player && this.onStairs()) this.reachStairs(actor,e);
+      },
+      fall:()=>this.fall(),
       resident:at=>!!this.resident(at), identify:(item,events)=>this.identify(item,events),
       area:this.scenario.floors[state.floor-1], goal:this.scenario.goalTileId,
       spawn:(id,p)=>this.instantiate(id,p), item:id=>this.createInventoryItem(id),
@@ -192,6 +200,9 @@ export class GameEngine {
     };
   }
   private state: SerializableGameState;
+  private loops?: Set<number>;
+  /** Resolved before the current command ends, never an unrecorded extra command. */
+  private crossing?: Link;
   private commands: GameCommand[] = [];
   private legacy = false;
   private prior?: PriorRules;
@@ -209,6 +220,7 @@ export class GameEngine {
     private readonly beforeRooms = beforeMarket,
     private readonly beforePhases = beforeRooms,
     private readonly beforeFolio = beforePhases,
+    private readonly beforeCrossroads = beforeFolio,
   ) {
     const scenario = catalog.scenarios.get(scenarioId);
     if (!scenario) throw new Error(`Unknown scenario ${scenarioId}`);
@@ -223,8 +235,21 @@ export class GameEngine {
     this.state = this.createInitialState(options.seed);
   }
 
+  /** Reconstruct 0.22 with its own workbook first, including any still earlier
+   * boundary. An imported state is evidence to compare, never a source of edits. */
+  private static fromFolio(catalog: ContentCatalog, document: GameSave | GameReplay, results?: GameCommandResult[]) {
+    const previous = priorCatalog(catalog, FOLIO);
+    if (!previous || document.prior?.folioAt !== undefined) throw new SessionIntegrityError("Unknown 0.22 rules.");
+    assertSessionCompatibility(document, previous, "0.22.0");
+    const prior = document.prior
+      ? {...document.prior, folioAt: document.prior.count, count: document.commands.length}
+      : {hash: FOLIO, count: document.commands.length};
+    return GameEngine.runHistory(catalog, {...document, prior}, results, "state" in document ? document.state : undefined);
+  }
+
   static restore(catalog: ContentCatalog, input: string | unknown, source = "game save"): GameEngine {
-    const save = parseGameSave(input, source);
+    const save = parseGameSave(input, source, "0.22.0");
+    if (save.engineVersion === "0.22.0") return GameEngine.fromFolio(catalog, save);
     assertSessionCompatibility(save, catalog);
     const engine = GameEngine.runHistory(catalog, save);
     if (!statesEqual(engine.serializableState(), save.state)) {
@@ -237,8 +262,9 @@ export class GameEngine {
 
   static replay(catalog: ContentCatalog, input: string | unknown, source = "game replay"): GameReplayResult {
     const replay = parseGameReplay(input, source);
-    assertSessionCompatibility(replay, catalog);
     const results: GameCommandResult[] = [];
+    if (replay.engineVersion === "0.22.0") return {engine: GameEngine.fromFolio(catalog, replay, results), results};
+    assertSessionCompatibility(replay, catalog);
     const engine = GameEngine.runHistory(catalog, replay, results);
     return { engine, results };
   }
@@ -266,8 +292,8 @@ export class GameEngine {
     return engine;
   }
 
-  private static runHistory(catalog: ContentCatalog, run: SuspendedRun, results?: GameCommandResult[]): GameEngine {
-    const replay = GameEngine.history(catalog, run, false, results);
+  private static runHistory(catalog: ContentCatalog, run: SuspendedRun, results?: GameCommandResult[], previousState?: SerializableGameState): GameEngine {
+    const replay = GameEngine.history(catalog, run, false, results, previousState);
     let step = replay.next();
     while (!step.done) step = replay.next();
     return step.value;
@@ -279,7 +305,7 @@ export class GameEngine {
   }
 
   private static *history(
-    catalog: ContentCatalog, run: SuspendedRun, activeOnly: boolean, results?: GameCommandResult[],
+    catalog: ContentCatalog, run: SuspendedRun, activeOnly: boolean, results?: GameCommandResult[], previousState?: SerializableGameState,
   ): Generator<number, GameEngine> {
     const { prior, commands, scenarioId, seed } = run;
     const original = prior ? priorCatalog(catalog, prior.hash) : catalog;
@@ -292,32 +318,37 @@ export class GameEngine {
     const market = prior?.marketAt;
     const rooms = prior?.roomsAt;
     const phases = prior?.phasesAt;
-    const prePhases = phases ?? prior?.count;
+    const folio = prior?.folioAt;
+    if (folio !== undefined && (!Number.isInteger(folio) || folio < 0 || folio > prior!.count || prior!.hash === FOLIO)) {
+      throw new SessionIntegrityError("Invalid 0.22 command boundary.");
+    }
+    const preFolio = folio ?? prior?.count;
+    const prePhases = phases ?? preFolio;
     const preRooms = rooms ?? prePhases;
-    if (phases !== undefined && (!Number.isInteger(phases) || phases < 0 || phases > prior!.count || prior!.hash === PHASES)) {
+    if (phases !== undefined && (!Number.isInteger(phases) || phases < 0 || phases > preFolio! || [PHASES, FOLIO].includes(prior!.hash))) {
       throw new SessionIntegrityError("Invalid five-phase command boundary.");
     }
     const preMarket = market ?? preRooms;
-    if (rooms !== undefined && (!Number.isInteger(rooms) || rooms < 0 || rooms > prePhases! || [ROOMS, PHASES].includes(prior!.hash))) {
+    if (rooms !== undefined && (!Number.isInteger(rooms) || rooms < 0 || rooms > prePhases! || [ROOMS, PHASES, FOLIO].includes(prior!.hash))) {
       throw new SessionIntegrityError("Invalid rooms command boundary.");
     }
     const preDiscovery = discovery ?? preMarket;
-    if (market !== undefined && (!Number.isInteger(market) || market < 0 || market > preRooms! || [MARKET, ROOMS, PHASES].includes(prior!.hash))) {
+    if (market !== undefined && (!Number.isInteger(market) || market < 0 || market > preRooms! || [MARKET, ROOMS, PHASES, FOLIO].includes(prior!.hash))) {
       throw new SessionIntegrityError("Invalid market command boundary.");
     }
-    if (discovery !== undefined && (!Number.isInteger(discovery) || discovery < 0 || discovery > preMarket! || [DISCOVERY, MARKET, ROOMS, PHASES].includes(prior!.hash))) {
+    if (discovery !== undefined && (!Number.isInteger(discovery) || discovery < 0 || discovery > preMarket! || [DISCOVERY, MARKET, ROOMS, PHASES, FOLIO].includes(prior!.hash))) {
       throw new SessionIntegrityError("Invalid discovery command boundary.");
     }
     if (field !== undefined && (!Number.isInteger(field) || field < 0 || field > (bridge ?? preDiscovery!)
-        || [FIELD, KINGDOM, DISCOVERY, MARKET, ROOMS, PHASES].includes(prior!.hash))) {
+        || [FIELD, KINGDOM, DISCOVERY, MARKET, ROOMS, PHASES, FOLIO].includes(prior!.hash))) {
       throw new SessionIntegrityError("Invalid field command boundary.");
     }
-    if (bridge !== undefined && (!Number.isInteger(bridge) || bridge < 0 || bridge > preDiscovery! || [KINGDOM, DISCOVERY, MARKET, ROOMS, PHASES].includes(prior!.hash))) {
+    if (bridge !== undefined && (!Number.isInteger(bridge) || bridge < 0 || bridge > preDiscovery! || [KINGDOM, DISCOVERY, MARKET, ROOMS, PHASES, FOLIO].includes(prior!.hash))) {
       throw new SessionIntegrityError("Invalid kingdom command boundary.");
     }
-    const beforeDiscovery = !!prior && ![DISCOVERY, MARKET, ROOMS, PHASES].includes(prior.hash);
-    let engine = new GameEngine(original, scenarioId, { seed }, beforeDiscovery, !!prior && ![MARKET, ROOMS, PHASES].includes(prior.hash), !!prior && ![ROOMS, PHASES].includes(prior.hash), !!prior && prior.hash !== PHASES, !!prior);
-    engine.legacy = !!prior && ![FIELD, KINGDOM, DISCOVERY, MARKET, ROOMS, PHASES].includes(prior.hash);
+    const beforeDiscovery = !!prior && ![DISCOVERY, MARKET, ROOMS, PHASES, FOLIO].includes(prior.hash);
+    let engine = new GameEngine(original, scenarioId, { seed }, beforeDiscovery, !!prior && ![MARKET, ROOMS, PHASES, FOLIO].includes(prior.hash), !!prior && ![ROOMS, PHASES, FOLIO].includes(prior.hash), !!prior && ![PHASES,FOLIO].includes(prior.hash), !!prior && prior.hash !== FOLIO, !!prior);
+    engine.legacy = !!prior && ![FIELD, KINGDOM, DISCOVERY, MARKET, ROOMS, PHASES, FOLIO].includes(prior.hash);
     for (let i = 0; i <= commands.length; i++) {
       if (prior && (i === field || i === bridge)) {
         const historical = priorCatalog(catalog, i === bridge ? KINGDOM : FIELD);
@@ -358,11 +389,11 @@ export class GameEngine {
             [KINGDOM, DISCOVERY, MARKET].includes(prior.hash)) next.updateAffinities();
         engine = next;
       }
-      if (prior && i === prePhases && prior.hash !== PHASES) {
+      if (prior && i === prePhases && ![PHASES, FOLIO].includes(prior.hash)) {
         // Drawings never change the gameplay fingerprint. Keep 0.21's shop and bag rules
         // until its last recorded command, including a prefix upgraded through 0.20.
         // A run jumping straight to this release has no 0.21 commands.
-        const previous = phases === undefined ? catalog : priorCatalog(catalog, PHASES);
+        const previous = phases === undefined && folio === undefined ? catalog : priorCatalog(catalog, PHASES);
         if (!previous) throw new SessionIntegrityError("Unknown five-phase rules.");
         const next = new GameEngine(previous, scenarioId, { seed }, false, false, false, false, true);
         next.state = engine.state;
@@ -374,18 +405,33 @@ export class GameEngine {
             [KINGDOM, DISCOVERY, MARKET, ROOMS].includes(prior.hash)) next.updateAffinities(prior.hash === ROOMS);
         engine = next;
       }
+      if (prior && i === folio) {
+        const previous = priorCatalog(catalog,FOLIO);
+        if (!previous) throw new SessionIntegrityError("Unknown 0.22 rules.");
+        const next = new GameEngine(previous, scenarioId, {seed}, false, false, false, false, false, true);
+        next.state = engine.state;
+        next.commands = engine.commands;
+        next.prior = {...prior, count:i};
+        next.updateImprintText();
+        engine = next;
+      }
       if (prior && i === prior.count) {
+        if (previousState && !statesEqual(engine.state, previousState)) {
+          throw new SessionIntegrityError("The 0.22 save does not match its seed and command history.");
+        }
         const next = new GameEngine(catalog, scenarioId, { seed });
         next.state = engine.state;
         next.commands = engine.commands;
         next.prior = { ...prior };
         next.updateImprintText();
+        next.upgradeMap();
         engine = next;
       }
       if (i === commands.length) break;
       const c = commands[i];
-      if ((prior && ![KINGDOM, DISCOVERY, MARKET, ROOMS, PHASES].includes(prior.hash) && i < (bridge ?? preDiscovery!) &&
+      if ((prior && ![KINGDOM, DISCOVERY, MARKET, ROOMS, PHASES, FOLIO].includes(prior.hash) && i < (bridge ?? preDiscovery!) &&
           ["ChooseHero","Visit","OpenCache","Imitate","Revert"].includes(c.type)) ||
+          (engine.beforeCrossroads && (c.type === "Reply" || (c.type==="Visit" && c.index>=4))) ||
           (engine.beforeFolio && c.type === "NameItem") ||
           (engine.beforeMarket && HAND_COMMANDS.some(k=>k===c.type)) ||
           (engine.classic && (c.type === "UseStored" || c.type === "IdentifyItem" || (c.type === "Visit" && c.action === "appraise")))) {
@@ -400,6 +446,40 @@ export class GameEngine {
       if ((i + 1) % 64 === 0) yield i + 1;
     }
     return engine;
+  }
+
+  /** Do not turn an already occupied historical floor into a room full of pits. */
+  private upgradeMap() {
+    const { map } = this.state;
+    const def = this.catalog.maps.get(map.mapId);
+    if (def?.kind === "rooms") {
+      for (const row of map.cells) for (let x = 0; x < row.length; x++) {
+        const n = Number(row[x].slice(-3));
+        if (n >= 246 && this.catalog.tiles.get(row[x])?.terrain) row[x] = n%2 ? def.wallTileId : def.floorTileId;
+      }
+    }
+    // Never reroll a historical floor. Add only unoccupied features on fixed
+    // layouts, and keep pre-0.22 annexes and pending hand transactions intact.
+    if (this.prior?.hash !== FOLIO && this.prior?.folioAt === undefined) return;
+    const j = this.state.journey;
+    const free = (p: Position) => !this.state.entities.some(e => positionsEqual(e.position,p)) &&
+      !this.resident(p) && !reserved(j,p) && !j?.traps.some(t => positionsEqual(t,p));
+    if (def?.kind === "fixed") {
+      for (const {tileId, at} of this.scenario.floors[this.state.floor-1].features ?? []) {
+        if (at && free(at) && map.cells[at.y]?.[at.x] === def.cells[at.y][at.x]) map.cells[at.y][at.x] = tileId;
+      }
+    }
+    const shop = j?.shop;
+    if (!j || !shop || shop.doors || shop.staff.length !== 1 || priceTag(j,j.hand)) return;
+    const modern = {...shop, doors:[shop.door]};
+    const keeper = j.people[shop.staff[0]];
+    const vacant = (p: Position) => positionsEqual(keeper,p) || free(p);
+    const post = sidePosts(modern,shop.door).find(vacant);
+    const guard = guardCell(modern,shop.door);
+    if (!post || (j.debt && !vacant(guard))) return;
+    shop.doors = modern.doors;
+    shop.posts[0] = post;
+    Object.assign(keeper,j.debt ? guard : post);
   }
 
   /** Keep the player's old charges and remaining space. Only update wording
@@ -538,6 +618,7 @@ export class GameEngine {
         case "ChooseHero":
           if (this.commands.length || !chooseHero(this.world(),recordedCommand.no,events)) this.ignore(recordedCommand,"cannot-use",events);
           break;
+        case "Reply":
         case "Visit":
           if (!visit(this.world(),recordedCommand,events)) this.ignore(recordedCommand,"cannot-use",events);
           break;
@@ -732,6 +813,7 @@ export class GameEngine {
         ? { fullness: { value: this.state.fullness, max: this.fullnessLimit } }
         : {}),
       onStairs: this.onStairs(),
+      ...(this.onStairs() && !this.beforeCrossroads && this.stairInfo()),
       equipment: cloneEquipment(this.state.equipment),
       combat: this.combatPower(),
       progress: { ...this.state.progress },
@@ -813,7 +895,7 @@ export class GameEngine {
     const player = this.instantiate(this.playerDefinition.id, { x: 0, y: 0 });
     if (this.playerDefinition.weaponId) this.state.equipment.weapon = this.createInventoryItem(this.playerDefinition.weaponId);
     if (this.playerDefinition.armorId) this.state.equipment.armor = this.createInventoryItem(this.playerDefinition.armorId);
-    this.enterFloor(1, player);
+    this.enterFloor(this.scenario.previewFloor ?? 1, player);
     this.logMessage({
       text: `${this.scenario.name}：${this.scenario.objective}`,
       speakerName: "Open Rogue",
@@ -829,6 +911,11 @@ export class GameEngine {
    * seed gets the same floors whatever they did on the floors before.
    */
   private enterFloor(floorNumber: number, player: EntityInstance): void {
+    if (revisit(this.state, floorNumber, player)) {
+      this.refreshTerrain();
+      this.updateExplored();
+      return;
+    }
     const floor = this.scenario.floors[floorNumber - 1];
     let random = createRandomState(deriveSeed(this.state.random.seed, floorNumber));
     const roll = (range: number) => {
@@ -839,7 +926,7 @@ export class GameEngine {
     const definition = this.catalog.maps.get(floor.mapId);
     if (!definition) throw new Error(`Unknown map ${floor.mapId}`);
     const withShop = floor.shop && !this.beforeRooms && definition.kind === "rooms"
-      ? generateShopFloor(definition, this.scenario.goalTileId, roll(0x7fffffff)) : undefined;
+      ? generateShopFloor(definition, this.scenario.goalTileId, roll(0x7fffffff), this.beforeCrossroads) : undefined;
     let room = withShop?.room;
     const map: FloorMap =
       definition.kind === "fixed"
@@ -853,6 +940,7 @@ export class GameEngine {
             playerStart: { ...definition.playerStart },
           }
         : withShop?.map ?? generateRoomsMap(definition, this.scenario.goalTileId, roll(0x7fffffff));
+    applyFeatures(map, floor, this.catalog, this.scenario.goalTileId, roll, room);
     this.state.floor = floorNumber;
     this.state.map = map;
     this.state.explored = Array.from({ length: map.height }, () => "0".repeat(map.width));
@@ -870,9 +958,9 @@ export class GameEngine {
       }
       if (floor.shop && !this.beforeRooms) {
         const open = (x: number, y: number) => this.catalog.tiles.get(map.cells[y]?.[x])?.blocks === false;
-        const free = (x: number, y: number) => open(x,y) && map.cells[y][x] !== this.scenario.goalTileId &&
+        const free = (x: number, y: number) => open(x,y) && !isExit(this.tileAt({x,y}),this.scenario.goalTileId) && !isHazard(this.tileAt({x,y})?.terrain) &&
           !this.state.entities.some(e => positionsEqual(e.position, {x,y}));
-        room = fixedShopRoom(map, open, free, p => this.reachable(p));
+        room = fixedShopRoom(map, open, free, p => this.reachable(p), this.beforeCrossroads);
       }
     }
     if (!floor.peace) this.spawnFrom(floor.enemySpawns, floor.enemies, roll, room);
@@ -963,8 +1051,11 @@ export class GameEngine {
     }
     if (person) Object.assign(person, player.position);
     this.moveEntity(player, target, events);
-    if (this.state.journey?.traps.length) stepTrap(this.world(),player,events);
+    this.stepTerrain(player,events);
     if (this.state.status !== "playing") return;
+    if (!this.crossing && this.state.journey?.traps.length) stepTrap(this.world(),player,events);
+    if (this.state.status !== "playing") return;
+    if (this.crossing) { this.spendAction(events); return; }
     equippedTrigger(this.world(),"step",events);
     if (wearing(this.state,"seek") && revealTraps(this.world(),2)) this.world().say("近くの罠を見つけた。",events,"danger");
     if (this.state.status !== "playing") return;
@@ -982,13 +1073,63 @@ export class GameEngine {
     this.emit(events, { type: "ActorTurned", actorId: player.id, facing: direction });
   }
 
+  private stairInfo() {
+    const link = linkOf(this.tileAt(this.player().position), this.scenario.goalTileId)!;
+    const stairTarget = travelTo(link.to, this.state.floor, this.scenario.floors.length);
+    const stairBlock = crossingBlock(link, !!this.state.journey?.hand, this.state.inventory.length);
+    return {stairTarget, ...(stairBlock && {stairBlock})};
+  }
+
+  private fall(): boolean {
+    if (this.beforeCrossroads || this.state.floor === this.scenario.floors.length || this.state.journey?.bossId) return false;
+    this.crossing = {kind:"pit", to:"+1", carry:"allow"};
+    return true;
+  }
+
+  private stepTerrain(actor: EntityInstance, events: GameEvent[]) {
+    const tile = this.tileAt(actor.position);
+    if (!tile?.terrain || this.beforeCrossroads || !actor.stats?.hp) return;
+    const player = actor === this.player();
+    const flight = player && wearing(this.state, "flight");
+    const link = linkOf(tile, this.scenario.goalTileId);
+    if (link && player && link.kind !== "stairs") {
+      const block = crossingBlock(link, !!this.state.journey?.hand, this.state.inventory.length);
+      if (this.state.journey?.bossId) this.world().say("封印を守る主を倒そう。", events, "danger");
+      else if (block) this.world().say(block, events);
+      else this.crossing = link;
+      return;
+    }
+    if (flight) return;
+    if (tile.terrain === "poison") {
+      actor.poisonUntil = Math.max(actor.poisonUntil ?? 0, this.state.turn + (tile.power ?? 3) - 1);
+      this.world().say(actor.name + "が毒沼を踏んだ。", events, player ? "danger" : "combat", actor);
+    } else if (tile.terrain === "spikes" || tile.terrain === "magma") {
+      this.dealDamage(this.player(), actor, tile.power ?? (tile.terrain === "spikes" ? 4 : 10), false, tile.name, events);
+    }
+  }
+
+  /** A fall or a warp can also follow knockback during an enemy action. */
+  private takeCrossing(events: GameEvent[]): boolean {
+    const link = this.crossing;
+    if (!link) return false;
+    this.crossing = undefined;
+    const target = travelTo(link.to, this.state.floor, this.scenario.floors.length);
+    if (target === undefined || this.state.status !== "playing") return false;
+    if (this.state.journey?.shop) leaveWithHand(this.world(), events);
+    if (this.state.journey?.debt) checkBill(this.world(), events, true);
+    this.world().say(link.kind === "pit" ? "足元が崩れた！" : "転移陣が光った！", events, "floor");
+    this.reachGoal(this.player(), events, target);
+    return true;
+  }
+
   /** Stepping onto the stairs only stops there, so they are never taken by accident. */
   private reachStairs(player: EntityInstance, events: GameEvent[]): void {
     this.emit(events, { type: "StairsReached", actorId: player.id, at: { ...player.position } });
-    const last = this.state.floor >= this.scenario.floors.length;
+    const {stairTarget: next, stairBlock} = this.stairInfo();
+    const text = !next ? "ここが出口だ。" : next < this.state.floor ? next + "階へ上る階段がある。" : next + "階へ下りる階段がある。";
     this.logMessage(
       {
-        text: this.state.journey?.bossId ? "封印が輝いた。ここにいると、この階の主がやって来る！" : last ? "ここが出口だ。" : `${this.state.floor + 1}階へ下りる階段がある。`,
+        text: this.state.journey?.bossId ? "封印が輝いた。ここにいると、この階の主がやって来る！" : (!this.beforeCrossroads && stairBlock) || text,
         speakerName: player.name,
         artKey: player.artKey,
         tone: "floor",
@@ -997,7 +1138,7 @@ export class GameEngine {
     );
   }
 
-  /** Takes the stairs the player stands on: down to the next floor, or out of the dungeon from the last one. */
+  /** The stair under the player chooses the destination. A carried item can forbid travel. */
   private executeDescend(events: GameEvent[]): void {
     if (!this.onStairs()) {
       this.emit(events, { type: "CommandIgnored", command: { type: "Descend" }, reason: "not-on-stairs" });
@@ -1008,15 +1149,21 @@ export class GameEngine {
       this.ignore({type:"Descend"},"cannot-use",events);
       return;
     }
+    const {stairTarget, stairBlock} = this.stairInfo();
+    if (!this.beforeCrossroads && (stairBlock || stairTarget === undefined)) {
+      this.ignore({type:"Descend"}, "cannot-use", events);
+      this.world().say(stairBlock ?? "この階段は閉じている。", events);
+      return;
+    }
     if (this.state.journey?.debt && checkBill(this.world(),events,true)) {
       this.spendAction(events);
       return;
     }
-    this.reachGoal(this.player(), events);
+    this.reachGoal(this.player(), events, stairTarget!);
   }
 
   private onStairs(): boolean {
-    return this.state.status === "playing" && this.tileAt(this.player().position)?.id === this.scenario.goalTileId;
+    return this.state.status === "playing" && linkOf(this.tileAt(this.player().position), this.scenario.goalTileId)?.kind === "stairs";
   }
 
   private bagSize(): number {
@@ -1432,7 +1579,7 @@ export class GameEngine {
     if (active(player, "confuse", this.state.turn)) this.face(player, this.confusedDirection(player, events), events);
     const direction = player.facing;
     const canStep = (from: Position, to: Position) => this.canStep(from, to);
-    const flight = traceFlight(player.position, direction, canStep, (at) => this.blockingEntityAt(at) ??
+    const flight = traceFlight(player.position, direction, (a,b)=>this.canFly(a,b), (at) => this.blockingEntityAt(at) ??
       (this.resident(at) ? residentTarget(this.world(), at) : undefined));
     const { path, end, target } = flight;
     const purify = target && (this.beforeRooms ? previousWater(projectile) : holyWater(projectile)) &&
@@ -1474,7 +1621,8 @@ export class GameEngine {
         this.spendAction(events);
         return;
       }
-      const landing = landingCell(end, canStep, (at) => !reserved(this.state.journey,at) && !this.resident(at) && !this.itemAt(at) && this.tileAt(at)?.id !== this.scenario.goalTileId);
+      const ashore = this.isBlockedTile(end) ? [...path].reverse().find(at => !this.isBlockedTile(at)) ?? player.position : end;
+      const landing = landingCell(ashore, canStep, (at) => !reserved(this.state.journey,at) && !this.resident(at) && !this.itemAt(at) && !isExit(this.tileAt(at), this.scenario.goalTileId));
       if (landing) this.placeItem(projectile, landing, events);
       else this.logMessage({ text: `${projectile.name}は見えなくなった。`, speakerName: player.name, artKey: projectile.artKey, tone: "info" }, events);
     }
@@ -1618,14 +1766,18 @@ export class GameEngine {
     }
   }
 
-  private reachGoal(player: EntityInstance, events: GameEvent[]): void {
-    if (this.state.floor < this.scenario.floors.length) {
-      const next = this.state.floor + 1;
+  private reachGoal(player: EntityInstance, events: GameEvent[], next: number): void {
+    if (next) {
+      const from = this.state.floor;
+      const returning = !!this.state.visits?.[next];
+      if (!this.beforeCrossroads && (this.loops ??= returnableFloors(this.catalog, this.scenario)).has(from)) pauseFloor(this.state, player);
       this.enterFloor(next, player);
       this.emit(events, { type: "FloorChanged", floor: next, mapId: this.state.map.mapId });
       this.logMessage(
         {
-          text: this.scenario.floors[next-1].story ?? `${next}階「${this.scenario.floors[next-1].zone ?? this.state.map.name}」へ下りた。`,
+          text: (!returning && this.scenario.floors[next-1].story) ||
+            next + "階「" + (this.scenario.floors[next-1].zone ?? this.state.map.name) + "」へ" +
+            (returning ? "戻った。" : next < from ? "上った。" : "下りた。"),
           speakerName: player.name,
           artKey: player.artKey,
           soundKey: "se.stairs",
@@ -1684,6 +1836,7 @@ export class GameEngine {
   }
 
   private spendAction(events: GameEvent[]): void {
+    if (this.takeCrossing(events)) return;
     if (this.state.journey?.shop) leaveWithHand(this.world(),events);
     if (this.state.journey?.debt) checkBill(this.world(),events);
     this.updateExplored();
@@ -1704,7 +1857,13 @@ export class GameEngine {
             if (enemy.poisonUntil<=this.state.turn) delete enemy.poisonUntil;
           }
         }
+        if (player.poisonUntil !== undefined) {
+          if (player.poisonUntil >= this.state.turn) this.dealDamage(player, player, 2, false, "毒", events);
+          if (player.poisonUntil <= this.state.turn) delete player.poisonUntil;
+          if (this.state.status !== "playing") return;
+        }
         this.enemyTurns(events);
+        if (this.takeCrossing(events)) return;
         if (this.state.journey?.shop) {
           leaveWithHand(this.world(),events);
           if (this.state.journey.debt) checkBill(this.world(),events);
@@ -2044,7 +2203,7 @@ export class GameEngine {
         this.world().say("階段の封印が解けた！",events,"victory",defender);
       }
       if (j.stolen?.thief === defender.id) {
-        const at = landingCell(defender.position,(a,b)=>this.canStep(a,b),p=>!reserved(j,p) && !this.itemAt(p) && this.tileAt(p)?.id!==this.scenario.goalTileId);
+        const at = landingCell(defender.position,(a,b)=>this.canStep(a,b),p=>!reserved(j,p) && !this.itemAt(p) && !isExit(this.tileAt(p),this.scenario.goalTileId));
         if (at) this.placeItem(j.stolen.item,at,events);
         delete j.stolen;
       }
@@ -2066,7 +2225,7 @@ export class GameEngine {
     const spec = this.state.journey && this.catalog.entities.get(enemy.definitionId)?.monster;
     const chance = Math.min(100,(this.scenario.floors[this.state.floor - 1].dropRate ?? drop.chance)+trait(this.playerDefinition,"luck")+(wearing(this.state,"lucky")?10:0));
     if (!guaranteed && this.randomInt(100, `drop:${enemy.id}`, events) >= chance) return;
-    const vacant = (at: Position) => !reserved(this.state.journey,at) && !this.resident(at) && !this.itemAt(at) && this.tileAt(at)?.id !== this.scenario.goalTileId;
+    const vacant = (at: Position) => !reserved(this.state.journey,at) && !this.resident(at) && !this.itemAt(at) && !isExit(this.tileAt(at),this.scenario.goalTileId);
     if (this.legacy && !vacant(enemy.position)) return;
     const cell = landingCell(enemy.position, (from, to) => this.canStep(from, to), vacant);
     if (!cell) return;
@@ -2128,6 +2287,8 @@ export class GameEngine {
         if (!enemy) break;
         const before = enemy.position;
         this.enemyAct(enemy, events);
+        if (this.crossing) return;
+        if (before !== enemy.position) this.stepTerrain(enemy, events);
         if (this.state.journey?.traps.length && before!==enemy.position && enemy.stats?.hp) stepTrap(this.world(),enemy,events);
         if (this.state.status !== "playing") return;
       }
@@ -2251,7 +2412,11 @@ export class GameEngine {
     this.emit(events, { type: "StatChanged", actorId: entity.id, stat, previousValue, value, reason });
   }
 
-  /** Whether an entity can step between two cells; diagonal steps cannot cut past wall corners. */
+  /** Projectiles and thrown actors share a collision mask, including diagonal corners. */
+  private canFly(from: Position, to: Position): boolean {
+    return clearStep(from, to, cell => !lockedAway(this.state.journey, cell) && !blocksFlight(this.tileAt(cell)));
+  }
+
   private canStep(from: Position, to: Position): boolean {
     return clearStep(from, to, (cell) => !this.isBlockedTile(cell));
   }
@@ -2259,7 +2424,7 @@ export class GameEngine {
   private canSee(from: Position, to: Position): boolean {
     if (this.state.journey?.blindUntil && positionsEqual(from,this.player().position) &&
         !this.scenario.floors[this.state.floor-1].peace && chebyshevDistance(from,to)>1) return false;
-    return isWithinRadius(from, to, SIGHT_RADIUS) && hasLineOfSight(from, to, (position) => this.isBlockedTile(position));
+    return isWithinRadius(from, to, SIGHT_RADIUS) && hasLineOfSight(from, to, (position) => this.opaque(position));
   }
 
   /** New floors and restored checkpoints get fresh terrain objects, even if their map ids match. */
@@ -2281,7 +2446,7 @@ export class GameEngine {
     const visible = this.scenario.floors[this.state.floor-1].peace ?
       Array.from({length:map.height},()=>Array<boolean>(map.width).fill(true)) :
       computeVisibility(map.width, map.height, this.player().position, this.state.journey?.blindUntil?1:SIGHT_RADIUS, position =>
-      this.isBlockedTile(position),
+      this.opaque(position),
     );
     this.lastSight = { cell, visible };
     return visible;
@@ -2323,10 +2488,10 @@ export class GameEngine {
     for (let y = 0; y < map.height; y += 1) {
       for (let x = 0; x < map.width; x += 1) {
         const tile = this.tileAt({ x, y });
-        if (!tile || tile.blocks || tile.id === this.scenario.goalTileId) continue;
+        if (!tile || tile.blocks || isExit(tile, this.scenario.goalTileId) || isHazard(tile.terrain)) continue;
         if (Math.abs(x - awayFrom.x) + Math.abs(y - awayFrom.y) < minDistance) continue;
         const shop=room ?? this.state.journey?.shop;
-        if (shop && (inside(shop,{x,y}) || positionsEqual(shop.door,{x,y}))) continue;
+        if (shop && (inside(shop,{x,y}) || (shop.doors ?? [shop.door]).some(d=>positionsEqual(d,{x,y})))) continue;
         if (occupied.has(`${x},${y}`) || !this.reachable({x,y})) continue;
         positions.push({ x, y });
       }
@@ -2350,6 +2515,10 @@ export class GameEngine {
     const tile = this.catalog.tiles.get(tileId);
     if (!tile) throw new Error(`Missing tile definition ${tileId}.`);
     return tile;
+  }
+
+  private opaque(position: Position): boolean {
+    return lockedAway(this.state.journey, position) || blocksFlight(this.tileAt(position));
   }
 
   private isBlockedTile(position: Position): boolean {
@@ -2396,8 +2565,12 @@ function assertGameCommand(command: GameCommand): void {
       if (isLoose(command.source) && validNickname(command.name) &&
           (command.index === undefined || (isSlot(command.index) && command.index < MAX_STORAGE))) return;
       break;
+    case "Reply":
+      if (isSlot(command.index) && command.index < 8 && isSlot(command.line) && command.line >= 1 && command.line <= 32 &&
+          isSlot(command.answer) && command.answer < 4) return;
+      break;
     case "Visit":
-      if (isSlot(command.index) && command.index < 4 && VISITS.includes(command.action) && isSlot(command.slot)) return;
+      if (isSlot(command.index) && command.index < 8 && VISITS.includes(command.action) && isSlot(command.slot)) return;
       break;
     case "Lift":
     case "SetDown":
@@ -2486,6 +2659,8 @@ function cloneCommand(command: GameCommand): GameCommand {
         ...(command.index !== undefined && { index: command.index }) };
     case "ChooseHero":
       return { type: command.type, no: command.no };
+    case "Reply":
+      return { type: command.type, index: command.index, line: command.line, answer: command.answer };
     case "Visit":
       return { type: command.type, index:command.index, action:command.action, slot:command.slot };
     case "MovePlayer":
@@ -2571,6 +2746,7 @@ function cloneFloorMap(map: FloorMap): FloorMap {
 function cloneState(state: SerializableGameState): SerializableGameState {
   return {
     floor: state.floor,
+    ...(state.visits && { visits: structuredClone(state.visits) }),
     ...(state.journey && { journey: structuredClone(state.journey) }),
     map: cloneFloorMap(state.map),
     explored: [...state.explored],

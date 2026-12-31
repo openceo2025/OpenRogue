@@ -1,3 +1,4 @@
+import { blocksFlight } from "./terrain";
 import { visibleResident } from "./retaliation";
 import { THROW_RANGE } from "./gameProtocol";
 import { clearStep, DIRECTION_DELTAS, DIRECTIONS, positionsEqual } from "./geometry";
@@ -34,7 +35,7 @@ export function traceFlight(
 export function visibleFlight(snapshot: GameSnapshot, direction: Direction): Flight {
   const { visible, map, player } = snapshot;
   const open = (at: Position) => visible[at.y]?.[at.x] === "1"
-    && snapshot.tiles.some((tile) => tile.id === map.cells[at.y][at.x] && !tile.blocks);
+    && snapshot.tiles.some((tile) => tile.id === map.cells[at.y][at.x] && !blocksFlight(tile));
   return traceFlight(player.position, direction, (a, b) => clearStep(a, b, open),
     (at) => snapshot.entities.find((entity) => entity.kind === "enemy" && positionsEqual(entity.position, at)) ??
       visibleResident(snapshot, at));

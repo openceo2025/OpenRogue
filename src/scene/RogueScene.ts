@@ -784,7 +784,7 @@ export class RogueScene extends Phaser.Scene {
         if(door)layer.fillStyle(0xffd78c).fillRect(x-16,y+14,32,4).fillRect(x-16,y+6,32,3);
       };
       for(let y=shop.y;y<shop.y+shop.height;y++)for(let x=shop.x;x<shop.x+shop.width;x++)paint({x,y});
-      paint(shop.door,true);
+      for (const door of shop.doors ?? [shop.door]) paint(door,true);
       for(const g of shop.goods) {
         if(!known(g)||positionsEqual(g,here)||!s.entities.some(e=>e.id===g.id))continue;
         const {x,y}=center(g);

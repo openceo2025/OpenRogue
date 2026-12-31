@@ -6,6 +6,7 @@ import {
   artId,
   artSheetName,
   DEFAULT_ART_SIZE,
+  DIALOGUES_SHEET, DIALOGUE_COLUMNS,
   FLOORS_SHEET,
   gridId,
   gridSheetName,
@@ -86,6 +87,41 @@ interface Header {
 }
 
 // ---------------------------------------------------------------------------------------------- rows
+
+function dialogueRow(sheet: Workbook["sheets"][number], scenario: number, floor: number, speaker: number) {
+  const header = readHeader(sheet);
+  const [s,f,n,t] = DIALOGUE_COLUMNS.map(field => column(header, sheet, field));
+  const i = findDataRow(sheet, header, row => toInteger(row[s]) === scenario && toInteger(row[f]) === floor && toInteger(row[n]) === speaker);
+  return {i,s,f,n,t};
+}
+
+/** Read the author's text, including non-executable comments. */
+export function dialogueSource(book: Workbook, scenario: number, floor: number, speaker: number): string | undefined {
+  const sheet = findSheet(book, DIALOGUES_SHEET);
+  if (!sheet) return;
+  const {i,t} = dialogueRow(sheet, scenario, floor, speaker);
+  if (i !== undefined) return String(sheet.rows[i][t] ?? "");
+}
+
+/** Update one script, preserving comments and the author's column order. */
+export function setDialogue(book: Workbook, scenario: number, floor: number, speaker: number, script: string): void {
+  for (const n of [scenario, floor, speaker]) checkNumber(n, "Dialogue references");
+  let sheet = findSheet(book, DIALOGUES_SHEET);
+  if (!sheet) {
+    sheet = {name: DIALOGUES_SHEET, rows: [[...DIALOGUE_COLUMNS, "note"]]};
+    book.sheets.push(sheet);
+  }
+  const {i: existing,s,f,n,t} = dialogueRow(sheet, scenario, floor, speaker);
+  let i = existing;
+  if (i === undefined) {
+    i = sheet.rows.length;
+    sheet.rows.push([]);
+    setCell(sheet.rows[i],s,scenario);
+    setCell(sheet.rows[i],f,floor);
+    setCell(sheet.rows[i],n,speaker);
+  }
+  setCell(sheet.rows[i],t,script);
+}
 
 /** Adds or changes the row of a record in a list sheet such as enemies. New rows keep the sheet ordered by number. */
 export function setRow(workbook: Workbook, sheetName: string, number: number, updates: CellUpdates): void {

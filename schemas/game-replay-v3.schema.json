@@ -41,6 +41,7 @@
         "fieldAt": { "type": "integer", "minimum": 0, "maximum": 100000 },
         "discoveryAt": { "type": "integer", "minimum": 0, "maximum": 100000 },
         "marketAt": { "type": "integer", "minimum": 0, "maximum": 100000 },
+        "folioAt": { "type": "integer", "minimum": 0, "maximum": 100000 },
         "phasesAt": { "type": "integer", "minimum": 0, "maximum": 100000 },
         "roomsAt": { "type": "integer", "minimum": 0, "maximum": 100000 },
         "kingdomAt": { "type": "integer", "minimum": 0, "maximum": 100000 },
@@ -73,10 +74,19 @@
           "properties": { "type": { "const": "ChooseHero" }, "no": { "type": "integer", "minimum": 1, "maximum": 255 } }
         },
         {
+          "type": "object", "additionalProperties": false, "required": ["type", "index", "line", "answer"],
+          "properties": {
+            "type": { "const": "Reply" },
+            "index": { "type": "integer", "minimum": 0, "maximum": 7 },
+            "line": { "type": "integer", "minimum": 1, "maximum": 32 },
+            "answer": { "type": "integer", "minimum": 0, "maximum": 3 }
+          }
+        },
+        {
           "type": "object", "additionalProperties": false, "required": ["type", "index", "action", "slot"],
           "properties": {
             "type": { "const": "Visit" },
-            "index": { "type": "integer", "minimum": 0, "maximum": 3 },
+            "index": { "type": "integer", "minimum": 0, "maximum": 7 },
             "action": { "enum": ["talk", "buy", "credit", "pay", "sell", "appraise"] },
             "slot": { "type": "integer", "minimum": 0, "maximum": 39 }
           }

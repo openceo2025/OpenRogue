@@ -521,7 +521,7 @@ class GameApp {
         this.show(this.engine);
       }
       this.enterRun();
-      if(this.mode.quick && this.snapshot.journey?.area.court) this.greetKing();
+      if(this.snapshot.journey?.area.court) this.greetKing();
       return;
     }
     if (this.stored && !this.confirmingDiscard) return this.askDiscard();
@@ -835,7 +835,7 @@ class GameApp {
     if (message?.type === "MessageAdded") this.hud.toast(message.message.text);
     else if (ignored.reason === "no-item") this.hud.toast("その枠は空です。");
     else if (ignored.reason === "nothing-equipped") this.hud.toast("そこには何も装備していません。");
-    else if (ignored.reason === "not-on-stairs") this.hud.toast("階段の上に立つと下りられます。");
+    else if (ignored.reason === "not-on-stairs") this.hud.toast("階段の上に立つと先へ進めます。");
   }
 
   private render(): void {
@@ -869,6 +869,7 @@ class GameApp {
       const snapshot = this.snapshot;
       if (!snapshot?.onStairs || snapshot.journey?.bossId || this.phase !== "playing" || this.modal) return;
       if (snapshot.player.position.x !== at.x || snapshot.player.position.y !== at.y) return;
+      if (snapshot.stairBlock) return this.hud.toast(snapshot.stairBlock);
       if (this.settings.confirmStairs) this.openModal({ view: "stairs" });
       else this.descend();
     }, STAIRS_PROMPT_DELAY_MS / this.pace());
@@ -876,6 +877,7 @@ class GameApp {
 
   private descend(): void {
     if (this.modal?.view === "stairs") this.modal = null;
+    if (this.snapshot?.stairBlock) return this.hud.toast(this.snapshot.stairBlock);
     if (this.phase === "playing") this.play({ type: "Descend" });
     else this.render();
   }
@@ -1350,6 +1352,16 @@ class GameApp {
     } else if (this.phase !== "playing") return;
     else if (action==="journal" && this.snapshot?.journey) this.openModal({view:"journal"});
     else if (action==="talk") this.talk(Number(target.dataset.index));
+    else if (action === "reply" && this.modal?.view === "visit") {
+      const modal = this.modal;
+      const index = modal.speaker ?? modal.index;
+      const result = this.play({type: "Reply", index, line: Number(target.dataset.line), answer: Number(target.dataset.index)}, {render:false});
+      if (result && this.phase === "playing") {
+        const {latestMessage, journey} = result.snapshot;
+        const notice = latestMessage.text === journey?.local[index]?.speech ? undefined : latestMessage.text;
+        this.openModal({...modal, inspect: undefined, notice});
+      }
+    }
     else if (action==="confront" && this.modal?.view==="visit") {
       this.openModal({...this.modal, confront:!this.modal.confront});
     } else if (action==="strike-person" && this.modal?.view==="visit" && this.modal.confront && this.snapshot) {
@@ -1591,7 +1603,8 @@ class GameApp {
         if (facing) this.step(facing, true);
         return;
       }
-      if (snapshot.onStairs && !snapshot.journey?.bossId) this.openModal({ view: "stairs" });
+      if (snapshot.stairBlock) this.hud.toast(snapshot.stairBlock);
+      else if (snapshot.onStairs && !snapshot.journey?.bossId) this.openModal({ view: "stairs" });
       else if (underfoot(snapshot)) this.openItem({ kind: "floor" });
       return;
     }
@@ -1766,10 +1779,10 @@ class GameApp {
     const speaker = index;
     if (j?.shop?.staff.includes(index)) index=j.shop.staff[0];
     this.cancelInput();
-    const response=this.play({type:"Visit",index,action:"talk",slot:0},{render:false});
+    const response=this.play({type:"Visit",index:speaker,action:"talk",slot:0},{render:false});
     if (!response) return;
     const {latestMessage,journey}=response.snapshot;
-    this.openModal({view:"visit",index,speaker,notice:latestMessage.text===journey?.local[index]?.speech?undefined:latestMessage.text});
+    this.openModal({view:"visit",index,speaker,notice:latestMessage.text===journey?.local[speaker]?.speech?undefined:latestMessage.text});
   }
 
   private bindBagDrag(): void {
@@ -2123,7 +2136,7 @@ function renderStartupError(error: unknown): void {
 }
 
 void loadContent()
-  .then(({ content, sources }) => {
+  .then(async ({ content, sources }) => {
     logWorkbookReport(content.report);
     let root = document.querySelector<HTMLElement>("#app");
     if (!root) throw new Error("The page has no #app element.");
@@ -2163,14 +2176,33 @@ void loadContent()
     const url=new URL(window.location.href);
     const query=url.searchParams;
     const trialId="scenario-"+(query.get("scenario")??"").padStart(3,"0");
-    const selected=content.catalog.scenarios.get(trialId);
+    let trialContent=content;
+    // Only this bundled workbook can be launched as an example. Leave the title,
+    // the creator's draft, ordinary runs and the regular override untouched.
+    if (query.get("trial")==="1" && trialId==="scenario-005" && query.get("example")==="ferry") {
+      try {
+        const [{default:text},{loadWithAudio}]=await Promise.all([
+          import("../docs/examples/first-ferry.fods?raw"), import("./core/studio")
+        ]);
+        const sample=loadWithAudio({...sources,override:{source:"first-ferry.fods",baseUrl:sources.defaults.baseUrl,text}});
+        if (sample.report.fallbacks.length) throw new Error("Invalid example workbook");
+        trialContent=sample;
+      } catch {
+        window.alert("見本の読み込みに失敗しました。通信を確認し、もう一度開いてください。");
+        mount(content,standard);
+        startPad();
+        return;
+      }
+    }
+    const selected=trialContent.catalog.scenarios.get(trialId);
     if(query.get("trial")==="1" && selected && (selected.listed || trialId===content.catalog.pack.entryScenarioId)) {
       const raw=query.get("seed")??trialSeed(query.get("at"));
       const seed=/^\d{1,10}$/.test(raw)&&Number(raw)<=0xffffffff ? Number(raw) : crypto.getRandomValues(new Uint32Array(1))[0];
       const choice=Number(query.get("hero"));
-      const hero=startingHeroes(content.catalog).some(h=>Number(h.id.slice(-3))===choice) ? choice : undefined;
-      mount(content,{trial:{seed,scenario:trialId},quick:true,hero,at:query.get("at")??undefined,leave:()=>{
+      const hero=startingHeroes(trialContent.catalog).some(h=>Number(h.id.slice(-3))===choice) ? choice : undefined;
+      mount(trialContent,{trial:{seed,scenario:trialId},quick:true,hero,at:query.get("at")??undefined,leave:()=>{
         query.delete("trial");
+        if (trialContent !== content) {query.delete("example");query.set("scenario","4");}
         query.delete("at");
         query.delete("seed");
         query.delete("hero");

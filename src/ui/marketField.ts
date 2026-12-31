@@ -1,3 +1,4 @@
+import { destinationLabel } from "../core/terrain";
 import { wearing } from "../core/armory";
 import { counter, inside, nextToDoor, priceTag } from "../core/market";
 import { positionsEqual } from "../core/geometry";
@@ -42,7 +43,8 @@ export function marketField(s: GameSnapshot, library: ArtLibrary) {
   const tag = priceTag(j, hand ?? floor);
   const full = s.inventory.length >= s.bagSize;
   const item = hand ?? floor;
-  const stairs = s.onStairs && !j?.bossId ? action("descend", s.floor === s.floorCount ? "出る" : "降りる") : "";
+  const stairs = s.onStairs && !j?.bossId && !s.stairBlock ?
+    action("descend", destinationLabel(s.floor, s.stairTarget ?? (s.floor === s.floorCount ? 0 : s.floor+1))) : "";
   function strip(title: string, sub: string, buttons: string, art?: string) {
     return `<div class="market-strip">${art ? `<span class="field-icon">${library.spriteHtml(art, "item", 36)}</span>` : ""}
       ${floor && !hand ? '<button type="button" class="market-name" data-action="inspect-floor">' : '<div class="market-name">'}<strong>${h(title)}</strong><span>${h(sub)}</span>${floor && !hand ? '</button>' : '</div>'}${buttons}</div>`;
@@ -70,7 +72,7 @@ export function marketField(s: GameSnapshot, library: ArtLibrary) {
     const swap = floor && !tag;
     return strip(
       itemDisplayName(hand),
-      "手荷物 · 攻撃不可",
+      s.stairBlock ? "階段 · 手荷物を下ろす" : "手荷物 · 攻撃不可",
       action("set-down", swap ? "交換" : "置く", !!priceTag(j, floor), true) +
         action("throw-hand", "投げる", !!hand.contents?.length || !!j?.form) +
         (stairs || action("bag-hand", "しまう", full)),
@@ -112,7 +114,9 @@ export function marketField(s: GameSnapshot, library: ArtLibrary) {
   if (shop && counter(shop, p) && !s.onStairs) {
     const insideShop = inside(shop, p);
     const label = insideShop ? "道具屋" : "店の入口";
-    const note = shop.staff.map(index=>j?.local[index]?.name).filter(Boolean).join("・");
+    const note = shop.doors && shop.doors.length>1
+      ? "店主"+shop.staff.length+"人 · 出入口"+shop.doors.length+"か所"
+      : shop.staff.map(index=>j?.local[index]?.name).filter(Boolean).join("・");
     return strip(
       label + "　" + j!.gold + " G",
       note,

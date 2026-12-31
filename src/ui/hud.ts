@@ -1,3 +1,4 @@
+import { crossingBlock, destinationLabel, linkOf, travelTo } from "../core/terrain";
 import { escapeHtml } from "./html";
 import { DEFAULT_KEYS, fieldKey, keyLabel, type KeyAction, type KeyBindings } from "./keyBindings";
 import { keyboardHelp, keyDialog, keyStrip, keycap, type KeyDialog } from "./keyGuide";
@@ -1083,7 +1084,7 @@ export class Hud {
         <span>${escapeHtml(note)}</span>
       </div>
       ${lethal || focus?.targeted ? `<span class="in-range${lethal ? " danger" : ""}">${lethal ? "致死注意" : "射程内"}${focus?.targeted ? " " + keycap(this.keys,"attack") : ""}</span>` : ""}
-      ${interact && !snapshot.onStairs ? interact : action}${snapshot.onStairs && !view.modal ? `<button id="stairs-button" type="button" data-action="${snapshot.journey?.bossId?"journal":"descend"}">${snapshot.journey?.bossId ? "封印中" : snapshot.floor >= snapshot.floorCount ? "出る" : "降りる"}</button>` :
+      ${interact && !snapshot.onStairs ? interact : action}${snapshot.onStairs && !view.modal ? `<button id="stairs-button" type="button" data-action="${snapshot.journey?.bossId?"journal":"descend"}">${snapshot.journey?.bossId ? "封印中" : stairLabel(snapshot)}</button>` :
         foot ? '<button type="button" data-action="inspect-floor">足元</button>' :
         `<button data-action="route" type="button" aria-label="探索地図を開く">地図 ${keycap(this.keys,"map")}</button>`}`;
   }
@@ -1094,10 +1095,19 @@ export class Hud {
     const isHere = (point: Position) => positionsEqual(point, cursor);
     const known = snapshot.explored[y]?.[x] === "1";
     const item = known && snapshot.entities.find((entry) => entry.kind === "item" && isHere(entry.position));
-    const name = !known ? "未探索" : isHere(snapshot.player.position) ? "現在地" : stairs.some(isHere) ? "階段"
+    const tile = known && snapshot.tiles.find(t=>t.id === snapshot.map.cells[y]?.[x]);
+    const link = tile && linkOf(tile, this.goalTileId);
+    const to = link && travelTo(link.to, snapshot.floor, snapshot.floorCount);
+    const name = !known ? "未探索" : isHere(snapshot.player.position) ? "現在地" :
+      link && tile ? tile.name + (typeof to === "number" ? (to ? " → " + to + "階" : " → 出口") : "") :
+      tile && tile.terrain ? tile.name
       : item ? itemDisplayName(item) : path ? "目的地" : "移動できない場所";
     const warning = routeWarning(snapshot);
-    const hint = warning ?? (path === undefined ? "見つけた通り道だけを選べます。" :
+    const gate = link ? crossingBlock(link,!!snapshot.journey?.hand,snapshot.inventory.length) : undefined;
+    const hazard = tile && tile.terrain === "poison" ? "踏むと" + (tile.power??3) + "ターンのあいだ毒を受けます。" :
+      tile && (tile.terrain === "spikes" || tile.terrain === "magma") ?
+        "踏むと" + (tile.power??(tile.terrain==="spikes" ? 4 : 10)) + "ダメージを受けます。" : undefined;
+    const hint = warning ?? gate ?? hazard ?? (path === undefined ? "見つけた通り道だけを選べます。" :
       path.length === 0 ? "地図上か矢印キーで行き先を選択。" : "敵や新しい部屋を見つけたら止まります。");
     const { width, height } = snapshot.map;
     const scale = Math.max(1, Math.floor(880 / Math.max(width, height)));
@@ -1212,10 +1222,12 @@ function change(before: number, after: number, unit = ""): string {
 }
 
 function statusText(actor: GameSnapshot["player"], turn: number): string {
-  return STATUS_TYPES.flatMap(key => {
+  const active = STATUS_TYPES.flatMap(key => {
     const until = actor.statuses?.[key];
     return until === undefined ? [] : [`${EFFECT_RULES[key].label} あと${until - turn + 1}`];
-  }).join("・");
+  });
+  if (actor.poisonUntil !== undefined && actor.poisonUntil >= turn) active.push("毒 あと" + (actor.poisonUntil-turn+1));
+  return active.join("・");
 }
 
 function playerStatus(snapshot: GameSnapshot): string {
@@ -1248,9 +1260,14 @@ function useWarning(item: InventoryItem, snapshot: GameSnapshot): string | undef
   }
 }
 
+function stairLabel(s: GameSnapshot) {
+  if (s.stairBlock) return s.journey?.hand ? "手荷物あり" : "荷物あり";
+  if (s.stairTarget !== undefined) return destinationLabel(s.floor,s.stairTarget);
+  return s.floor >= s.floorCount ? "出る" : "降りる";
+}
 function stairsHtml(snapshot: GameSnapshot): string {
   return `<div class="modal-actions">
-    <button type="button" class="primary-button" data-action="descend">${snapshot.floor >= snapshot.floorCount ? "出る" : "降りる"}</button>
+    <button type="button" class="primary-button" data-action="descend">${stairLabel(snapshot)}</button>
     <button type="button" class="secondary-button" data-action="close-modal">やめる</button>
   </div>`;
 }
@@ -1280,7 +1297,7 @@ function settingsHtml(settings: Settings): string {
     ${slider("setting-music", "musicVolume", "音楽")}
     ${slider("setting-effects", "effectsVolume", "効果音")}
     <h3>プレイ</h3>
-    ${toggle("setting-stairs", "confirmStairs", "階段で確認する", "オフにすると、階段に乗った時点で下ります。")}
+    ${toggle("setting-stairs", "confirmStairs", "階段で確認する", "オフにすると、階段に乗った時点で行き先へ進みます。")}
     ${toggle("setting-lighting", "lighting", "迷宮の光と影", "オフにすると、地形を元のドット絵の色で表示します。")}
     ${toggle("setting-map", "showMap", "地図を表示する", `スマホでは画面の上に、PCでは横に表示します。${keycap(settings.keys,"mini")} でも切り替えられます。`)}
     <div class="setting">
@@ -1336,7 +1353,7 @@ function helpHtml(keys: KeyBindings): string {
       <li>隣の敵をタップで攻撃。矢印でぶつかると向きだけ変わります。通常攻撃は正面1マス。武器によって前方3マス、前後、全周8マス、前方2マスに変わります。何体に当たっても空振りでも1回行動します。</li>
       <li>「与」「被」は通常の一撃の目安。括弧内は命中率。「×2」は2回行動。「致死注意」は隣の敵の攻撃がすべて会心なら倒され得る合図です。</li>
       <li>待機は1回。押し続けると安全な間だけ足踏みして回復します。「走る」がオンなら早く進みます。空腹に注意。</li>
-      <li>階段で「降りる」を選ぶと先へ進み、上の階には戻れません。メニューやバッグは周りの暗い部分をタップして閉じられます。</li>
+      <li>階段は手荷物を下ろしてから使います。行き先は探索地図で確認できます。落とし穴や転移陣は踏むと移動します。メニューやバッグは周りの暗い部分をタップして閉じられます。</li>
       <li>通常の冒険は行動ごとに自動保存。メニューの「保存して中断」でタイトルへ。同じ端末とブラウザで「つづきから」を選びます。敗北・脱出すると中断データは消えます。</li>
     </ul>`;
 }

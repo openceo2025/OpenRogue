@@ -1,3 +1,5 @@
+import { CARRY, TERRAIN, destination, isHazard, isPortal, readFeatures } from "../terrain";
+import { readDialogue, type Dialogue } from "../dialogue";
 import { PORTRAIT_SLOT, validPicture } from "../portraits";
 import { ABILITIES, GROUPS, HAZARDS, ROLES, TRAITS, keysOf, readProgram, type JourneyFloor, type TrapDefinition, type SoundDefinition, type MusicDefinition, type Person, type Monster } from "../adventure";
 import { PATTERNS, SEALS, sealsFor } from "../armory";
@@ -94,7 +96,7 @@ export const LIST_COLUMNS: Record<ListKind, readonly string[]> = {
     "colors", "family", "rank", "lineage", "ability", "chance", "power", "trap", "flesh", "element", "weak", "resist", "undead",
   ],
   item: ["no", "name", "category", "effect", "amount", "attack", "critical", "defense", "count", "description", "art", "colors", "group", "program", "charges", "sourceNo", "trapNo", "price", "sound", "element", "visual", "alias", "storage", "fuel", "capacityGain", "pattern", "seal", "imprint", "purify"],
-  tile: ["no", "name", "blocks", "art", "colors"],
+  tile: ["no", "name", "blocks", "art", "colors", "terrain", "blocksThrow", "power", "toFloor", "carry"],
   trap: ["no","name","hazard","amount","sound"],
   music: ["no","name","tempo","pulse","bass","drums"],
   sound: ["no","name","wave","from","to","ms"],
@@ -116,9 +118,11 @@ export const REQUIRED_COLUMNS: Record<ListKind, readonly string[]> = {
 export const FLOORS_SHEET = "floors";
 export const FLOOR_COLUMNS = ["scenario", "floor", "map", "enemies", "items"] as const;
 /** Columns of the floors sheet that may be left out; empty cells keep the behavior from before they existed. */
-export const FLOOR_OPTIONAL_COLUMNS = ["spawnTurns", "spawnCap", "dropRate", "zone", "depth", "story", "ending", "peace", "court", "boss", "npc", "npc2", "npc3", "npc4", "traps", "trap", "music", "key", "prize", "hazard", "scale", "shop", "assistant", "wares", "vault"] as const;
+export const FLOOR_OPTIONAL_COLUMNS = ["spawnTurns", "spawnCap", "dropRate", "zone", "depth", "story", "ending", "peace", "court", "boss", "npc", "npc2", "npc3", "npc4", "traps", "trap", "music", "key", "prize", "hazard", "scale", "shop", "assistant", "wares", "vault", "features"] as const;
 export const PALETTE_SHEET = "palette";
 export const PORTRAITS_SHEET = "portraits";
+export const DIALOGUES_SHEET = "dialogues";
+export const DIALOGUE_COLUMNS = ["scenario", "floor", "speaker", "script"] as const;
 export const GAME_SHEET = "game";
 export const INFO_SHEET = "workbook";
 
@@ -273,6 +277,8 @@ export interface ParsedWorkbook {
   info?: { sheet: string; issues: SheetIssue[] };
   units: ParsedUnit[];
   palette: PaletteRow[];
+  dialogues: Array<{ id: string; scenario: number; floor: number; speaker: number; script?: Dialogue;
+    sheetName: string; cell: string; speakerCell: string; floorCell: string; issues: SheetIssue[] }>;
   portraits: Array<{ slot: string; image: string; sheetName: string; cell: string; issues: SheetIssue[] }>;
   /** Sheets, rows, and blocks that could not be read at all, so nothing in them is used. */
   ignored: LocatedIssue[];
@@ -322,6 +328,7 @@ type SheetRole =
   | { type: "list"; kind: ListKind }
   | { type: "floors" }
   | { type: "palette" }
+  | { type: "dialogues" }
   | { type: "portraits" }
   | { type: "grid"; number: number }
   | { type: "stacked-art"; kind: ArtKind }
@@ -336,6 +343,7 @@ function sheetRole(name: string): SheetRole | undefined {
   if (lower === GAME_SHEET) return { type: "game" };
   if (lower === FLOORS_SHEET) return { type: "floors" };
   if (lower === PALETTE_SHEET) return { type: "palette" };
+  if (lower === DIALOGUES_SHEET) return { type: "dialogues" };
   if (lower === PORTRAITS_SHEET) return { type: "portraits" };
   const list = LIST_KINDS.find((kind) => LIST_SHEETS[kind] === lower);
   if (list) return { type: "list", kind: list };
@@ -350,7 +358,7 @@ function sheetRole(name: string): SheetRole | undefined {
 
 /** Reads every sheet of a workbook into units, palette rows, and problems that made parts unreadable. */
 export function parseWorkbook(workbook: Workbook): ParsedWorkbook {
-  const parsed: ParsedWorkbook = { units: [], palette: [], portraits: [], ignored: [] };
+  const parsed: ParsedWorkbook = { units: [], palette: [], dialogues: [], portraits: [], ignored: [] };
   const seenSheets = new Map<string, string>();
   for (const sheet of workbook.sheets) {
     const name = sheet.name.trim();
@@ -392,6 +400,9 @@ export function parseWorkbook(workbook: Workbook): ParsedWorkbook {
         break;
       case "palette":
         readPaletteSheet(sheet, parsed);
+        break;
+      case "dialogues":
+        readDialogues(sheet, parsed);
         break;
       case "portraits":
         readPortraitSheet(sheet, parsed);
@@ -660,7 +671,21 @@ function readTileRow(reader: FieldReader, id: string): TileDefinition | undefine
   const name = reader.text("name", 60);
   const blocks = reader.boolean("blocks");
   if (name === undefined || blocks === undefined) return undefined;
-  return { id, name, blocks, artKey: id };
+  const terrain = reader.choice("terrain", keysOf(TERRAIN), false);
+  const blocksThrow = reader.boolean("blocksThrow", false);
+  const power = reader.integer("power", 1, 255, false);
+  const text = reader.text("toFloor", 16, false);
+  const toFloor = text && destination(text);
+  const carry = reader.choice("carry", keysOf(CARRY), false);
+  if (isPortal(terrain)) {
+    if (blocks) reader.invalid("blocks", "would close a passage", "Set blocks to FALSE.");
+    if (text && !toFloor) reader.invalid("toFloor", "is not a destination", "Use by +1, by -1, to 3 or exit.");
+    if (terrain === "stairs" && carry === "allow") reader.invalid("carry", "cannot allow a hand item on stairs", "Use free or empty.");
+  } else if (text || carry) reader.invalid(text ? "toFloor" : "carry", "requires a passage", "Use stairs, pit or warp in terrain.");
+  if (power && !isHazard(terrain)) reader.invalid("power", "requires a hazard", "Use spikes, magma or poison in terrain.");
+  if (blocks && isHazard(terrain)) reader.invalid("blocks", "would close a hazard", "Set blocks to FALSE.");
+  return { id, name, blocks, artKey: id, ...(terrain && {terrain}), ...(power && {power}),
+    ...(blocksThrow !== undefined && {blocksThrow}), ...(toFloor && {toFloor}), ...(carry && {carry}) };
 }
 
 function readPlayerRow(reader: FieldReader, id: string): EntityDefinition | undefined {
@@ -1078,6 +1103,14 @@ function readFloorsSheet(sheet: Sheet, parsed: ParsedWorkbook): void {
     const spawnCap = reader.integer("spawnCap", 0, 100, false);
     const dropRate = reader.integer("dropRate", 0, 100, false);
     const journey = readJourney(reader, enemies, spawnTurns);
+    let features: FloorDefinition["features"];
+    const overlay = reader.text("features", 256, false);
+    if (overlay) {
+      try {
+        features = readFeatures(overlay);
+        for (const mark of features) reader.addReference("tile", Number(mark.tileId.slice(-3)), "features", reader.cells.features);
+      } catch (e) { reader.invalid("features", "contains an invalid tile placement", (e as Error).message); }
+    }
     const enemySpawns: SpawnEntry[] = [];
     const itemSpawns: SpawnEntry[] = [];
     spawns.forEach((column, index) => {
@@ -1132,6 +1165,7 @@ function readFloorsSheet(sheet: Sheet, parsed: ParsedWorkbook): void {
       map !== undefined && enemies !== undefined && items !== undefined
         ? {
             ...journey,
+            ...(features && {features}),
             mapId: recordId("map", map),
             enemies,
             enemySpawns,
@@ -1157,7 +1191,7 @@ function readFloorsSheet(sheet: Sheet, parsed: ParsedWorkbook): void {
     const sorted = [...rows].filter((row) => row.floor !== undefined).sort((left, right) => (left.floor as number) - (right.floor as number) || left.row - right.row);
     sorted.forEach((row, index) => {
       cells[`floors.${index}`] = row.cells.map;
-      for (const field of ["shop", "assistant"]) {
+      for (const field of ["shop", "assistant", "features"]) {
         cells[`floors.${index}.${field}`] = row.reader.cells[field];
       }
       if (index > 0 && row.floor === sorted[index - 1].floor) {
@@ -1202,6 +1236,38 @@ function missingWeight(header: number, column: number, label: CellValue | undefi
     message: `The "${String(label).trim()}" column has no weight column right after it.`,
     suggestion: "Put a weight column right after every enemy and item column.",
   };
+}
+
+function readDialogues(sheet: Sheet, parsed: ParsedWorkbook): void {
+  const table = readHeaderTable(sheet, DIALOGUE_COLUMNS, DIALOGUE_COLUMNS);
+  parsed.ignored.push(...table.issues.map(issue => ({sheet: sheet.name, ...issue})));
+  const byKey = new Map<string, ParsedWorkbook["dialogues"][number]>();
+  for (const row of table.rows) {
+    const scenario = rowNumber(sheet, row, "scenario", parsed);
+    const floor = rowNumber(sheet, row, "floor", parsed);
+    const speaker = rowNumber(sheet, row, "speaker", parsed);
+    if (!scenario || !floor || !speaker) continue;
+    const id = "dialogue-" + [scenario, floor, speaker].join("-");
+    const cell = row.cellOf("script");
+    const existing = byKey.get(id);
+    if (existing) {
+      existing.issues.push({cell, message: "Duplicate dialogue for this speaker and floor.", suggestion: "Keep one script per speaker per floor."});
+      continue;
+    }
+    const issues: SheetIssue[] = [];
+    const source = String(row.entries.get("script")?.value ?? "").trim();
+    let script: Dialogue | undefined;
+    try {
+      // An explicit dash restores the character's ordinary one-line dialogue.
+      if (source !== "-") script = readDialogue(source);
+    } catch (e) {
+      issues.push({cell, message: "Invalid dialogue.", suggestion: (e as Error).message});
+    }
+    const scene = {id, scenario, floor, speaker, script, cell, sheetName: sheet.name,
+      floorCell: row.cellOf("floor"), speakerCell: row.cellOf("speaker"), issues};
+    byKey.set(id, scene);
+    parsed.dialogues.push(scene);
+  }
 }
 
 function readPortraitSheet(sheet: Sheet, parsed: ParsedWorkbook): void {

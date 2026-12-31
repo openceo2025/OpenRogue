@@ -1,7 +1,7 @@
 import type { World } from "./expedition";
 import { idOf, journey } from "./expedition";
 import { addToBag, bagItem, carriedItem } from "./inventory";
-import { bill, detectHand, giveBack, inside, priceTag, purchaseHand, refund, removeOffer, reserved, unseen } from "./market";
+import { atThreshold, bill, detectHand, giveBack, inside, priceTag, purchaseHand, refund, removeOffer, reserved, unseen } from "./market";
 import { positionsEqual } from "./geometry";
 import { wearing } from "./armory";
 import type { GameCommand, GameEvent } from "./gameProtocol";
@@ -22,7 +22,7 @@ export function blockedAction(w: World, c: GameCommand) {
   if (j.hand) {
     if (handOnly.includes(c.type)) return "手荷物を置くか、投げるか、バッグに入れよう。";
     if (["UseItem", "UseFloor", "UseStored"].includes(c.type)) return "手荷物を下ろしてから使おう。";
-    if (priceTag(j, j.hand) && (c.type === "Visit" || c.type === "PickUp"))
+    if (priceTag(j, j.hand) && (c.type === "Visit" || c.type === "Reply" || c.type === "PickUp"))
       return "手に持った品を先に精算するか、売り場へ戻そう。";
   }
   if (!s) return;
@@ -31,7 +31,7 @@ export function blockedAction(w: World, c: GameCommand) {
   if (s.unpaid.length) {
     if (c.type === "PickUp" && reserved(j, w.player.position)) return;
     if (c.type === "UseItem" && !s.unpaid.includes(bagItem(w.state, c.slot)?.id ?? "")) return;
-    if (!["Wait", "Turn", "MovePlayer", "ReturnGoods", "Visit", "Attack", "Descend", "Revert"].includes(c.type))
+    if (!["Wait", "Turn", "MovePlayer", "ReturnGoods", "Visit", "Reply", "Attack", "Descend", "Revert"].includes(c.type))
       return "先に店主と精算するか返品しよう。";
   }
 }
@@ -66,6 +66,7 @@ export function handleHand(w: World, c: GameCommand, floor: EntityInstance | und
       return "free";
     case "BagHand":
       if (!hand) return false;
+      if (tag && j.shop && atThreshold(j.shop,player.position)) return fail("店の奥へ一歩移動してからバッグに入れよう。");
       if (full) return fail("バッグに空きがない。");
       addToBag(state, hand);
       delete j.hand;

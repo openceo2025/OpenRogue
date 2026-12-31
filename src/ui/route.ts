@@ -1,3 +1,4 @@
+import { exitIds, isHazard } from "../core/terrain";
 import { enemyInSight, interrupts } from "../core/autoMove";
 import { chebyshevDistance, clearStep, DIRECTION_DELTAS, DIRECTIONS, positionsEqual } from "../core/geometry";
 import type { GameCommandResult } from "../core/gameProtocol";
@@ -6,9 +7,10 @@ import type { GameSnapshot, Position } from "../core/types";
 /** Only information already shown on the map. A revealed item under the player is not a destination. */
 export function landmarks(snapshot: GameSnapshot, goalTileId: string): { stairs: Position[]; items: Position[] } {
   const stairs: Position[] = [];
+  const exits = exitIds(snapshot,goalTileId);
   snapshot.explored.forEach((row, y) => {
     for (let x = 0; x < row.length; x++) {
-      if (row[x] === "1" && snapshot.map.cells[y][x] === goalTileId) stairs.push({ x, y });
+      if (row[x] === "1" && exits.has(snapshot.map.cells[y][x])) stairs.push({ x, y });
     }
   });
   const items = snapshot.entities
@@ -61,11 +63,13 @@ function explore(
   snapshot: GameSnapshot, goal: Position, goalTileId: string, closest: boolean, allowStairs = true,
 ): Position[] | undefined {
   const { map, explored, player } = snapshot;
+  const exits = exitIds(snapshot,goalTileId);
+  for (const tile of snapshot.tiles) if (isHazard(tile.terrain)) exits.add(tile.id);
   const floors = new Set(snapshot.tiles.filter((tile) => !tile.blocks).map((tile) => tile.id));
   const open = ({ x, y }: Position) => explored[y]?.[x] === "1" && floors.has(map.cells[y][x]);
   const j = snapshot.journey;
   const resident = (p: Position) => j?.people.some(person => (j.area.peace || j.area.court || person.facing) && positionsEqual(person,p));
-  const exact = open(goal) && !resident(goal) && (allowStairs || map.cells[goal.y][goal.x] !== goalTileId);
+  const exact = open(goal) && !resident(goal) && (allowStairs || !exits.has(map.cells[goal.y][goal.x]));
   if (!exact && !closest) return undefined;
   const index = ({ x, y }: Position) => y * map.width + x;
   const point = (id: number) => ({ x: id % map.width, y: Math.floor(id / map.width) });
@@ -85,7 +89,7 @@ function explore(
       const to = { x: from.x + delta.x, y: from.y + delta.y };
       if (!clearStep(from, to, open) || resident(to)) continue;
       const id = index(to);
-      if (parent[id] !== -1 || (id !== target && map.cells[to.y][to.x] === goalTileId)) continue;
+      if (parent[id] !== -1 || (id !== target && exits.has(map.cells[to.y][to.x]))) continue;
       if (closest && distance(to) < nearest) {
         best = id;
         nearest = distance(to);
@@ -111,19 +115,20 @@ export function routeWarning(snapshot: GameSnapshot): string | undefined {
 /** An itinerary is ephemeral. Every completed step is saved separately as an ordinary MovePlayer. */
 export function mayContinueRoute(before: GameSnapshot, result: GameCommandResult, expected: Position, goalTileId: string, direct = false): boolean {
   const after = result.snapshot;
-  if (!positionsEqual(after.player.position, expected) || interrupts(result, direct) || after.onStairs || routeWarning(after)) return false;
+  if (before.floor !== after.floor || !positionsEqual(after.player.position, expected) || interrupts(result, direct) || after.onStairs || routeWarning(after)) return false;
   // A direct tap already specified a destination on the play surface. Keep moving past scenery and successful pickups.
   if (direct) return true;
   // Rounding a corner on an otherwise known path can reveal a new room, exit, or item.
   const discovered = (x: number, y: number) => after.visible[y]?.[x] === "1" && before.explored[y][x] !== "1";
   if (after.entities.some(({ kind, position }) => kind === "item" && discovered(position.x, position.y))) return false;
+  const exits = exitIds(after,goalTileId);
   const floors = new Set(after.tiles.filter((tile) => !tile.blocks).map((tile) => tile.id));
   const newFloor = (x: number, y: number) => discovered(x, y) && floors.has(after.map.cells[y][x]);
   for (let y = 0; y < after.map.height; y++) {
     if (before.explored[y] === after.explored[y]) continue;
     for (let x = 0; x < after.map.width; x++) {
       if (!newFloor(x, y)) continue;
-      if (after.map.cells[y][x] === goalTileId) return false;
+      if (exits.has(after.map.cells[y][x])) return false;
       // A new 2×2 patch of open ground, not just a sliver of wall or a narrow passage.
       if (newFloor(x + 1, y) && newFloor(x, y + 1) && newFloor(x + 1, y + 1)) return false;
     }

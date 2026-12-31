@@ -53,8 +53,10 @@ export function encodeCommand(command: GameCommand): string {
     case "ChooseHero":
       if (!Number.isInteger(command.no) || command.no < 1 || command.no > 255) throw new CommandCodeError("Unknown hero.");
       return "H" + command.no.toString(16).padStart(2, "0");
+    case "Reply":
+      return "Y" + slotCharacter(command.index, 8) + slotCharacter(command.line - 1, 32) + slotCharacter(command.answer, 4);
     case "Visit":
-      return "V" + slotCharacter(command.index, 4) + slotCharacter(VISITS.indexOf(command.action), VISITS.length) + slotCharacter(command.slot);
+      return "V" + slotCharacter(command.index, 8) + slotCharacter(VISITS.indexOf(command.action), VISITS.length) + slotCharacter(command.slot);
     case "Imitate": return "I";
     case "Revert": return "R";
     case "OpenCache":
@@ -150,8 +152,11 @@ export function decodeTokens(tokens: string): GameCommand[] {
     } else if (marker === "Z") {
       commands.push({type:HAND_COMMANDS[readSlot(tokens,index+1,HAND_COMMANDS.length)]});
       index+=2;
+    } else if (marker === "Y") {
+      commands.push({type: "Reply", index:readSlot(tokens,index+1,8), line: 1+readSlot(tokens,index+2,32), answer: readSlot(tokens,index+3,4)});
+      index += 4;
     } else if (marker === "V") {
-      commands.push({type:"Visit", index:readSlot(tokens,index+1,4), action:VISITS[readSlot(tokens,index+2,VISITS.length)], slot:readSlot(tokens,index+3)});
+      commands.push({type:"Visit", index:readSlot(tokens,index+1,8), action:VISITS[readSlot(tokens,index+2,VISITS.length)], slot:readSlot(tokens,index+3)});
       index += 4;
     } else if (marker === "I" || marker === "R") {
       commands.push({type:marker==="I"?"Imitate":"Revert"});

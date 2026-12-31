@@ -45,6 +45,10 @@ export class ContentCatalog {
     const tileIds = new Set([scenario.goalTileId]);
     const entityIds = new Set([scenario.playerDefinitionId]);
     for (const floor of scenario.floors) {
+      for (const mark of floor.features ?? []) tileIds.add(mark.tileId);
+      for (const scene of Object.values(floor.dialogues ?? {})) for (const line of scene) for (const {gift} of line.answers) {
+        if (gift?.kind === "item") entityIds.add("item-" + String(gift.amount).padStart(3, "0"));
+      }
       const map = this.maps.get(floor.mapId);
       if (map) {
         for (const tileId of mapTileIds(map)) tileIds.add(tileId);

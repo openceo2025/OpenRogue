@@ -1,3 +1,4 @@
+import { isExit } from "./terrain";
 import { layMarket, buyDisplay, counter, settle, inside, nextToDoor } from "./market";
 import { iconPrice, promotionLevel, type Journey, type JourneyView, type Stall, type Trait } from "./adventure";
 import type { ContentCatalog } from "./content";
@@ -30,6 +31,10 @@ export interface World {
   beforeMarket?: boolean;
   beforeRooms?: boolean;
   beforeFolio?: boolean;
+  beforeCrossroads?: boolean;
+  fly: (from: Position, to: Position) => boolean;
+  land: (actor: EntityInstance, events: GameEvent[]) => void;
+  fall: () => boolean;
   resident: (at: Position) => boolean;
   identify: (item: InventoryItem, events?: GameEvent[]) => boolean;
   state: SerializableGameState;
@@ -202,7 +207,7 @@ export function enterArea(w: World, roll: (range: number) => number, room?: Stal
   delete j.sanctuary;
   delete j.banished;
   delete j.stolen;
-  if (state.floor === 1) {
+  if (w.beforeCrossroads ? state.floor === 1 : state.turn === 1 && !state.messages.length) {
     if (hero.person) {
       j.hero = Number(hero.id.slice(-3));
       if (hero.person.role === "hero") kit(w, hero);
@@ -215,7 +220,7 @@ export function enterArea(w: World, roll: (range: number) => number, room?: Stal
     // A required guardian is placed on the ordinary reachable exit, never in a sealed room.
     // If a tiny custom map has no vacant exit, the stairs remain usable.
     for (let y = 0; y < state.map.height && !j.bossId; y++) {
-      const x = state.map.cells[y].findIndex((tile, x) => tile === w.goal && w.reachable({ x, y }) && !w.blocker({ x, y }));
+      const x = state.map.cells[y].findIndex((tile, x) => isExit(w.catalog.tiles.get(tile), w.goal) && w.reachable({ x, y }) && !w.blocker({ x, y }));
       if (x < 0) continue;
       const guardian = w.spawn(idOf("enemy", area.boss), { x, y });
       j.bossId = guardian.id;
@@ -237,7 +242,7 @@ export function enterArea(w: World, roll: (range: number) => number, room?: Stal
     if (index >= 0) return spots.splice(index, 1)[0];
   };
   for (const [i, no] of [area.npc, area.npc2, area.npc3, area.npc4].entries()) {
-    if (!no || j.people.length>=4 || (j.shop && (area.shop===no || area.assistant===no))) continue;
+    if (!no || j.people.length >= (w.beforeCrossroads ? 4 : 8) || (j.shop && (area.shop===no || area.assistant===no))) continue;
     const def = catalog.entities.get(idOf("player", no));
     const at = take([0, -2, 2, -3][i], [-1, -1, -1, 1][i], !area.peace && (w.classic || !area.court), true);
     if (!def?.stats || !at) continue;
@@ -266,12 +271,14 @@ export function viewJourney(w: World): JourneyView {
   };
   const local = j.people.map((p) => {
     const def = catalog.entities.get(idOf("player", p.no))!;
+    const line = area.dialogues?.[p.no]?.find(n => n.id === (p.line ?? 1));
     return {
       no: p.no,
       name: def.name,
       artKey: def.artKey,
       role: def.person?.role ?? "villager",
-      speech: def.person?.speech ?? "よい旅を。",
+      speech: line?.text ?? def.person?.speech ?? "よい旅を。",
+      ...(line && { line: line.id, answers: line.answers.map(a => a.label) }),
       offers: p.stock.map((no) => {
         const item = catalog.entities.get(idOf("item", no))!;
         const pass = !j.shop?.staff.includes(j.people.indexOf(p)) && no === def.person?.special && def.person.pass;
@@ -285,7 +292,7 @@ export function viewJourney(w: World): JourneyView {
       }),
     };
   });
-  const { enemySpawns, itemSpawns, ...info } = area;
+  const { enemySpawns, itemSpawns, dialogues, ...info } = area;
   return {
     ...j,
     area: info,
@@ -322,7 +329,7 @@ export function escapeChance(keeperRank: number, stealth: number) {
 }
 
 /** The bill belongs to the current counter, not a slot that could be sorted or thrown away. */
-export function visit(w: World, cmd: Extract<GameCommand, { type: "Visit" }>, events: GameEvent[]): boolean {
+export function visit(w: World, cmd: Extract<GameCommand, { type: "Visit" | "Reply" }>, events: GameEvent[]): boolean {
   const { state, catalog, hero } = w;
   const j = state.journey;
   const p = j?.people[cmd.index];
@@ -333,8 +340,61 @@ export function visit(w: World, cmd: Extract<GameCommand, { type: "Visit" }>, ev
   const role = person?.role;
   const say = (text: string, tone: MessageTone = "info") => w.say(text, events, tone, def);
   const space = state.inventory.length < (hero.bagSize ?? DEFAULT_BAG_SIZE);
+  const scene = w.area.dialogues?.[p.no];
+  const line = scene?.find(n => n.id === (p.line ?? 1));
+  // A script is keyed by floor and speaker slot. Two keepers sharing a slot
+  // also share the current line, even if a different one answers next time.
+  const showLine = (id: number) => {
+    for (const person of j.people) if (person.no === p.no) person.line = id;
+  };
+  if (cmd.type === "Reply") {
+    // Never trust a label or a reward from the UI. Stale taps cannot advance the same line twice.
+    if (!line || cmd.line !== p.line || cmd.line !== line.id) return false;
+    const answer = line.answers[cmd.answer];
+    const next = scene?.find(n => n.id === answer?.next);
+    if (!answer || !next) return false;
+    const gift = answer.gift;
+    if (gift?.kind === "item" && !space) {
+      say("バッグがいっぱいだ。空きを作ってから、もう一度話そう。");
+      return true;
+    }
+    showLine(next.id);
+    say(next.text);
+    if (gift) {
+      const {amount} = gift;
+      switch (gift.kind) {
+        case "item": {
+          const item = w.item(idOf("item", amount));
+          addToBag(state, item);
+          w.identify(item);
+          say(item.name + "を受け取った。", "loot");
+          break;
+        }
+        case "gold":
+          j.gold += amount;
+          say("金貨" + amount + "枚を受け取った。", "loot");
+          break;
+        case "heal": {
+          const hp = w.player.stats!.hp;
+          w.heal(w.player, amount, "dialogue", events);
+          const gain = w.player.stats!.hp - hp;
+          say(gain ? "体力が" + gain + "回復した。" : "体力はもう満タンだ。", "loot");
+          break;
+        }
+        case "feed": {
+          const before = state.fullness ?? 0;
+          w.feed(amount, events);
+          const gain = (state.fullness ?? 0) - before;
+          say(gain ? "満腹度が" + gain + "回復した。" : "お腹はもういっぱいだ。", "loot");
+          break;
+        }
+      }
+    }
+    return true;
+  }
   if (cmd.action === "talk") {
-    say(person?.speech ?? "よい旅を。");
+    if (line) showLine(line.id);
+    say(line?.text ?? person?.speech ?? "よい旅を。");
     if (p.helped) return true;
     if (person?.gift && !space) {
       say("荷物がいっぱいだね。空きを作ってからまた来ておくれ。");
@@ -350,6 +410,7 @@ export function visit(w: World, cmd: Extract<GameCommand, { type: "Visit" }>, ev
       w.heal(w.player, w.player.stats!.maxHp, "inn", events);
       w.feed(state.fullnessMax ?? hero.fullness ?? 0, events);
       delete w.player.statuses;
+      delete w.player.poisonUntil;
       delete j.strengthLoss;
       delete j.blindUntil;
       say("体力と満腹度が全回復した。", "loot");

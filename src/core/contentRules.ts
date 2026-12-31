@@ -1,4 +1,5 @@
-import { reachableCells } from "./geometry";
+import { reachableCells, positionsEqual } from "./geometry";
+import { linkOf, travelTo, isPortal, isHazard } from "./terrain";
 import { ITEM_KINDS } from "./itemRules";
 import { DEFAULT_BAG_SIZE } from "./gameProtocol";
 import type {
@@ -15,6 +16,8 @@ import type {
 /** A playability problem, tied to the record field that should be changed. */
 export interface RuleIssue {
   field: string;
+  /** If a passage itself was edited, point at its destination, not the unrelated map or floors. */
+  destinationTile?: string;
   message: string;
   suggestion: string;
 }
@@ -35,6 +38,9 @@ function checkRoomsMapRules(map: Extract<MapDefinition, { kind: "rooms" }>, look
   const wall = lookup.tile(map.wallTileId);
   if (!floor) {
     issues.push({ field: "floorTile", message: `Tile ${map.floorTileId} does not exist.`, suggestion: "Use an existing tile number." });
+  } else if (isPortal(floor.terrain) || isHazard(floor.terrain)) {
+    issues.push({field: "floorTile", message: "A room's entire walkable floor cannot be a passage or hazard.",
+      suggestion: "Use an ordinary floor and add special tiles in floors.features."});
   } else if (floor.blocks) {
     issues.push({
       field: "floorTile",
@@ -147,6 +153,7 @@ export function checkScenarioRules(scenario: ScenarioDefinition, lookup: Content
     ];
   }
   const issues: RuleIssue[] = [];
+  const incoming = new Map<number, Set<number>>();
   scenario.floors.forEach((floor, index) => {
     const field = `floors.${index}`;
     const map = lookup.map(floor.mapId);
@@ -154,21 +161,71 @@ export function checkScenarioRules(scenario: ScenarioDefinition, lookup: Content
       issues.push({ field, message: `Floor ${index + 1} uses map ${floor.mapId}, which does not exist.`, suggestion: "Use an existing map number." });
       return;
     }
-    if (map.kind !== "fixed") return;
-    if (!mapTileIds(map).includes(goal.id)) {
-      issues.push({
-        field,
-        message: `Floor ${index + 1} uses map "${map.name}", which has no "${goal.name}" tile.`,
-        suggestion: "Put the goal tile on the map grid, or use a map with generator rooms.",
+    const problem = (message: string, suggestion: string, destinationTile?: string) => issues.push({
+      ...(destinationTile && {destinationTile}), field: floor.features ? field + ".features" : field, message: "Floor " + (index + 1) + ": " + message, suggestion
+    });
+    const passages = new Set<string>();
+    if (map.kind === "rooms") {
+      passages.add(goal.id);
+      for (const mark of floor.features ?? []) {
+        const tile = lookup.tile(mark.tileId);
+        if (!tile || mark.at || (!isPortal(tile.terrain) && !isHazard(tile.terrain) && !["water","abyss"].includes(tile.terrain ?? "") && tile.id !== goal.id))
+          problem("Invalid generated-room feature.", "List special tile numbers without coordinates, separated by semicolons.");
+        else if (linkOf(tile, goal.id)) passages.add(tile.id);
+      }
+    } else {
+      const cells = floor.features ? map.cells.map(row => [...row]) : map.cells;
+      const used = new Set<string>();
+      for (const {tileId, at} of floor.features ?? []) {
+        if (!at || !isInsideMap(map, at) || positionsEqual(at, map.playerStart) ||
+            map.placements.some(p => positionsEqual(p, at)) || used.has(positionKey(at)) || !lookup.tile(tileId)) {
+          problem("Invalid fixed-map feature.", "Use tile@x,y on a different free cell for each feature.");
+          continue;
+        }
+        used.add(positionKey(at));
+        cells[at.y][at.x] = tileId;
+      }
+      const reachable = reachableCells(map.playerStart, ({x,y}) => {
+        const tile = lookup.tile(cells[y]?.[x]);
+        return !!tile && !tile.blocks && tile.terrain !== "warp" && tile.terrain !== "pit";
       });
-    } else if (!canReachTile(map, goal.id, lookup)) {
-      issues.push({
-        field,
-        message: `On floor ${index + 1}, no "${goal.name}" tile on map "${map.name}" can be reached from the player start.`,
-        suggestion: "Open a walkable path from the start to a goal tile.",
-      });
+      const ids = new Set(cells.flat());
+      for (const id of ids) {
+        const tile = lookup.tile(id);
+        if (!tile) { problem("Unknown tile " + id + ".", "Choose an existing tile."); continue; }
+        const link = linkOf(tile, goal.id);
+        if (!link) continue;
+        const found = cells.some((row,y) => row.some((n,x) => n === id &&
+          (reachable.has(x + "," + y) || (link.kind !== "stairs" && [
+            (x-1) + "," + y, (x+1) + "," + y, x + "," + (y-1), x + "," + (y+1)
+          ].some(key => reachable.has(key))))));
+        if (found) passages.add(id);
+        else if (isPortal(tile.terrain)) problem("An exit is unreachable.", "Keep an open path from the entrance to " + tile.name + ".");
+      }
+      if (!passages.size) {
+        if (!ids.has(goal.id)) problem('Map "' + map.name + '" has no "' + goal.name + '" tile.', "Place stairs or another passage on the map.");
+        else problem('No "' + goal.name + '" tile on map "' + map.name + '" can be reached from the player start.', "Open a walkable path from the start to a goal tile.");
+      }
+    }
+    for (const id of passages) {
+      const link = linkOf(lookup.tile(id), goal.id)!;
+      const next = travelTo(link.to, index + 1, scenario.floors.length);
+      if (next === undefined) {
+        problem("Invalid destination " + link.to + " on " + id + ".", "Choose another floor within the scenario or exit.", id);
+        continue;
+      }
+      if (!incoming.has(next)) incoming.set(next, new Set());
+      incoming.get(next)!.add(index + 1);
     }
   });
+  // Reverse flood from the scenario exit. Cycles with an escape are legal, closed cycles are not.
+  if (!issues.length) {
+    const canFinish = new Set([0]);
+    for (const target of canFinish) for (const from of incoming.get(target) ?? []) canFinish.add(from);
+    const trapped = scenario.floors.findIndex((_,i) => !canFinish.has(i+1));
+    if (trapped >= 0) issues.push({field: "floors." + trapped + (scenario.floors[trapped].features ? ".features" : ""),
+      message: "Floor " + (trapped+1) + " has no route to an exit.", suggestion: "Break the closed loop by adding a passage toward an exit."});
+  }
   return issues;
 }
 
@@ -309,11 +366,6 @@ function tileName(map: FixedMapDefinition, position: Position, lookup: ContentLo
   const tileId = map.cells[position.y]?.[position.x] ?? "an unknown tile";
   const tile = lookup.tile(tileId);
   return tile ? `"${tile.name}"` : tileId;
-}
-
-function canReachTile(map: FixedMapDefinition, targetTileId: string, lookup: ContentLookup): boolean {
-  const cells = reachableCells(map.playerStart, p => !isBlocked(map, p, lookup));
-  return map.cells.some((row, y) => row.some((tile, x) => tile === targetTileId && cells.has(`${x},${y}`)));
 }
 
 function positionKey(position: Position): string {

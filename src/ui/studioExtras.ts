@@ -1,3 +1,5 @@
+import { StoryDesk } from "./studioStory";
+import { TileForm } from "./tileForm";
 import {GameEngine} from "../core/GameEngine";
 import {commitEncounters,commitScore,commitTile,editableDrawing,numberOf,trialContent,type Project,type Trial} from "../core/studio";
 import type {FloorDefinition,SpawnEntry} from "../core/types";
@@ -8,7 +10,7 @@ import {ArtLibrary} from "./art";
 import {optionList} from "./studioFields";
 import {StudioArt} from "./studioArt";
 import {isArrow,padFocus,type PadKey} from "./pad";
-export type ExtraPane="tiles"|"floors"|"music";
+export type ExtraPane="tiles"|"floors"|"music"|"story";
 type Hooks={ project:()=>Project; trial:()=>Trial; commit:(p:Project)=>void; notice:(text:string,bad?:boolean)=>void;
   score:()=>Score; saveScore:(score:Score)=>void; audition:(trial:Trial)=>void };
 const LABEL: Record<Voice,string>={pulse:"主旋律",bass:"低音",drums:"打楽器"};
@@ -18,6 +20,8 @@ type Tables=Pick<FloorDefinition,"enemySpawns"|"itemSpawns"|"enemies"|"items">;
 
 export class StudioExtras {
   private pane?:ExtraPane;
+  private story: StoryDesk;
+  private rules?:TileForm;
   private tileId="tile-001";
   private tileDrawing?:Drawing;
   private art?:StudioArt;
@@ -37,22 +41,32 @@ export class StudioExtras {
   private grid=false;
   private player?:HTMLAudioElement;
   private timer?:number;
-  constructor(private readonly studio:HTMLElement,private readonly hooks:Hooks) {}
+  constructor(private readonly studio:HTMLElement,private readonly hooks:Hooks) {this.story=new StoryDesk(hooks);}
+  get dirty(){return this.story.dirty || !!this.tileDrawing || !!this.rules?.dirty;}
+  flush():boolean{
+    if(this.pane==="story")return this.story.flush();
+    if(this.pane==="tiles"&&(this.tileDrawing||this.rules?.dirty)){
+      this.host?.querySelector<HTMLButtonElement>('[data-tile="save"]')?.click();
+      return !this.tileDrawing && !this.rules?.dirty;
+    }
+    return true;
+  }
   get host(){return this.studio.querySelector<HTMLElement>("#studio-extra");}
 
-  reset():void{this.close();this.music=undefined;this.musicNo=0;this.musicName="";this.scoreDrafts.clear();this.undo=[];this.table=undefined;this.tileDrawing=undefined;this.bar=0;}
+  reset():void{this.close();this.story.reset();this.rules=undefined;this.music=undefined;this.musicNo=0;this.musicName="";this.scoreDrafts.clear();this.undo=[];this.table=undefined;this.tileDrawing=undefined;this.bar=0;}
   close():void{this.stopAudio();this.grid=false;this.art=undefined;this.pane=undefined;}
   refresh(pane:ExtraPane):void{
     if(this.pane!==pane)this.close();
     this.pane=pane;
     if(pane==="tiles")this.tiles();
+    if(pane==="story" && this.host)this.story.show(this.host);
     if(pane==="floors")this.floors();
     if(pane==="music")this.compose();
   }
   pad(key:PadKey):boolean{
     if(this.pane==="tiles"&&this.art?.pad(key))return true;
     if(key==="start"&&this.pane){
-      const selector=this.pane==="tiles"?"[data-tile=save]":this.pane==="floors"?"[data-floor=save]":"[data-music=save]";
+      const selector=this.pane==="story"?"[data-story=save]":this.pane==="tiles"?"[data-tile=save]":this.pane==="floors"?"[data-floor=save]":"[data-music=save]";
       this.host?.querySelector<HTMLButtonElement>(selector)?.click();return true;
     }
     if(this.pane!=="music")return false;
@@ -85,15 +99,18 @@ export class StudioExtras {
     const tiles=catalog.pack.tiles.filter(t=>catalog.pack.art[t.artKey]||t.id===this.tileId);
     const tile=catalog.tiles.get(this.tileId);
     if(!tile)return;
-    host.innerHTML=`<section class="st-feature-title"><small>TILE ATELIER</small><h2>地形タイル</h2><p>床や壁や階段の見た目を変えます。通り抜けできるかどうかは変わりません。</p></section>
+    host.innerHTML=`<section class="st-feature-title"><small>TILE ATELIER</small><h2>地形タイル</h2><p>地形の絵と、歩行・投げ物の通り方を編集します。階段や罠は行き先も設定できます。</p></section>
       <div class="st-tile-layout"><section>
         <label class="st-field">タイル<select id="st-tile">
         ${optionList(tiles.map(t=>[t.id,`#${numberOf(t.id)} ${t.name}`]),tile.id)}</select></label>
+        <div id="sd-tile-rules"></div>
         <div class="st-tile-preview" aria-label="連続配置のプレビュー"></div>
         <p class="st-help">同じタイルを並べたところ。試遊室では石の床・青い壁・階段をすぐ確認できます。</p>
         <button type="button" data-tile="save" class="st-primary">タイルを保存</button>
         <button type="button" data-tile="reset">未保存を戻す</button>
       </section><div id="st-tile-art"></div></div>`;
+    this.rules = new TileForm(tile);
+    this.rules.mount(host.querySelector<HTMLElement>("#sd-tile-rules")!);
     const preview=()=>{
       const node=host.querySelector(".st-tile-preview")!;
       if(!this.tileDrawing){
@@ -114,13 +131,13 @@ export class StudioExtras {
     this.art=new StudioArt(host.querySelector<HTMLElement>("#st-tile-art")!,this.tileDrawing??editableDrawing(catalog.pack.art[tile.artKey],this.hooks.project().palette),
       this.hooks.project().palette,d=>{this.tileDrawing=d;preview();});
     host.querySelector<HTMLSelectElement>("#st-tile")!.onchange=(event)=>{
-      if(this.tileDrawing){(event.target as HTMLSelectElement).value=this.tileId;this.hooks.notice("先にタイルを保存するか、未保存を戻してください。");return;}
+      if(this.tileDrawing||this.rules?.dirty){(event.target as HTMLSelectElement).value=this.tileId;this.hooks.notice("先にタイルを保存するか、未保存を戻してください。");return;}
       this.tileId=(event.target as HTMLSelectElement).value;this.tiles();padFocus(this.studio,host.querySelector("#st-tile")!);
     };
     host.querySelector<HTMLButtonElement>('[data-tile="save"]')!.onclick=()=>{
-      if(!this.tileDrawing){this.hooks.notice("タイルを描いてから保存できます。");return;}
-      try{this.hooks.commit(commitTile(this.hooks.project(),numberOf(tile.id),this.tileDrawing));this.tileDrawing=undefined;
-        this.hooks.notice(`「${tile.name}」の見た目を保存しました。`);this.tiles();padFocus(this.studio,host.querySelector('[data-tile="save"]')!);
+      if(!this.tileDrawing&&!this.rules?.dirty){this.hooks.notice("地形かドット絵を変更してください。");return;}
+      try{this.hooks.commit(commitTile(this.hooks.project(),numberOf(tile.id),this.tileDrawing,this.rules?.dirty?this.rules.read():undefined));this.tileDrawing=undefined;
+        this.hooks.notice(`「${this.hooks.project().content.catalog.tiles.get(tile.id)?.name ?? tile.name}」を保存しました。`);this.tiles();padFocus(this.studio,host.querySelector('[data-tile="save"]')!);
       }catch(error){this.hooks.notice(String(error),true);}
     };
     host.querySelector<HTMLButtonElement>('[data-tile="reset"]')!.onclick=()=>{this.tileDrawing=undefined;this.tiles();padFocus(this.studio,host.querySelector("#st-tile")!);};

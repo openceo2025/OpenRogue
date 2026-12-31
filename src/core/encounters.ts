@@ -91,7 +91,8 @@ export function stepTrap(w: World, actor: EntityInstance, events: GameEvent[]) {
       w.damage(player, actor, amount, trap.name, events);
       break;
     case "pit":
-      // A pit costs health and time. It never skips a story, guardian or exit.
+      // Guardians and the last floor cannot be bypassed by a random pit.
+      if (playerHit && w.fall()) break;
       w.damage(player, actor, amount, trap.name, events);
       if (actor.stats?.hp) w.status(actor, "slow", 2, trap.id, events);
       break;
@@ -185,6 +186,14 @@ export function enemyTalent(w: World, actor: EntityInstance, spec: Monster, even
   )
     return false;
   if (["shoot", "flame", "pull"].includes(ability) && (!inLine(actor.position, player.position) || delta > 6)) return false;
+  if (!w.beforeCrossroads && (ability === "shoot" || ability === "flame" || ability === "pull")) {
+    let from = actor.position;
+    for (let i=0; i<delta; i++) {
+      const to = {x:from.x + Math.sign(player.position.x - from.x), y:from.y + Math.sign(player.position.y - from.y)};
+      if (!w.fly(from,to)) return false;
+      from=to;
+    }
+  }
   if (w.random(100, "talent:" + actor.id, events) >= spec.chance) return false;
   actor.facing = directionToward(actor.position, player.position) ?? actor.facing;
   const say = () => w.say(actor.name + "の" + ABILITIES[ability] + "！", events, "danger", actor);

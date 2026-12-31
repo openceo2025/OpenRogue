@@ -1,3 +1,4 @@
+import { speakers } from "../dialogue";
 import type { TrapDefinition, MusicDefinition, SoundDefinition } from "../adventure";
 import { checkMapRules, checkPlayerRules, checkScenarioRules, mapTileIds, type ContentLookup, type RuleIssue } from "../contentRules";
 import type {
@@ -173,6 +174,7 @@ export function resolveWorkbooks(defaults: WorkbookSource, override?: WorkbookSo
   const palette = new Map(defaultPalette);
   const paletteOverrides: string[] = [];
   const pictureOverrides: string[] = [];
+  let scenes: ParsedWorkbook["dialogues"] = [];
   if (override) {
     const book = readOverride(override, warnings);
     if (book) {
@@ -194,6 +196,7 @@ export function resolveWorkbooks(defaults: WorkbookSource, override?: WorkbookSo
         if (issues.length > 0) addFallback(fallbacks, unit, issues);
         else candidates.set(unit.id, unit);
       }
+      scenes = book.dialogues;
       for (const row of book.portraits) {
         const id = row.slot + "-portrait";
         const sheet = row.sheetName;
@@ -262,13 +265,46 @@ export function resolveWorkbooks(defaults: WorkbookSource, override?: WorkbookSo
     if (unit) addFallback(fallbacks, unit, issues);
   }
 
+  const pack = buildPack(selection, defaultUnits, palette, defaults.baseUrl, override?.baseUrl ?? defaults.baseUrl);
+  const floors = new Map(pack.scenarios.map(s => [s.id, s.floors]));
+  const sceneOverrides: string[] = [];
+  function attach(row: ParsedWorkbook["dialogues"][number], source: WorkbookSource, base: boolean) {
+    const id = recordId("scenario", row.scenario);
+    const floor = floors.get(id)?.[row.floor - 1];
+    // A floor override may legitimately replace the original cast or shorten the story.
+    const target = base ? composeScenario(defaultUnits, id)?.floors[row.floor - 1] : floor;
+    const issues = [...row.issues];
+    if (!target) issues.push({cell: row.floorCell, message: "This scenario has no such floor.", suggestion: "Choose a floor in the floors sheet."});
+    else if (!speakers(target).includes(row.speaker))
+      issues.push({cell: row.speakerCell, message: "No such speaker on this floor.", suggestion: "Choose a number from npc through npc4, shop or assistant."});
+    for (const node of row.script ?? []) for (const {gift} of node.answers) {
+      if (gift?.kind === "item" && !numbers.get("item")?.has(gift.amount))
+        issues.push({cell: row.cell, message: "The dialogue refers to a missing item.", suggestion: "Use an existing item number."});
+    }
+    if (issues.length) {
+      const located = issues.map(issue => ({workbook: source.source, sheet: row.sheetName, ...issue}));
+      if (base) fatal.push(...located);
+      else addFallback(fallbacks, row, located);
+    } else if (floor && speakers(floor).includes(row.speaker)) {
+      if (row.script) (floor.dialogues ??= {})[row.speaker] = row.script;
+      else if (floor.dialogues) {
+        delete floor.dialogues[row.speaker];
+        if (!Object.keys(floor.dialogues).length) delete floor.dialogues;
+      }
+      if (!base) sceneOverrides.push(row.id);
+    }
+  }
+  for (const row of defaultBook.dialogues) attach(row, defaults, true);
+  if (fatal.length) throw new DefaultWorkbookError(fatal);
+  if (override) for (const row of scenes) attach(row, override, false);
   const overrides = [
+    ...sceneOverrides,
     ...[...selection].filter(([id, unit]) => unit !== defaultUnits.get(id)).map(([id]) => id),
     ...paletteOverrides,
     ...pictureOverrides,
   ].sort();
   return {
-    pack: { ...buildPack(selection, defaultUnits, palette, defaults.baseUrl, override?.baseUrl ?? defaults.baseUrl),
+    pack: { ...pack,
       ...(Object.keys(portraits).length && {portraits}) },
     report: {
       overrides,
@@ -544,7 +580,24 @@ function applyPlayabilityRules(
       problems = playabilityIssues(fallback, lookup);
       if (problems.length === 0) return undefined;
     }
-    const culprits = overriddenDependencies(fallback, selection, defaults);
+    let culprits = overriddenDependencies(fallback, selection, defaults);
+    const tile = problems[0].destinationTile;
+    if (tile && selection.get(tile) !== defaults.get(tile)) {
+      culprits = culprits.filter(c => c.id === tile);
+    } else if (fallback.kind === "scenario" && culprits.length > 1) {
+      // A bad placement should not erase the author's art or a valid second stair.
+      // Try the floor list and edited passages first, bounding work on hostile files.
+      const possible = culprits.filter(c => c.kind === "floors" ||
+        (c.kind === "tile" && (c.definition as TileDefinition).terrain));
+      for (const candidate of possible.slice(0,8)) {
+        const trial = new Map(selection);
+        trial.set(candidate.id, defaults.get(candidate.id)!);
+        if (!playabilityIssues(fallback,lookupFor(trial)).length) {
+          culprits = [candidate];
+          break;
+        }
+      }
+    }
     if (culprits.length === 0) throw new DefaultWorkbookError(problems.map((problem) => ruleIssue(fallback, problem, selection)));
     // Point at the cell that causes the problem when it is in the culprit itself, such as startX of a layout sheet.
     const pointed = ruleIssue(fallback, problems[0], selection);
@@ -555,7 +608,8 @@ function applyPlayabilityRules(
           {
             workbook: culprit.workbook as string,
             sheet: culprit.sheetName,
-            cell: pointed.workbook === culprit.workbook && pointed.sheet === culprit.sheetName ? pointed.cell : firstCell(culprit),
+            cell: tile === culprit.id && culprit.cells.toFloor ? culprit.cells.toFloor :
+              pointed.workbook === culprit.workbook && pointed.sheet === culprit.sheetName ? pointed.cell : firstCell(culprit),
             message: `Not used, because it makes ${fallback.id} unplayable: ${problems[0].message}`,
             suggestion: `Change it so ${fallback.id} still works, or delete it.`,
           },
@@ -687,7 +741,10 @@ function overriddenDependencies(unit: ParsedUnit, selection: Units, defaults: Un
     const scenario = composeScenario(selection, unit.id);
     if (scenario) {
       ids.add(scenario.goalTileId);
-      for (const floor of scenario.floors) addMap(floor.mapId);
+      for (const floor of scenario.floors) {
+        addMap(floor.mapId);
+        for (const mark of floor.features ?? []) ids.add(mark.tileId);
+      }
     }
   }
   ids.delete(unit.id);

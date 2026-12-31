@@ -32,6 +32,7 @@
         "fieldAt": { "type": "integer", "minimum": 0, "maximum": 100000 },
         "discoveryAt": { "type": "integer", "minimum": 0, "maximum": 100000 },
         "marketAt": { "type": "integer", "minimum": 0, "maximum": 100000 },
+        "folioAt": { "type": "integer", "minimum": 0, "maximum": 100000 },
         "phasesAt": { "type": "integer", "minimum": 0, "maximum": 100000 },
         "roomsAt": { "type": "integer", "minimum": 0, "maximum": 100000 },
         "kingdomAt": { "type": "integer", "minimum": 0, "maximum": 100000 },
@@ -304,6 +305,7 @@
         "hp": { "type": "integer", "minimum": 0 },
         "stock": { "type": "array", "maxItems": 8, "items": { "$ref": "#/$defs/number" } },
         "facing": { "enum": ["north","east","south","west"] },
+        "line": { "type": "integer", "minimum": 1, "maximum": 32 },
         "helped": { "type": "boolean" }
       }
     },
@@ -334,8 +336,9 @@
         "x": { "type":"integer","minimum":0 }, "y": { "type":"integer","minimum":0 },
         "width": { "type":"integer","minimum":1 }, "height": { "type":"integer","minimum":1 },
         "door": { "$ref":"#/$defs/position" },
-        "staff": { "type":"array","minItems":1,"maxItems":2,"uniqueItems":true,"items":{"type":"integer","minimum":0,"maximum":3} },
-        "posts": { "type":"array","minItems":1,"maxItems":2,"items":{"$ref":"#/$defs/position"} },
+        "doors": { "type":"array","minItems":1,"maxItems":4,"uniqueItems":true,"items":{"$ref":"#/$defs/position"} },
+        "staff": { "type":"array","minItems":1,"maxItems":4,"uniqueItems":true,"items":{"type":"integer","minimum":0,"maximum":7} },
+        "posts": { "type":"array","minItems":1,"maxItems":4,"items":{"$ref":"#/$defs/position"} },
         "goods": {
           "type":"array","maxItems":8,"items":{
             "type":"object","additionalProperties":false,"required":["x","y","id","no","price"],
@@ -348,6 +351,32 @@
         },
         "unpaid": { "type":"array","maxItems":8,"uniqueItems":true,"items":{"type":"string","minLength":1,"maxLength":240} },
         "question": { "type":"boolean" }
+      }
+    },
+    "restingFloor": {
+      "type": "object", "additionalProperties": false, "required": ["map", "explored", "entities", "at"],
+      "properties": {
+        "map": { "$ref": "#/$defs/floorMap" },
+        "explored": { "type": "array", "maxItems": 200, "items": { "type": "string", "maxLength": 200, "pattern": "^[01]*$" } },
+        "entities": { "type": "array", "maxItems": 10000, "items": { "$ref": "#/$defs/entity" } },
+        "at": { "$ref": "#/$defs/position" },
+        "local": {
+          "type": "object", "additionalProperties": false, "required": ["people", "traps"],
+          "properties": {
+              "people": {"type":"array","maxItems": 8,"items":{"$ref":"#/$defs/resident"}},
+              "traps": {"type":"array","maxItems":64,"items":{"$ref":"#/$defs/trap"}},
+              "shop": {"$ref":"#/$defs/market"},
+              "vault": {"$ref":"#/$defs/vault"},
+              "bossId": {"type":"string","minLength":1,"maxLength":240},
+              "wanted": {"type":"boolean"},
+              "opened": {"type":"boolean"},
+              "cache": {"$ref":"#/$defs/position"},
+              "stolen": {"type":"object","additionalProperties":false,"required":["thief","item"],"properties":{"thief":{"type":"string","maxLength":240},"item":{"$ref":"#/$defs/inventoryItem"}}},
+              "banished": {"type":"array","maxItems":255,"uniqueItems":true,"items":{"$ref":"#/$defs/number"}},
+              "sanctuary": {"type":"object","additionalProperties":false,"required":["x","y","until"],"properties":{"x":{"type":"integer","minimum":0},"y":{"type":"integer","minimum":0},"until":{"type":"integer","minimum":1}}},
+              "lure": {"type":"object","additionalProperties":false,"required":["x","y","until"],"properties":{"x":{"type":"integer","minimum":0,"maximum":199},"y":{"type":"integer","minimum":0,"maximum":199},"until":{"type":"integer","minimum":1}}}
+          }
+        }
       }
     },
     "journey": {
@@ -366,13 +395,13 @@
         "strengthLoss": { "type":"integer", "minimum":1 },
         "banished": { "type":"array", "maxItems":255, "uniqueItems":true, "items":{"$ref":"#/$defs/number"} },
         "sanctuary": { "type":"object", "additionalProperties":false, "required":["x","y","until"],"properties":{"x":{"type":"integer","minimum":0},"y":{"type":"integer","minimum":0},"until":{"type":"integer","minimum":1}} },
-        "people": { "type": "array", "maxItems": 4, "items": { "$ref": "#/$defs/resident" } },
+        "people": { "type": "array", "maxItems": 8, "items": { "$ref": "#/$defs/resident" } },
         "traps": { "type": "array", "maxItems": 64, "items": { "$ref": "#/$defs/trap" } },
         "hero": { "$ref": "#/$defs/number" },
         "bossId": { "type": "string", "minLength": 1, "maxLength": 240 },
         "oath": { "type": "boolean" },
         "debt": { "type": "integer", "minimum": 0 },
-        "keeper": { "type": "integer", "minimum": 0, "maximum": 3 },
+        "keeper": { "type": "integer", "minimum": 0, "maximum": 7 },
         "wanted": { "type": "boolean" },
         "accessory": { "type": "string", "minLength": 1, "maxLength": 240 },
         "form": { "$ref": "#/$defs/number" },
@@ -420,6 +449,11 @@
       ],
       "properties": {
         "floor": { "type": "integer", "minimum": 1, "maximum": 255 },
+        "visits": {
+          "type": "object", "maxProperties": 254,
+          "propertyNames": { "pattern": "^(?:[1-9]|[1-9][0-9]|1[0-9]{2}|2[0-4][0-9]|25[0-5])$" },
+          "additionalProperties": { "$ref": "#/$defs/restingFloor" }
+        },
         "journey": { "$ref": "#/$defs/journey" },
         "map": { "$ref": "#/$defs/floorMap" },
         "explored": {
@@ -483,10 +517,19 @@
           "properties": { "type": { "const": "ChooseHero" }, "no": { "type": "integer", "minimum": 1, "maximum": 255 } }
         },
         {
+          "type": "object", "additionalProperties": false, "required": ["type", "index", "line", "answer"],
+          "properties": {
+            "type": { "const": "Reply" },
+            "index": { "type": "integer", "minimum": 0, "maximum": 7 },
+            "line": { "type": "integer", "minimum": 1, "maximum": 32 },
+            "answer": { "type": "integer", "minimum": 0, "maximum": 3 }
+          }
+        },
+        {
           "type": "object", "additionalProperties": false, "required": ["type", "index", "action", "slot"],
           "properties": {
             "type": { "const": "Visit" },
-            "index": { "type": "integer", "minimum": 0, "maximum": 3 },
+            "index": { "type": "integer", "minimum": 0, "maximum": 7 },
             "action": { "enum": ["talk", "buy", "credit", "pay", "sell", "appraise"] },
             "slot": { "type": "integer", "minimum": 0, "maximum": 39 }
           }

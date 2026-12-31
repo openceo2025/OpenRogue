@@ -39,10 +39,10 @@ const ajv = new Ajv2020({ allErrors: true, strict: true });
 const validateSaveV1 = ajv.compile(gameSaveV1Schema);
 const validateReplayV1 = ajv.compile(gameReplayV1Schema);
 
-export function parseGameSave(input: string | unknown, source = "game save"): GameSave {
+export function parseGameSave(input: string | unknown, source = "game save", previousVersion?: string): GameSave {
   const document = parseDocument(input, source);
   if (typeof document === "object" && document !== null && "engineVersion" in document &&
-      typeof document.engineVersion === "string" && document.engineVersion !== ENGINE_VERSION) {
+      typeof document.engineVersion === "string" && document.engineVersion !== ENGINE_VERSION && document.engineVersion !== previousVersion) {
     throw new SessionCompatibilityError(`Session requires engine ${document.engineVersion}, but this build is ${ENGINE_VERSION}.`);
   }
   if (!validateSaveV1(document)) {
@@ -65,8 +65,9 @@ export function assertSessionCompatibility(
     "engineVersion" | "contentPackId" | "contentPackSchemaVersion" | "contentHash" | "scenarioId"
   >,
   catalog: ContentCatalog,
+  expectedVersion: string = ENGINE_VERSION,
 ): void {
-  if (session.engineVersion !== ENGINE_VERSION) {
+  if (session.engineVersion !== expectedVersion) {
     throw new SessionCompatibilityError(
       `Session requires engine ${session.engineVersion}, but this build is ${ENGINE_VERSION}.`,
     );

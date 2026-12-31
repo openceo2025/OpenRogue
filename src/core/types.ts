@@ -150,7 +150,8 @@ export interface EntityInstance {
   sealedUntil?: number;
 }
 
-export interface TileDefinition {
+import type { TileRules } from "./terrain";
+export interface TileDefinition extends TileRules {
   id: string;
   name: string;
   blocks: boolean;
@@ -202,6 +203,8 @@ export interface SpawnEntry {
 }
 
 export interface FloorDefinition extends JourneyFloor {
+  features?: import("./terrain").Feature[];
+  dialogues?: Record<number, import("./dialogue").Dialogue>;
   mapId: string;
   /** How many random enemies the floor places, drawn from enemySpawns by weight. */
   enemies: number;
@@ -218,6 +221,8 @@ export interface FloorDefinition extends JourneyFloor {
 }
 
 export interface ScenarioDefinition {
+  /** Internal workshop launch point, never parsed from a workbook or used to resume a normal run. */
+  previewFloor?: number;
   id: string;
   name: string;
   objective: string;
@@ -331,6 +336,9 @@ export interface GameSnapshot {
   fullness?: { value: number; max: number };
   /** Whether the player stands on the stairs and can take them with the Descend command. */
   onStairs: boolean;
+  /** Zero means the scenario exit. */
+  stairTarget?: number;
+  stairBlock?: string;
   equipment: Equipment;
   combat: CombatPower;
   progress: Progress;

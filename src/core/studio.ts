@@ -2,7 +2,10 @@ import { EFFECT_RULES } from "./itemRules";
 import { readScore, scoreURL, type Score } from "./score";
 import { ContentCatalog, loadGameContent, type LoadedGameContent } from "./content";
 import type { AssetSource, EntityDefinition, EntityKind, FixedMapDefinition, FloorDefinition, PixelArt, SpawnEntry } from "./types";
-import { addColumn, paletteColors, setDrawing, setRow, setFloor, tileColorsFromArt, writeWorkbook, type CellUpdates, type Drawing } from "./workbook/edit";
+import { destinationText, featureText } from "./terrain";
+import { readDialogue, speakers } from "./dialogue";
+import type { TileDefinition } from "./types";
+import { addColumn, paletteColors, setDialogue, setDrawing, setRow, setFloor, tileColorsFromArt, writeWorkbook, type CellUpdates, type Drawing } from "./workbook/edit";
 import { parseFods, writeFods, type Workbook } from "./workbook/fods";
 import { validPicture } from "./portraits";
 import { PORTRAITS_SHEET, ART_KINDS, FLOOR_OPTIONAL_COLUMNS, GAME_ID, LIST_COLUMNS, LIST_SHEETS, MAX_RECORD_NUMBER, WORKBOOK_FORMAT, WORKBOOK_FORMAT_VERSION, artId, parseWorkbook, recordId } from "./workbook/records";
@@ -10,6 +13,9 @@ import { defaultDrawingRule, defaultPaletteFor, formatWorkbookIssue, type Workbo
 
 /** Local, data-only projects. Normal play never reads this storage key. */
 export const STUDIO_MAX_BYTES = 2_000_000;
+// Calc's styles expanded a 255-floor export from 1.63 to 2.27 MB. Bound input
+// before parsing and keep the same compact data limit after discarding styles.
+export const STUDIO_FILE_BYTES = 3_000_000;
 const MAX_CELLS = 300_000;
 const ORIGIN = "工房の上書き.fods";
 
@@ -63,17 +69,19 @@ export function startProject(sources: StudioSources, incoming?: string): Project
   const text = incoming ?? sources.override?.text;
   const book = text === undefined ? {
     sheets: [{ name: "workbook", rows: [["format", WORKBOOK_FORMAT], ["version", WORKBOOK_FORMAT_VERSION]] }],
-  } : readStudioBook(text);
+  } : readStudioBook(text, true);
   return checkedProject(sources, book);
 }
 
-function readStudioBook(text: string): Workbook {
-  if (new TextEncoder().encode(text).length > STUDIO_MAX_BYTES) throw new StudioIssue("工房で読める .fods は2MBまでです。");
+function readStudioBook(text: string, importing=false): Workbook {
+  const bytes = new TextEncoder().encode(text).length;
+  if (bytes > STUDIO_FILE_BYTES || (bytes > STUDIO_MAX_BYTES && !importing))
+    throw new StudioIssue("工房の .fods はファイル全体で3MB、書式を除いた内容で2MBまでです。");
   let book: Workbook;
   try {
     book = parseFods(text, ORIGIN, MAX_CELLS);
   } catch (error) {
-    throw new StudioIssue("上書き用 .fods を読み込めません。LibreOfficeの「フラットXML ODF表計算ドキュメント」で保存してください。", [String(error)]);
+    throw new StudioIssue("上書き用 .fods を読み込めません。書式を除いて2MB以内にし、LibreOfficeの「フラットXML ODF表計算ドキュメント」で保存してください。", [String(error)]);
   }
   // An imported project may change spreadsheet data, never the start screen or audio paths.
   if (book.sheets.some((sheet) => sheet.name.trim().toLowerCase() === GAME_ID)) {
@@ -108,6 +116,9 @@ function checkedProject(sources: StudioSources, book: Workbook): Project {
   for (const scenario of pack.scenarios) {
     use(scenario.playerDefinitionId);
     for (const floor of scenario.floors) {
+      for (const n of speakers(floor)) use(recordId("player",n));
+      for (const scene of Object.values(floor.dialogues ?? {})) for (const line of scene)
+        for (const a of line.answers) if (a.gift?.kind === "item") use(recordId("item", a.gift.amount));
       for (const e of [...floor.enemySpawns, ...floor.itemSpawns]) use(e.definitionId);
     }
   }
@@ -260,7 +271,14 @@ export function commitRecord(project: Project, edit: RecordEdit): Project {
   return next;
 }
 
-/** Art-only tile edits never change walkability or the dungeon rules. */
+export function commitDialogue(project: Project, scenario: string, floor: number, speaker: number, script: string): Project {
+  const area = project.content.catalog.scenarios.get(scenario)?.floors[floor-1];
+  if (!area || !speakers(area).includes(speaker)) throw new StudioIssue("その階にいる人物を選んでください。");
+  if (script.trim() !== "-") readDialogue(script);
+  const book = structuredClone(project.book);
+  setDialogue(book, numberOf(scenario), floor, speaker, script.trim());
+  return checkedProject(project.sources, book);
+}
 /** Keep numbered scores in the same override as actors and maps. An older
  * version-4 workbook can acquire this sheet on its first numbered edit. */
 export function commitScore(project: Project, number: number, name: string, input: Score): Project {
@@ -283,7 +301,7 @@ export function commitScore(project: Project, number: number, name: string, inpu
   return next;
 }
 
-export function commitTile(project: Project, number: number, drawing: Drawing): Project {
+export function commitTile(project: Project, number: number, drawing?: Drawing, rules?: Omit<TileDefinition,"id"|"artKey">): Project {
   const id=recordId("tile",number);
   const tile=project.content.catalog.tiles.get(id);
   if (!tile) throw new StudioIssue("タイルがありません。");
@@ -291,13 +309,22 @@ export function commitTile(project: Project, number: number, drawing: Drawing): 
   let sheet=book.sheets.find((s)=>s.name.trim().toLowerCase()==="tiles");
   if(!sheet){sheet={name:"tiles",rows:[[...LIST_COLUMNS.tile,"note"]]};book.sheets.push(sheet);}
   const header=sheet.rows.find(row=>row.some(cell=>String(cell).trim().toLowerCase()==="no"));
-  for(const field of ["art","colors"])if(!header?.some(cell=>String(cell).trim().toLowerCase()===field)) addColumn(book,"tiles",field);
-  setRow(book,"tiles",number,{name:tile.name,blocks:tile.blocks,art:undefined,colors:undefined});
-  setDrawing(book,"tile",number,drawing);
+  const data = rules ?? tile;
+  const updates: CellUpdates = { name: data.name, blocks: data.blocks, blocksThrow: data.blocksThrow, terrain: data.terrain,
+    power: data.power, carry: data.carry, toFloor: data.toFloor && destinationText(data.toFloor) };
+  if (drawing) Object.assign(updates,{art:undefined,colors:undefined});
+  else if (!project.content.report.overrides.includes(id)) {
+    const rule = defaultDrawingRule(project.sources.defaults,id);
+    if (rule) Object.assign(updates,{art: rule.number, colors: rule.colors.map(([from,to]) => from + ">" + to).join(" ")});
+  }
+  for (const field of Object.keys(updates))
+    if (!header?.some(cell => String(cell).trim().toLowerCase() === field.toLowerCase())) addColumn(book,"tiles",field);
+  setRow(book,"tiles",number,updates);
+  if (drawing) setDrawing(book,"tile",number,drawing);
   return checkedProject(project.sources, book);
 }
 
-export function commitEncounters(project: Project, scenarioId: string, first: number, last: number, changes: Pick<FloorDefinition,"enemySpawns"|"itemSpawns"|"enemies"|"items">): Project {
+export function commitEncounters(project: Project, scenarioId: string, first: number, last: number, changes: Pick<FloorDefinition,"enemySpawns"|"itemSpawns"|"enemies"|"items"> | Pick<FloorDefinition,"features">): Project {
   const { catalog }=project.content;
   const scenario=catalog.scenarios.get(scenarioId);
   if(!scenario || !Number.isInteger(first) || !Number.isInteger(last) || first<1 || last<first || last>scenario.floors.length)throw new StudioIssue("階の範囲が正しくありません。");
@@ -314,6 +341,7 @@ export function commitEncounters(project: Project, scenarioId: string, first: nu
     const used=index+1>=first&&index+1<=last?{...f,...changes}:f;
     const cells: CellUpdates = { map: numberOf(f.mapId), enemies: used.enemies, items: used.items };
     for (const field of FLOOR_OPTIONAL_COLUMNS) {
+      if (field === "features") { cells.features = featureText(used.features) || undefined; continue; }
       const value = f[field];
       cells[field] = Array.isArray(value) ? value.join(",") : value;
     }
@@ -358,8 +386,8 @@ export function trialContent(project: Project, trial: Trial): LoadedGameContent 
   if (trial.scenario && !scenario) throw new StudioIssue("選択したダンジョンがありません。");
   if (scenario) {
     if(trial.floor!==undefined && (!Number.isInteger(trial.floor)||trial.floor<1||trial.floor>scenario.floors.length))throw new StudioIssue("試す階が正しくありません。");
-    const playable = { ...scenario, playerDefinitionId: trial.player, name:trial.floor===undefined?scenario.name:`${scenario.name} · 元の${trial.floor}階の出現を確認`,
-      floors:trial.floor===undefined?scenario.floors:[scenario.floors[trial.floor-1]] };
+    const playable = { ...scenario, playerDefinitionId: trial.player, name:trial.floor===undefined?scenario.name:`${scenario.name} · ${trial.floor}階から試遊`,
+      ...(trial.floor && { previewFloor: trial.floor }) };
     const catalog = new ContentCatalog({ ...pack, entryScenarioId: scenario.id, scenarios: pack.scenarios.map((s) => s.id === scenario.id ? playable : s) });
     return { ...project.content, catalog };
   }

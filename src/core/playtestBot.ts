@@ -1,3 +1,5 @@
+import { floorLinks } from "./floorTravel";
+import { crossingBlock, linkOf, travelTo } from "./terrain";
 import { affinity, elementalDamage, holyWater } from "./discovery";
 import { bears, weaponReach } from "./armory";
 import { incapacitated, isStatus } from "./status";
@@ -8,7 +10,7 @@ import { capacity, carriedItem, slotOfIndex, stackIndex, upgradedPlus, underfoot
 import { visibleFlight } from "./throwing";
 import { chebyshevDistance, clearStep, DIRECTION_DELTAS, DIRECTIONS, directionToward, findFirstStep } from "./geometry";
 import { MAX_SESSION_COMMANDS, type GameCommand } from "./gameProtocol";
-import type { Direction, EntityInstance, GameSnapshot, InventoryItem, Position } from "./types";
+import type { Direction, EntityInstance, GameSnapshot, InventoryItem, Position, ScenarioDefinition } from "./types";
 
 /**
  * A simple bot that plays a scenario, for balance checks and tests. It heals when hurt, eats when hungry,
@@ -72,7 +74,7 @@ export function playRun(
   const scenario = catalog.scenarios.get(scenarioId);
   if (!scenario) throw new Error(`Scenario ${scenarioId} does not exist.`);
   const limit = Math.min(MAX_SESSION_COMMANDS, maxSteps ?? defaultMaxSteps(scenario.floors.length));
-  const bot = new PlaytestBot(catalog, scenario.goalTileId);
+  const bot = new PlaytestBot(catalog, scenario.goalTileId, scenario);
   const engine = new GameEngine(catalog, scenarioId, { seed });
   if (hero !== undefined) {
     const {events} = engine.dispatch({type:"ChooseHero", no:hero});
@@ -156,10 +158,29 @@ export class PlaytestBot {
   /** The item the bot is walking to. */
   private itemTarget?: string;
 
+  private readonly depth = new Map<number,number>([[0,0]]);
   constructor(
     private readonly catalog: ContentCatalog,
     private readonly goalTileId: string,
-  ) {}
+    scenario?: ScenarioDefinition,
+  ) {
+    if (!scenario) return;
+    // A route can climb before it reaches the exit. Never pathfind to an
+    // undiscovered tile, but rank visible passages by distance to the ending.
+    const routes = floorLinks(catalog,scenario);
+    for (const [to,depth] of this.depth)
+      routes.forEach((edges,i) => {
+        if (!this.depth.has(i+1) && edges.has(to)) this.depth.set(i+1,depth+1);
+      });
+  }
+
+  private advances(from: number, to: number|undefined) {
+    if (to === undefined || to === 0) return true;
+    const before=this.depth.get(from), after=this.depth.get(to);
+    if (before===undefined || after===undefined) return to>from;
+    // Prefer normal stairs on a tie, without following a cycle back.
+    return after<before || (after===before && to>from);
+  }
 
   choose(snapshot: GameSnapshot): GameCommand {
     const player = snapshot.player;
@@ -231,6 +252,10 @@ export class PlaytestBot {
         ["king","healer","lost"].includes(trip.local[i].role) && chebyshevDistance(player.position,person)<=1 &&
         canStep(player.position,person) && (trip.local[i].role!=="lost" || snapshot.inventory.length<snapshot.bagSize));
       if (i>=0 && !visibleEnemies.length) return {type:"Visit",index:i,action:"talk",slot:0};
+      const speaker = trip.people.findIndex((p,k) => p.helped && trip.local[k].answers?.length &&
+        chebyshevDistance(player.position,p)<=1 && canStep(player.position,p));
+      if (speaker >= 0 && snapshot.inventory.length < snapshot.bagSize && !visibleEnemies.length)
+        return {type:"Reply", index:speaker, line:trip.local[speaker].line!, answer:0};
       const canUnlock = trip.lockpick || snapshot.inventory.some(item=>item.definitionId==="item-"+String(trip.area.key).padStart(3,"0"));
       if (canUnlock && trip.cache && !trip.opened && chebyshevDistance(player.position,trip.cache)<=1 && canStep(player.position,trip.cache)
         && (!trip.lockpick || snapshot.inventory.length<snapshot.bagSize)) return {type:"OpenCache"};
@@ -257,7 +282,8 @@ export class PlaytestBot {
     }
 
     // Take the stairs at once, unless it is quiet enough to rest before the next floor.
-    if (snapshot.onStairs && !trip?.bossId) {
+    if (snapshot.onStairs && !trip?.bossId && !snapshot.stairBlock &&
+        this.advances(snapshot.floor,snapshot.stairTarget)) {
       if (health >= restUnder || visibleEnemies.length > 0 || starving) return { type: "Descend" };
       return { type: "Wait" };
     }
@@ -473,12 +499,20 @@ export class PlaytestBot {
   }
 
   private findExploredGoal(snapshot: GameSnapshot): Position | undefined {
+    let other: Position | undefined;
     for (let y = 0; y < snapshot.map.height; y += 1) {
       for (let x = 0; x < snapshot.map.width; x += 1) {
-        if (snapshot.explored[y][x] === "1" && snapshot.map.cells[y][x] === this.goalTileId) return { x, y };
+        if (snapshot.explored[y][x] !== "1") continue;
+        const id = snapshot.map.cells[y][x];
+        const link = linkOf(this.catalog.tiles.get(id),this.goalTileId);
+        if (!link) continue;
+        const to = travelTo(link.to,snapshot.floor,snapshot.floorCount);
+        if (!this.advances(snapshot.floor,to) || crossingBlock(link,!!snapshot.journey?.hand,snapshot.inventory.length)) continue;
+        if (id === this.goalTileId) return {x,y};
+        if (!other || link.kind === "stairs") other = {x,y};
       }
     }
-    return undefined;
+    return other;
   }
 }
 

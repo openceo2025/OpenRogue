@@ -1,3 +1,4 @@
+import { exitIds, isHazard } from "./terrain";
 import { chebyshevDistance, clearStep, DIRECTION_DELTAS, DIRECTIONS } from "./geometry";
 import type { GameCommandResult } from "./gameProtocol";
 import type { Direction, GameSnapshot, Position } from "./types";
@@ -40,7 +41,7 @@ export function dashDirection(
   stepsTaken: number,
 ): Direction | undefined {
   const after = result.snapshot;
-  if (after.player.statuses?.confuse || stepsTaken >= MAX_DASH_STEPS || interrupts(result) || enemyInSight(after)) return undefined;
+  if (before.floor !== after.floor || after.player.statuses?.confuse || stepsTaken >= MAX_DASH_STEPS || interrupts(result) || enemyInSight(after)) return undefined;
   const from = before.player.position;
   const here = after.player.position;
   if (from.x === here.x && from.y === here.y) return undefined;
@@ -48,7 +49,9 @@ export function dashDirection(
   // Items and stairs that have just come alongside; ones already beside the start do not stop the dash at once.
   const nearNow = (position: Position) => chebyshevDistance(position, here) <= 1 && chebyshevDistance(position, from) > 1;
   if (after.entities.some((entity) => entity.kind === "item" && nearNow(entity.position))) return undefined;
-  if (floor.cellsNear(here).some((cell) => floor.tileAt(cell) === goalTileId && nearNow(cell))) return undefined;
+  const special = exitIds(after,goalTileId);
+  for (const tile of after.tiles) if (isHazard(tile.terrain)) special.add(tile.id);
+  if (floor.cellsNear(here).some(cell => special.has(floor.tileAt(cell) ?? "") && nearNow(cell))) return undefined;
 
   if (floor.isCorridor(here)) {
     const onward = floor.moves(here).filter((next) => !(next.to.x === from.x && next.to.y === from.y));

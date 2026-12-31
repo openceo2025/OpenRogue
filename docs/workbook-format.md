@@ -53,6 +53,33 @@ A scenario may have 1 to 255 consecutive floors. A floor may mix random spawns w
 - A program is one to four blocks separated by |. Each block is trigger/target/verb/value/chance, e.g. `hit/front/slow/3/40` or `use/self/shape/20/100`. Use `effect=invoke` for a programmed consumable. The workshop and loader use the allowlists in `src/core/adventure.ts`. No evaluation, variables naming arbitrary fields, jumps, recursion, loops or file operations.
 - `traps` has no, name, hazard, amount and optional sound. `music` has no, name, tempo (50–220), pulse, bass, drums. Each track is a string of 16, 32, 48 or 64 steps with . for rest, 0–7 for pitches or 0–2 for drums. `sounds` has no, name, wave, from, to and ms. Wave is sine, triangle, square or sawtooth. Frequencies range from 40 to 4000 Hz, duration from 20 to 1200 ms. Rows fall back independently.
 
+The browser workshop accepts up to 3,000,000 bytes of source Flat ODS to account for spreadsheet styles and up to 2,000,000 bytes when serialized as compact data. Its 300,000-cell limit applies before stripping formatting.
+
+### dialogues
+
+An optional sheet with four named columns. Use one row per speaker on one floor. The first three cells are numbers from 1 through 255. `scenario` and `floor` identify an existing floor, `speaker` is one of that floor's `npc` through `npc4`, `shop` or `assistant` player numbers. Put the entire branch in the multiline text cell `script`. Extra `note` and `#...` columns are ignored. A second row for the same scene, invalid action, missing item or broken link rejects just that scene. An omitted row inherits the default. A literal `-` replaces the scene with the character's ordinary speech.
+
+```text
+1 旅の支度はできたか？
+> 食べ物がほしい | 2 | item 16
+> 道を教えて | 3
+2 焼きたてのパンを持っていくといい。
+3 城門を出たら南へ。森の先に村がある。
+> 宿はある？ | 4 | gold 30
+4 村の青い屋根だ。宿代を渡しておこう。
+```
+
+A numbered line begins with a decimal ID, a space and up to 200 characters of speech. Begin at 1. Attach up to four distinct replies to a line with `> label | next | action`. A reply label fits in 40 characters and excludes the separator. Only the action is optional. Use IDs 1–32, and a strictly larger target number for every reply. Every line must be reachable. Blank lines and lines beginning with # are ignored. A script fits in 12,000 characters. No expressions, markup, variable substitution or executable code are supported.
+
+| Action | Result |
+| --- | --- |
+| `item 16` | Give one instance of item 16 (1–255). A full bag keeps the choice pending. |
+| `gold 30` | Give 30 gold (1–9999). |
+| `heal 10` | Restore up to 10 HP (1–9999). |
+| `feed 25` | Restore up to 25 fullness (1–255). |
+
+Talking still applies the character's usual first-visit benefits. A reply costs no turn and advances the line saved for that speaker number on this floor. Multiple keepers using the same number share one conversation. Reopening, revisiting and suspending never repeat a reward. Lines without replies end the branch. The workshop can edit either the choices or the text of this same cell.
+
 ### People and promotions
 
 The `players` list serves playable forms and friendly actors. A starting court offers every row with `role=hero` and `rank=1`. Other scenarios use the designated player.
@@ -201,7 +228,7 @@ A field sheet.
 | `name` | yes | Text, up to 60 characters |
 | `objective` | yes | Text, up to 300 characters |
 | `player` | yes | Player number |
-| `goalTile` | yes | Tile number of the stairs. Taking them from a floor leads to the next floor, or clears the scenario on the last floor. |
+| `goalTile` | yes | Fallback stair tile number. A blank destination advances one floor and clears on the last. Other passage tiles may coexist. |
 | `listed` | no | `TRUE` offers the scenario on the title screen. Empty means `FALSE`. The `startScenario` of the game sheet is always offered as a main choice. An opening court takes priority in the interface. |
 | `unidentified` | no | `TRUE` enables per-run disguises on rows with an `alias`. Defaults to `FALSE`. |
 
@@ -217,7 +244,7 @@ The title screen prioritizes a listed opening court. The start scenario and othe
 | `floor` | yes | Floor number, 1–255. A scenario's floors are numbered from 1 without gaps; rows may be in any order. |
 | `map` | yes | Map number for the floor |
 | `dropRate` | no | Percent chance of a drop on this floor, 0–100. Empty uses each enemy’s `dropChance`. Only enemies with a `drop` item take part. |
-| `shop`, `assistant` | no | One or two keeper player numbers. Each must have role `merchant` or `peddler`. An assistant needs a main keeper. The two share one floor store and count toward the four residents. |
+| `shop`, `assistant` | no | Use a `merchant` or `peddler` player number. The first opening uses `shop`. Further openings use `assistant` if given, otherwise `shop`. All keepers share the same store. A floor can hold four ordinary residents plus four keepers. |
 | `wares` | no | 1–8 **distinct** comma-separated item numbers for a floor shop. With no wares the first keeper must supply stock. The ordinary vendor's pass check applies only to a separate vendor, outside floor shops. |
 | `key`, `prize`, `vault` | no | Pair two item numbers for an optional chest. Set `vault=TRUE` to put the prize in a side room behind a locked door. The engine falls back to a chest if no annex fits. The built-in key number is 241. |
 | `spawnTurns` | no | Every this many turns on the floor, one more enemy drawn from the floor's enemy list appears, 1–10000. Empty: no enemy appears after the floor is entered. |
@@ -225,11 +252,12 @@ The title screen prioritizes a listed opening court. The start scenario and othe
 | `enemies` | yes | How many random enemies to place, 0–100 |
 | `enemy`, `weight` | no | Repeated pairs after `enemies`: an enemy number and how often it is drawn, 1–10000 |
 | `items` | yes | How many random items to place, 0–100 |
+| `features` | no | Up to 16 additional tiles. Use `246@3,5; 248@6,2` for zero-based x,y positions on a fixed map. Use tile numbers alone, e.g. `246; 251`, for automatic placement in generated rooms. |
 | `item`, `weight` | no | Repeated pairs after `items`: an item number and its weight |
 
-A generated shop uses one of the map's rooms. It must have a single entrance off the through route and clear space for all staff and goods. Neither the stairs nor the start can be in the shop. Use at least three rooms. If the initial layout has no such room, the engine tries a bounded sequence of layouts derived from the floor seed. It reserves the chosen room and its threshold before placing other occupants. Blocking the threshold cannot cut off the stairs. Keeper facing is visible, but sight sectors have no colored overlay or live readout.
+A dungeon shop occupies a randomly chosen room created by the ordinary generator. The interior is at least 4 × 4. It must accommodate eight display positions and 1–4 separate corridor mouths, with distinct interior thresholds and a free square alongside each one. Neither the start nor a passage may be inside the shop. Staff must leave the room connected when idle. A bounded sequence of layouts from the floor seed is tried if necessary. An unsuitable layout skips the optional shop.
 
-A fixed layout may draw an empty rectangular shop with a solid border and one opening away from the corners. Make the interior at least 3 cells wide and 3 high with area at least 12. Keep the approach straight through the opening and the first step outside it free. If no suitable chamber is available the optional shop is skipped. Only a vault can add a 3 × 3 room to the south. Leave 4 rows below the 200-cell dimension limit and a reachable approach for a vault. Random placements and warps exclude locked vault cells.
+A fixed layout can supply an empty rectangular shop with the same size and doorway rules. Keep a solid border around the shop except for the approaches, leaving the first step outside each opening free. Only a vault can add a 3 × 3 room to the south. Leave 4 rows below the 200-cell dimension limit and a reachable approach for a vault. Random placements and warps exclude locked vault cells.
 
 Rarity uses the scenario's random floor-item slots. For each floor multiply `items` by the selected record's share of the total item weight. Sum those expected counts, divide by the number of random slots in the itinerary and multiply by 100. Rank 5 is (0, 0.08] percent, 4 through 0.20, 3 through 0.40, 2 through 1, and 1 above 1. Zero is unranked. Percentages for the current floor use its weights only. Fixed placements, enemy drops, shop stock, chests and vaults are independent.
 
@@ -253,7 +281,7 @@ Rarity uses the scenario's random floor-item slots. For each floor multiply `ite
 | `floorTile` | rooms | Tile number for room and corridor floors; must not block |
 | `wallTile` | rooms | Tile number for walls; must block |
 
-- **Rooms maps** are generated again every time a floor is entered, so no two runs look the same. Every room is connected by corridors, the player starts in a random room, and the scenario's goal tile is placed in the room farthest from the start. A fixed map cannot fill in the rooms columns.
+- **Rooms maps** use a seed when first entered. Returning restores the same floor, including explored cells, local residents, shop stock and remaining items. Every room is connected by corridors, the player starts in a random room, and the scenario's goal tile is placed in the room farthest from the start. A fixed map cannot fill in the rooms columns.
 - **Fixed maps** need a `map-NNN` sheet in either workbook. A `map-NNN` sheet for a rooms map is not used.
 
 ## map-NNN
@@ -267,7 +295,7 @@ A field sheet with the hand-drawn layout of a map.
 
 - **Grid:** a required `[grid]` section holds one sheet row per map row, with tile numbers from column B rightward. Column A is free for row labels. The first grid row sets the width, every row must have the same width, blank rows cannot appear inside the grid, and the largest map is 200×200. Coordinates start at (0, 0) in the top-left grid cell.
 - **Placements:** an optional `[placements]` table with the columns `type` (`enemy` or `item`), `no`, `x`, and `y` places fixed enemies and items.
-- **Rules:** the player start and every placement must be inside the grid, on a walkable tile, and on a tile of its own. A map used by a floor must contain the scenario's goal tile, reachable from the start.
+- **Rules:** the player start and every placement must be inside the grid, on a walkable tile, and on a tile of its own. After any floor overlays, a map needs a reachable goal or passage and a route to an exit. Automatic transfers cannot serve as walk-through cells to reach an exit behind them.
 
 ## players
 
@@ -404,9 +432,22 @@ Upgrades from `weaponUp` and `armorUp` stay with the item, which shows them afte
 | --- | --- | --- |
 | `no` | yes | Tile number |
 | `name` | yes | Text, up to 60 characters |
-| `blocks` | yes | TRUE if nothing can walk onto the tile or see through it |
+| `blocks` | yes | TRUE blocks walking. |
+| `blocksThrow` | no | TRUE blocks projectiles, sight and forced flight. Empty inherits `blocks`. |
+| `terrain` | no | Empty, `water`, `abyss`, `spikes`, `magma`, `poison`, `stairs`, `pit`, `warp` |
+| `power` | no | 1–255. Spike damage (default 4), magma damage (10) or poison duration in turns (3). |
+| `toFloor` | no | For a passage, use `by +1`, `by -1`, `to 4` or `exit`. Empty means `by +1`. |
+| `carry` | no | `free` requires a free hand, `empty` also requires an empty bag (equipment excluded). Stairs default to `free`. Pits and warps default to `allow`, which preserves a held object. |
 | `art` | no | Number of another tile whose drawing this tile uses (see [Borrowed Drawings](#borrowed-drawings)) |
 | `colors` | with `art` | Palette key swaps for the borrowed drawing, such as `b>r c>o` |
+
+Water and abyss take their collision settings from the same two flags as ordinary tiles. The defaults block walking but allow shots across them. A pushed or pulled actor can fly over impassable tiles but lands on the last walkable tile. Passage and damage tiles must be walkable. Spikes and magma deal damage on entry, 4 and 10 respectively unless overridden. Poison defaults to 3 turns. It costs the player 2 HP per turn and monsters 4. A random pit trap drops the hero one floor unless a guardian seals the way or the hero is on the final floor. The original warp trap still moves within a floor. Use a warp tile for travel between floors.
+
+Stair examples are 3 (next), 246 (previous), 247 (skip one) and 248 (floor 2). Tiles 249–255 are water, abyss, spikes, magma, poison, pit and warp. If an older custom map needs the former decorative tiles 246–255, use 182–191 respectively for the original floor and wall themes. Tile rows with their own definitions retain those definitions.
+
+Use as many passages as needed directly in a fixed map grid. The optional floor features overlay the shared map before play. Keep coordinates distinct and clear of the start and fixed placements. Generated placements use free space in rooms, sparing the main route, start, shop and original exit. A crowded generator may omit excess extras. Ordinary generated floor and wall IDs cannot themselves be hazards or portals.
+
+Stepping on stairs gives the player the choice to travel. A pit or warp acts immediately. A guardian must be defeated before travelling. A relative step of +1 on the last floor means completion. Other destinations must be a distinct floor in the same scenario, or the explicit `exit`. Every floor needs a reachable path to completion. An optional detour can return to an earlier floor. Its map, residents, conversations, contents and exploration are preserved for this adventure. Plain floor numbers remain consecutive even on branching routes.
 
 ## palette
 
@@ -505,9 +546,9 @@ These rules are fixed in the engine and apply to every workbook:
 - **Standing and walking** — On `peace` or `court` floors, residents occupy their tile and walking into one costs no action. On other floors the player swaps places with ordinary friendlies. Floor shopkeepers occupy their tiles. A touch on a reachable enemy sends the normal turn and attack commands.
 - **Residents** — An adjacent friendly character can be addressed with the talk button. Attacking from the conversation requires confirmation. Projectiles stop at residents. A damaging hit on one resident turns every resident on the floor into an enemy, including the other shopkeepers. A miss or a healing effect does not. The next floor starts with its own normal residents.
 - **Hand** — `FootMode` toggles automatic pickup. `Lift` takes only the item underfoot. The single hand position is independent of bag capacity. While carried it prevents melee and ordinary item use. `BagHand` stows the item, `SetDown` puts it down or swaps it with an object at the player's feet, and `ThrowHand` throws. Lifting and stowing cost no time. Putting down and throwing consume actions.
-- **Shop** — Merchandise must lie at least two cells from the doorway in Chebyshev distance. Bagging a tagged item blocks the door until payment or `ReturnGoods`. Lifting merchandise reserves its original square. A keeper's rear sector spans ±45° inclusive, and every keeper must miss the player. Check the crossing against the directions visible at the time of the move. Independently draw one cardinal direction per keeper on every new turn, including repeats. A discovery inside the shop requires `BuyHand` or `ReturnHand`. Leaving undetected with the item succeeds, leaving an unpaid bill triggers pursuit. Hand, stock, unpaid IDs, debts and a pending question survive suspension.
+- **Shop** — Each display position stays at least two cells from every corridor mouth in Chebyshev distance. Bagging a tagged item makes all keepers step sideways onto the interior threshold of their respective openings until payment or `ReturnGoods`. Lifting merchandise reserves its original square. A keeper's rear sector spans ±45° inclusive, and every keeper must miss the player. Check the crossing against the directions visible at the time of the move. Independently draw one cardinal direction per keeper on every new turn, including repeats. A discovery inside the shop requires `BuyHand` or `ReturnHand`. Leaving undetected with the item succeeds, leaving an unpaid bill triggers pursuit. Hand, stock, unpaid IDs, debts and a pending question survive suspension.
 - **Forms** — Transformed players may move, collect, exchange, drop and rearrange items or take them from storage. Revert for free to use items, activate powered storage, equip gear or throw.
-- **Stairs** — Stepping onto the goal tile costs one action and stops there. The separate descent command advances to the next turn on the new floor without an intervening enemy phase. On the last floor it ends the adventure. The game asks first unless the player turns off confirmation.
+- **Stairs** — Stepping onto stairs costs an action. `Descend` uses the destination underfoot, advances to the next turn without a separate enemy phase and can complete the adventure. The game asks first unless confirmation is disabled. A carried object always prevents stair travel.
 
 ## How the Override Workbook Is Applied
 

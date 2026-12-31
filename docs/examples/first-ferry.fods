@@ -1,0 +1,264 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:config="urn:oasis:names:tc:opendocument:xmlns:config:1.0" xmlns:of="urn:oasis:names:tc:opendocument:xmlns:of:1.2" office:version="1.3" office:mimetype="application/vnd.oasis.opendocument.spreadsheet">
+ <office:styles>
+ </office:styles>
+ <office:automatic-styles>
+ </office:automatic-styles>
+ <office:body>
+  <office:spreadsheet>
+   <table:table table:name="README">
+    <table:table-column/>
+    <table:table-row>
+     <table:table-cell office:value-type="string"><text:p>朝を運ぶ渡し船　上書き用の見本</text:p></table:table-cell>
+    </table:table-row>
+    <table:table-row>
+     <table:table-cell office:value-type="string"><text:p>工房の「会話・配置」でシナリオ5を開き、1階から試遊します。</text:p></table:table-cell>
+    </table:table-row>
+    <table:table-row>
+     <table:table-cell office:value-type="string"><text:p>南へ5歩ずつ。王宮（1階）→市場（3階）→港（2階）→宿場（4階）とたどります。</text:p></table:table-cell>
+    </table:table-row>
+    <table:table-row>
+     <table:table-cell office:value-type="string"><text:p>市場の西の階段も港に通じます。港の西側の階段なら王宮へ戻れます。</text:p></table:table-cell>
+    </table:table-row>
+    <table:table-row>
+     <table:table-cell office:value-type="string"><text:p>会話を書き換える場所は dialogues の script、通り道は floors の features です。</text:p></table:table-cell>
+    </table:table-row>
+    <table:table-row>
+     <table:table-cell office:value-type="string"><text:p>工房で試遊しても通常の冒険と中断データは変わりません。</text:p></table:table-cell>
+    </table:table-row>
+   </table:table>
+   <table:table table:name="workbook">
+    <table:table-column table:number-columns-repeated="2"/>
+    <table:table-row>
+     <table:table-cell office:value-type="string"><text:p>format</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>open-rogue-workbook</text:p></table:table-cell>
+    </table:table-row>
+    <table:table-row>
+     <table:table-cell office:value-type="string"><text:p>version</text:p></table:table-cell>
+     <table:table-cell office:value-type="float" office:value="4"><text:p>4</text:p></table:table-cell>
+    </table:table-row>
+   </table:table>
+   <table:table table:name="scenarios">
+    <table:table-column table:number-columns-repeated="8"/>
+    <table:table-row>
+     <table:table-cell office:value-type="string"><text:p>no</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>name</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>objective</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>player</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>goalTile</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>listed</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>unidentified</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>note</text:p></table:table-cell>
+    </table:table-row>
+    <table:table-row>
+     <table:table-cell office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>朝を運ぶ渡し船</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>王都の朝市に寄り、入江から対岸へ渡って、宿場で最初の鐘を聞こう。</text:p></table:table-cell>
+     <table:table-cell table:number-columns-repeated="2" office:value-type="float" office:value="3"><text:p>3</text:p></table:table-cell>
+     <table:table-cell office:value-type="boolean" office:boolean-value="true"><text:p>TRUE</text:p></table:table-cell>
+     <table:table-cell office:value-type="boolean" office:boolean-value="false"><text:p>FALSE</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>往復できる4階の町めぐり。</text:p></table:table-cell>
+    </table:table-row>
+   </table:table>
+   <table:table table:name="floors">
+    <table:table-column table:number-columns-repeated="62"/>
+    <table:table-row>
+     <table:table-cell office:value-type="string"><text:p>scenario</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>floor</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>map</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>spawnTurns</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>spawnCap</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>dropRate</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>enemies</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>enemy</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>weight</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>enemy</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>weight</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>enemy</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>weight</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>enemy</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>weight</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>items</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>item</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>weight</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>item</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>weight</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>item</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>weight</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>item</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>weight</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>item</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>weight</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>item</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>weight</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>item</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>weight</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>item</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>weight</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>item</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>weight</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>item</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>weight</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>item</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>weight</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>zone</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>depth</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>story</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>ending</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>peace</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>court</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>boss</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>npc</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>npc2</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>npc3</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>npc4</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>traps</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>trap</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>music</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>key</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>prize</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>hazard</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>scale</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>shop</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>assistant</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>wares</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>vault</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>features</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>note</text:p></table:table-cell>
+    </table:table-row>
+    <table:table-row>
+     <table:table-cell office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
+     <table:table-cell office:value-type="float" office:value="1"><text:p>1</text:p></table:table-cell>
+     <table:table-cell office:value-type="float" office:value="16"><text:p>16</text:p></table:table-cell>
+     <table:table-cell table:number-columns-repeated="3"/>
+     <table:table-cell office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
+     <table:table-cell table:number-columns-repeated="8"/>
+     <table:table-cell office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
+     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell office:value-type="string"><text:p>出帆の王宮</text:p></table:table-cell>
+     <table:table-cell/>
+     <table:table-cell office:value-type="string"><text:p>海の向こうの鐘楼へ。王様に話を聞き、南の螺旋階段から朝市へ向かおう。</text:p></table:table-cell>
+     <table:table-cell/>
+     <table:table-cell table:number-columns-repeated="2" office:value-type="boolean" office:boolean-value="true"><text:p>TRUE</text:p></table:table-cell>
+     <table:table-cell/>
+     <table:table-cell office:value-type="float" office:value="199"><text:p>199</text:p></table:table-cell>
+     <table:table-cell office:value-type="float" office:value="202"><text:p>202</text:p></table:table-cell>
+     <table:table-cell office:value-type="float" office:value="200"><text:p>200</text:p></table:table-cell>
+     <table:table-cell table:number-columns-repeated="3"/>
+     <table:table-cell office:value-type="float" office:value="1"><text:p>1</text:p></table:table-cell>
+     <table:table-cell table:number-columns-repeated="8"/>
+     <table:table-cell office:value-type="string"><text:p>247@8,9</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>標準の階段を2階分進む階段に置換。</text:p></table:table-cell>
+    </table:table-row>
+    <table:table-row>
+     <table:table-cell office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
+     <table:table-cell office:value-type="float" office:value="2"><text:p>2</text:p></table:table-cell>
+     <table:table-cell office:value-type="float" office:value="19"><text:p>19</text:p></table:table-cell>
+     <table:table-cell table:number-columns-repeated="3"/>
+     <table:table-cell office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
+     <table:table-cell table:number-columns-repeated="8"/>
+     <table:table-cell office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
+     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell office:value-type="string"><text:p>渡し船の桟橋</text:p></table:table-cell>
+     <table:table-cell/>
+     <table:table-cell office:value-type="string"><text:p>船頭が舟を寄せた。南で対岸へ渡れる。王宮へ戻るなら西へ。</text:p></table:table-cell>
+     <table:table-cell/>
+     <table:table-cell office:value-type="boolean" office:boolean-value="true"><text:p>TRUE</text:p></table:table-cell>
+     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell office:value-type="float" office:value="211"><text:p>211</text:p></table:table-cell>
+     <table:table-cell office:value-type="float" office:value="205"><text:p>205</text:p></table:table-cell>
+     <table:table-cell table:number-columns-repeated="4"/>
+     <table:table-cell office:value-type="float" office:value="3"><text:p>3</text:p></table:table-cell>
+     <table:table-cell table:number-columns-repeated="8"/>
+     <table:table-cell office:value-type="string"><text:p>247@8,11; 246@2,6; 249@5,9; 249@11,9</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>南は2階先の宿場、西は1階前の王宮へ。</text:p></table:table-cell>
+    </table:table-row>
+    <table:table-row>
+     <table:table-cell office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
+     <table:table-cell office:value-type="float" office:value="3"><text:p>3</text:p></table:table-cell>
+     <table:table-cell office:value-type="float" office:value="17"><text:p>17</text:p></table:table-cell>
+     <table:table-cell table:number-columns-repeated="3"/>
+     <table:table-cell office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
+     <table:table-cell table:number-columns-repeated="8"/>
+     <table:table-cell office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
+     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell office:value-type="string"><text:p>王都の朝市</text:p></table:table-cell>
+     <table:table-cell/>
+     <table:table-cell office:value-type="string"><text:p>北の道具屋で旅支度。南と西の階段はどちらも港へ続く。</text:p></table:table-cell>
+     <table:table-cell/>
+     <table:table-cell office:value-type="boolean" office:boolean-value="true"><text:p>TRUE</text:p></table:table-cell>
+     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell office:value-type="float" office:value="195"><text:p>195</text:p></table:table-cell>
+     <table:table-cell office:value-type="float" office:value="213"><text:p>213</text:p></table:table-cell>
+     <table:table-cell office:value-type="float" office:value="209"><text:p>209</text:p></table:table-cell>
+     <table:table-cell table:number-columns-repeated="3"/>
+     <table:table-cell office:value-type="float" office:value="2"><text:p>2</text:p></table:table-cell>
+     <table:table-cell table:number-columns-repeated="4"/>
+     <table:table-cell office:value-type="float" office:value="195"><text:p>195</text:p></table:table-cell>
+     <table:table-cell/>
+     <table:table-cell office:value-type="string"><text:p>38,176,159,16,35,241,46,195</text:p></table:table-cell>
+     <table:table-cell/>
+     <table:table-cell office:value-type="string"><text:p>246@8,11; 248@2,7</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>南は相対指定で1階戻る。西は絶対指定で2階へ。</text:p></table:table-cell>
+    </table:table-row>
+    <table:table-row>
+     <table:table-cell office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
+     <table:table-cell office:value-type="float" office:value="4"><text:p>4</text:p></table:table-cell>
+     <table:table-cell office:value-type="float" office:value="18"><text:p>18</text:p></table:table-cell>
+     <table:table-cell table:number-columns-repeated="3"/>
+     <table:table-cell office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
+     <table:table-cell table:number-columns-repeated="8"/>
+     <table:table-cell office:value-type="float" office:value="0"><text:p>0</text:p></table:table-cell>
+     <table:table-cell table:number-columns-repeated="22"/>
+     <table:table-cell office:value-type="string"><text:p>鐘楼の宿場</text:p></table:table-cell>
+     <table:table-cell/>
+     <table:table-cell office:value-type="string"><text:p>潮風にのって鐘の音が届いた。南の出口へ向かおう。</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>一番鐘が鳴り、渡し船が金色の朝を連れてきた。</text:p></table:table-cell>
+     <table:table-cell office:value-type="boolean" office:boolean-value="true"><text:p>TRUE</text:p></table:table-cell>
+     <table:table-cell table:number-columns-repeated="2"/>
+     <table:table-cell office:value-type="float" office:value="209"><text:p>209</text:p></table:table-cell>
+     <table:table-cell office:value-type="float" office:value="205"><text:p>205</text:p></table:table-cell>
+     <table:table-cell table:number-columns-repeated="4"/>
+     <table:table-cell office:value-type="float" office:value="4"><text:p>4</text:p></table:table-cell>
+     <table:table-cell table:number-columns-repeated="8"/>
+     <table:table-cell office:value-type="string"><text:p>246@2,7</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>南は通常の出口。西の上り階段から朝市へ戻れる。</text:p></table:table-cell>
+    </table:table-row>
+   </table:table>
+   <table:table table:name="dialogues">
+    <table:table-column table:number-columns-repeated="5"/>
+    <table:table-row>
+     <table:table-cell office:value-type="string"><text:p>scenario</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>floor</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>speaker</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>script</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>note</text:p></table:table-cell>
+    </table:table-row>
+    <table:table-row>
+     <table:table-cell office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
+     <table:table-cell office:value-type="float" office:value="1"><text:p>1</text:p></table:table-cell>
+     <table:table-cell office:value-type="float" office:value="199"><text:p>199</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p># 呼びかけの後、2つの返答から枝分かれ。</text:p><text:p>1 夜明け前の渡し船に乗るのか。旅支度は済んだかね？</text:p><text:p>&gt; 朝ごはんがまだです | 2</text:p><text:p>&gt; 舟賃が足りません | 3 | gold 40</text:p><text:p>2 台所で好きなものをもらっていくといい。</text:p><text:p>&gt; 焼きたてのパン | 4 | item 16</text:p><text:p>&gt; 包み弁当 | 4 | item 115</text:p><text:p>3 これで足りるだろう。朝市の道具屋にも寄ってみたまえ。</text:p><text:p>4 舟の上で食べるのもいいものだぞ。</text:p></table:table-cell>
+    </table:table-row>
+    <table:table-row>
+     <table:table-cell office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
+     <table:table-cell office:value-type="float" office:value="2"><text:p>2</text:p></table:table-cell>
+     <table:table-cell office:value-type="float" office:value="211"><text:p>211</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>1 今ちょうど潮が満ちたところだ。どちらへ向かう？</text:p><text:p>&gt; 鐘楼の宿場へ | 2</text:p><text:p>&gt; 王宮に忘れ物が | 3</text:p><text:p>2 南の桟橋から乗ってくれ。まっすぐ五歩だ。</text:p><text:p>3 西の階段へ。朝市の買い物も、王様との約束もそのままだよ。</text:p></table:table-cell>
+    </table:table-row>
+    <table:table-row>
+     <table:table-cell office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
+     <table:table-cell office:value-type="float" office:value="3"><text:p>3</text:p></table:table-cell>
+     <table:table-cell office:value-type="float" office:value="195"><text:p>195</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>1 いらっしゃい。朝市は一番鐘までだよ。</text:p><text:p>&gt; 港へはどう行くの？ | 2</text:p><text:p>&gt; 試食してもいい？ | 3 | feed 15</text:p><text:p>2 南の石段からも、西の小道からも、同じ港に出るよ。</text:p><text:p>3 かまどから出したばかりのパンだよ。</text:p></table:table-cell>
+    </table:table-row>
+    <table:table-row>
+     <table:table-cell office:value-type="float" office:value="5"><text:p>5</text:p></table:table-cell>
+     <table:table-cell office:value-type="float" office:value="4"><text:p>4</text:p></table:table-cell>
+     <table:table-cell office:value-type="float" office:value="209"><text:p>209</text:p></table:table-cell>
+     <table:table-cell office:value-type="string"><text:p>1 朝が来たね。舟旅はどうだった？</text:p><text:p>&gt; 鐘の音を聞きに来た | 2 | heal 10</text:p><text:p>&gt; もう一度、市場を見たい | 3</text:p><text:p>2 さあ、南へ。鐘はすぐそこだ。</text:p><text:p>3 西に階段がある。忘れ物を取りに戻れるよ。</text:p></table:table-cell>
+    </table:table-row>
+   </table:table>
+  </office:spreadsheet>
+ </office:body>
+</office:document>

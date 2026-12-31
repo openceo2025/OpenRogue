@@ -1,3 +1,4 @@
+import { doorsOf, guardCell, sidePosts } from "./shopRoom";
 import { iconPrice, type Journey, type Look, type Market, type Resident, type Stall } from "./adventure";
 import { addToBag, carriedItem, removeFromBag } from "./inventory";
 import { chebyshevDistance, DIRECTION_DELTAS, positionsEqual } from "./geometry";
@@ -10,7 +11,7 @@ import type { GameEvent } from "./gameProtocol";
 export const LOOKS: Look[] = ["north", "east", "south", "west"];
 const id = (kind: "player" | "item", n: number) => kind + "-" + String(n).padStart(3, "0");
 export { inside } from "./shopRoom";
-export const nextToDoor = (r: Stall, p: Position) => Math.abs(r.door.x - p.x) + Math.abs(r.door.y - p.y) <= 1;
+export const nextToDoor = (r: Stall, p: Position) => doorsOf(r).some(d=>Math.abs(d.x-p.x)+Math.abs(d.y-p.y)<=1);
 export const counter = (shop: Market, p: Position) => inside(shop, p) || nextToDoor(shop, p);
 export const reserved = (j: Journey | undefined, p: Position) => !!j?.shop?.goods.some((g) => positionsEqual(g, p));
 export const priceTag = (j: Journey | undefined, object?: { id: string }) =>
@@ -133,7 +134,8 @@ export function layMarket(w: World, room?: Stall) {
       const shop: Market = { ...r, posts: [], staff: [], goods: [], unpaid: [] };
       j.shop = shop;
       const layout = shopLayout(r,w.beforeFolio);
-      for (const [i, no] of [area.shop, area.assistant].entries()) {
+      const sellers = r.doors ? r.doors.map((_,i) => i && area.assistant ? area.assistant : area.shop) : [area.shop, area.assistant];
+      for (const [i, no] of sellers.entries()) {
         if (!no) continue;
         const seller = catalog.entities.get(id("player", no));
         if (!seller?.stats || !seller.person || !["merchant", "peddler"].includes(seller.person.role)) continue;
@@ -154,11 +156,42 @@ export function layMarket(w: World, room?: Stall) {
   if (area.vault && area.key && area.prize) j.vault = sideRoom(w, true);
 }
 
+export const atThreshold = (shop: Market, p: Position) => shop.doors?.some(d => positionsEqual(guardCell(shop,d),p));
+
 export function keepDoor(w: World, blocked: boolean) {
   const j = w.state.journey;
   if (!j?.shop) return;
-  const shop = j.shop,
-    guard = j.people[shop.staff[0]];
+  const shop = j.shop;
+  if (shop.doors) {
+    const thresholds = shop.doors.map(d => guardCell(shop,d));
+    const free = (p: Position) => inside(shop,p) && !w.blocker(p) && !w.resident(p) && !reserved(j,p) &&
+      !thresholds.some(t=>positionsEqual(t,p));
+    for (const [n,i] of shop.staff.entries()) {
+      const guard = j.people[i];
+      const target = thresholds[n];
+      if (blocked) {
+        if (positionsEqual(guard,target)) continue;
+        const displaced = w.blocker(target);
+        if (displaced?.kind === "enemy") displaced.position = {x:guard.x,y:guard.y};
+        Object.assign(guard,target);
+      } else {
+        // If the hero paid on the keeper's post, try the opposite side of the same door.
+        const lateral = [shop.posts[n],...sidePosts(shop,shop.doors[n])];
+        if (lateral.some(p=>positionsEqual(guard,p))) continue;
+        let post = lateral.find(free);
+        if (!post) {
+          // The normal spawn pool deliberately excludes the shop interior.
+          for (let y=shop.y; y<shop.y+shop.height; y++) for (let x=shop.x; x<shop.x+shop.width; x++) {
+            const p={x,y};
+            if (free(p) && (!post || chebyshevDistance(p,target)<chebyshevDistance(post,target))) post=p;
+          }
+        }
+        if (post) Object.assign(guard,post);
+      }
+    }
+    return;
+  }
+  const guard = j.people[shop.staff[0]];
   if (blocked) {
     const inWay = w.blocker(shop.door);
     if (inWay?.kind === "enemy") inWay.position = { x: guard.x, y: guard.y };
@@ -225,7 +258,7 @@ export function giveBack(w: World, item: InventoryItem, events: GameEvent[]) {
     shop = j.shop!,
     tag = priceTag(j, item);
   if (!tag) return false;
-  const open = (p: Position) => (w.beforeFolio || chebyshevDistance(p,shop.door)>1) &&
+  const open = (p: Position) => (w.beforeFolio || doorsOf(shop).every(d=>chebyshevDistance(p,d)>1)) &&
     !w.state.entities.some((e) => e.item && positionsEqual(e.position, p));
   let place: Position | undefined = { x: tag.x, y: tag.y };
   if (!open(place)) {
@@ -289,6 +322,10 @@ export function buyDisplay(w: World, no: number, credit: boolean, events: GameEv
   const tag = shop.goods.find((g) => g.no === no && !shop.unpaid.includes(g.id));
   const entity = tag && w.state.entities.find((e) => e.id === tag.id);
   if (!tag || !entity?.item || (credit && !inside(shop, w.player.position))) return false;
+  if (credit && atThreshold(shop, w.player.position)) {
+    w.say("店の中へもう一歩入ってから、品物を受け取ってください。",events);
+    return false;
+  }
   if (!credit && j.gold < tag.price) {
     w.say("金貨が足りないよ。", events, "danger");
     return false;

@@ -197,7 +197,11 @@ export function visitHtml(
   if (canStrike && modal.confront) return `${art}<p class="king-speech">${h(voice.name)}にダメージを与えると、この階の住人全員が敵に回ります。</p>
     <div class="king-done"><button type="button" class="provoke" data-action="strike-person">攻撃する</button>
     <button type="button" class="primary-button" data-action="confront">やめる</button></div>`;
-  const header = art + '<p class="king-speech">' + h(voice.speech) + '</p>';
+  const replies = !sell && !modal.confront && voice.answers?.length
+    ? '<div class="story-answers" role="group" aria-label="返答">' + voice.answers.map((label,i) =>
+      '<button type="button" data-action="reply" data-index="' + i + '" data-line="' + voice.line + '">' +
+      '<span aria-hidden="true">›</span>' + h(label) + '</button>').join("") + '</div>' : "";
+  const header = art + '<p class="king-speech">' + h(voice.speech) + '</p>' + replies;
   if (!shop)
     return `${header}${receipt}
     <div class="king-done"><button type="button" class="primary-button" data-action="close-modal">${npc.role === "king" ? "使命を受けて出発" : "ありがとう"}</button>${strike}</div>`;

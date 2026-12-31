@@ -1,3 +1,4 @@
+import { exitIds, isHazard } from "../core/terrain";
 import type { GameSnapshot, Position } from "../core/types";
 
 /** Both minimaps and the large travel chart fit the same explored cells, without stretching the grid. */
@@ -42,6 +43,8 @@ export function drawChart(
   if (!ctx) return;
   const { map } = snapshot;
   const { cell, left, top } = chartFrame(snapshot, canvas.width, canvas.height, cursor);
+  const exits = exitIds(snapshot, goalTileId);
+  const dangers = new Set(snapshot.tiles.filter(t => isHazard(t.terrain) || t.terrain === "pit").map(t => t.id));
   const walls = new Set(snapshot.tiles.filter((tile) => tile.blocks).map((tile) => tile.id));
   const pixel = Math.max(1, Math.round(cell / 6));
   // One raw canvas pixel can disappear under nearest-neighbour downscaling on narrow phones.
@@ -65,7 +68,8 @@ export function drawChart(
         ctx.fillRect(left + x * cell, top + y * cell, grid, cell);
         ctx.fillRect(left + x * cell, top + y * cell, cell, grid);
       }
-      if (id === goalTileId) {
+      if (dangers.has(id)) square(x, y, "#cb6054");
+      else if (exits.has(id)) {
         square(x, y, "#48311a", -pixel);
         square(x, y, "#ffcc68");
       }
@@ -89,10 +93,10 @@ export function drawChart(
   }
   const area = snapshot.journey;
   if (area) {
-    for (const door of [area.shop?.door,area.vault?.opened?undefined:area.vault?.door]) {
+    for (const door of [...(area.shop?.doors ?? [area.shop?.door]),area.vault?.opened?undefined:area.vault?.door]) {
       if(!door || snapshot.explored[door.y]?.[door.x]!=="1") continue;
       square(door.x,door.y,"#291923",-pixel);
-      square(door.x,door.y,door===area.shop?.door?"#ffb947":"#ebb3ff");
+      square(door.x,door.y,door===area.vault?.door?"#ebb3ff":"#ffb947");
     }
     for (const {x,y} of area.people) {
       if (snapshot.visible[y]?.[x] !== "1") continue;
